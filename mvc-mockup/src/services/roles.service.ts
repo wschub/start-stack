@@ -1,0 +1,148 @@
+import { AppError } from "../lib/errors/app-error.ts";
+import type { PermissionRegistry } from "../lib/permissions/permission.ts";
+import { Role } from "../data/models/role.ts";
+import type { RoleRepository } from "../data/repositories/role.repository.ts";
+import type { UserRepository } from "../data/repositories/user.repository.ts";
+import { effectivePermissions, type RoleView, toRoleView } from "./role-view.ts";
+
+export interface RoleInput {
+  name: string;
+  description?: string | null | undefined;
+  permissions?: readonly string[] | undefined;
+}
+
+export interface RoleChangesInput {
+  name?: string | undefined;
+  description?: string | null | undefined;
+  permissions?: readonly string[] | undefined;
+}
+
+export interface UserAccess {
+  roles: { publicId: string; name: string }[];
+  /** Unión de los permisos de todos sus roles. */
+  permissions: string[];
+  isSuperAdmin: boolean;
+}
+
+export interface RolesServiceDeps {
+  roles: RoleRepository;
+  users: UserRepository;
+  registry: PermissionRegistry;
+}
+
+const notFound = () => new AppError("not_found", { code: "ROLE_NOT_FOUND" });
+
+/** Roles y permisos: gestión de roles, asignación a usuarios y consulta de permisos efectivos. */
+export function createRolesService(deps: RolesServiceDeps) {
+  const { roles, registry } = deps;
+
+  async function find(publicId: string): Promise<Role> {
+    const role = await roles.findByPublicId(publicId);
+    if (!role) throw notFound();
+    return role;
+  }
+
+  function assertKnownPermissions(permissions: readonly string[] | undefined): void {
+    const unknown = (permissions ?? []).filter((key) => !registry.has(key));
+    if (unknown.length > 0) {
+      throw new AppError("validation", {
+        code: "UNKNOWN_PERMISSION",
+        details: { issues: unknown.map((key) => ({ field: "permissions", code: key })) },
+      });
+    }
+  }
+
+  async function getUserAccess(userPublicId: string): Promise<UserAccess> {
+    const userRoles = await roles.findByUser(userPublicId);
+    const granted = new Set(userRoles.flatMap((role) => effectivePermissions(role, registry)));
+    return {
+      roles: userRoles.map((role) => ({ publicId: role.publicId, name: role.name })),
+      // En el orden del catálogo, para que la respuesta sea estable.
+      permissions: registry.keys().filter((key) => granted.has(key)),
+      isSuperAdmin: userRoles.some((role) => role.isSuperAdmin()),
+    };
+  }
+
+  return {
+    getUserAccess,
+
+    /** Permisos de un usuario concreto; falla si el usuario no existe. */
+    async userAccessOf(userPublicId: string): Promise<UserAccess> {
+      const user = await deps.users.findByPublicId(userPublicId);
+      if (!user) throw new AppError("not_found", { code: "USER_NOT_FOUND" });
+      return getUserAccess(user.publicId);
+    },
+
+    /** Catálogo de permisos: el registro completo, agrupado por módulo. */
+    catalog: () => registry.groups(),
+
+    async list(): Promise<RoleView[]> {
+      return (await roles.list()).map((role) => toRoleView(role, registry));
+    },
+
+    async get(publicId: string): Promise<RoleView> {
+      return toRoleView(await find(publicId), registry);
+    },
+
+    async create(input: RoleInput): Promise<RoleView> {
+      assertKnownPermissions(input.permissions);
+      const role = Role.create(input);
+      await roles.add(role);
+      return toRoleView(role, registry);
+    },
+
+    async update(publicId: string, changes: RoleChangesInput): Promise<RoleView> {
+      const role = await find(publicId);
+      role.assertEditable();
+      assertKnownPermissions(changes.permissions);
+      const updated = role.update(changes);
+      await roles.update(updated);
+      return toRoleView(updated, registry);
+    },
+
+    async remove(publicId: string): Promise<void> {
+      const role = await find(publicId);
+      role.assertEditable();
+      await roles.remove(role.publicId);
+    },
+
+    /**
+     * Sustituye los roles del usuario. Solo un superadministrador concede o retira el rol de
+     * superadministrador, y nunca se queda el sistema sin ninguno activo.
+     */
+    async assignUserRoles(input: {
+      actorPublicId: string;
+      userPublicId: string;
+      roleIds: readonly string[];
+    }): Promise<UserAccess> {
+      const user = await deps.users.findByPublicId(input.userPublicId);
+      if (!user) throw new AppError("not_found", { code: "USER_NOT_FOUND" });
+
+      const roleIds = [...new Set(input.roleIds)];
+      const requested = await Promise.all(roleIds.map((id) => roles.findByPublicId(id)));
+      if (requested.some((role) => role === null)) {
+        throw new AppError("validation", { code: "UNKNOWN_ROLE", details: { field: "roleIds" } });
+      }
+
+      const current = await roles.findByUser(user.publicId);
+      const superAdmin = current.find((role) => role.isSuperAdmin());
+      const willBeSuperAdmin = requested.some((role) => role?.isSuperAdmin());
+
+      if ((superAdmin !== undefined) !== willBeSuperAdmin) {
+        // Solo un superadministrador concede o retira el rol: así nadie escala privilegios con el
+        // permiso de asignar roles.
+        const actor = await getUserAccess(input.actorPublicId);
+        if (!actor.isSuperAdmin) throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
+      }
+      if (superAdmin && !willBeSuperAdmin && user.isActive()) {
+        const remaining = await roles.countActiveUsersWithRole(superAdmin.publicId);
+        if (remaining <= 1) throw new AppError("conflict", { code: "LAST_SUPER_ADMIN" });
+      }
+
+      await roles.setUserRoles(user.publicId, roleIds);
+      return getUserAccess(user.publicId);
+    },
+  };
+}
+
+export type RolesService = ReturnType<typeof createRolesService>;

@@ -1,0 +1,20 @@
+import type { RequestHandler } from "express";
+import { AppError } from "../lib/errors/app-error.ts";
+import type { Authenticated } from "../lib/http/locals.ts";
+
+const BEARER = /^Bearer\s+(\S+)$/i;
+
+/**
+ * Exige un token de acceso válido. Deja en `res.locals.user` al usuario que presenta el token.
+ * Depende del servicio de autenticación, nunca de la base de datos directamente.
+ */
+export function requireAuth<T extends Authenticated>(deps: {
+  authenticate: (token: string) => Promise<T>;
+}): RequestHandler {
+  return async (req, res, next) => {
+    const token = BEARER.exec(req.get("authorization") ?? "")?.[1];
+    if (!token) throw new AppError("unauthenticated");
+    res.locals["user"] = await deps.authenticate(token);
+    next();
+  };
+}
