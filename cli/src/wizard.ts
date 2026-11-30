@@ -5,7 +5,15 @@ import {
   validateChoice,
   validateProjectName,
 } from "./options.ts";
-import { COMING_PATTERNS, PATTERNS, validatePatternSet } from "./patterns/registry.ts";
+import type { PatternId, ProjectType } from "./patterns/pattern.ts";
+import { COMING_PATTERNS, PATTERNS } from "./patterns/registry.ts";
+import {
+  advisoriesFor,
+  type Registry,
+  patternOptions,
+  resolvePatterns,
+  type Target,
+} from "./patterns/rules.ts";
 import { type Architecture, FIXED_FEATURES, STEPS, type Step, stepById } from "./registry.ts";
 import type { Prompter, Ui } from "./ui.ts";
 
@@ -28,6 +36,8 @@ export interface WizardEnvironment {
   ui: Ui;
   /** Solo se consulta si hace falta decidir sobre la base de datos. */
   isDockerAvailable: () => Promise<boolean>;
+  /** Patrones que se ofrecen. Por defecto, los reales; las pruebas pasan algunos de mentira. */
+  patterns?: Registry;
 }
 
 async function askChoice(step: Step, env: WizardEnvironment): Promise<string> {
@@ -68,23 +78,41 @@ async function decideBoolean(
   return flags.yes ? question.initial : env.prompter.confirm(question);
 }
 
+/**
+ * Valida la elección y la deja lista: añade los que otro necesita (lo dice), y muestra los avisos. Un
+ * conflicto o un patrón no soportado lanza un UserError, sin escribir nada.
+ */
+function settlePatterns(ids: readonly string[], target: Target, env: WizardEnvironment) {
+  const registry = env.patterns ?? PATTERNS;
+  const { ids: resolved, added } = resolvePatterns(ids, target, registry);
+  for (const id of added) {
+    env.ui.info(`"${id}" was added: another pattern you chose requires it.`);
+  }
+  for (const advisory of advisoriesFor(resolved, target, registry)) env.ui.warn(advisory);
+  return resolved as PatternId[];
+}
+
 async function decidePatterns(
   flags: Flags,
+  target: Target,
   env: WizardEnvironment,
 ): Promise<ProjectOptions["patterns"]> {
-  if (flags.patterns !== undefined) return validatePatternSet(flags.patterns);
+  if (flags.patterns !== undefined) return settlePatterns(flags.patterns, target, env);
   if (flags.yes) return [];
-  const chosen = await env.prompter.multiselect({
-    message: "Patterns (space to select, enter to continue)",
-    initial: [],
-    options: Object.values(PATTERNS).map((pattern) => ({
-      value: pattern.id,
-      label: pattern.label,
-      hint: pattern.summary,
-    })),
-  });
   env.ui.info(`Coming soon: ${COMING_PATTERNS.map((pattern) => pattern.label).join(", ")}.`);
-  return validatePatternSet(chosen);
+  for (;;) {
+    const chosen = await env.prompter.multiselect({
+      message: "Patterns (space to select, enter to continue)",
+      initial: [],
+      options: patternOptions(target, env.patterns ?? PATTERNS),
+    });
+    try {
+      return settlePatterns(chosen, target, env);
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error;
+      env.ui.warn(`${error.message}\nChoose the patterns again.`);
+    }
+  }
 }
 
 /**
@@ -112,7 +140,11 @@ export async function collectOptions(
   for (const step of STEPS) {
     chosen[step.id] = await decideChoice(stepById(step.id), flags, env);
   }
-  const patterns = await decidePatterns(flags, env);
+  const target: Target = {
+    architecture: chosen.architecture as Architecture,
+    type: chosen.type as ProjectType,
+  };
+  const patterns = await decidePatterns(flags, target, env);
   if (!flags.yes) for (const feature of FIXED_FEATURES) env.ui.info(feature);
 
   const docker = await decideBoolean(flags.docker, flags, env, {

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.ts";
 import { diagnose } from "../../src/doctor.ts";
 import { migrationName } from "../../src/patterns/pattern.ts";
-import { inApplicationOrder, validatePatternSet } from "../../src/patterns/registry.ts";
+import { inApplicationOrder } from "../../src/patterns/registry.ts";
+import { resolvePatterns } from "../../src/patterns/rules.ts";
 import { applyPatternsToTree, migrationsIn } from "../../src/patterns/tree.ts";
 import { ARCHITECTURES } from "../../src/registry.ts";
 import { readTemplate } from "../../src/template.ts";
@@ -37,10 +38,12 @@ describe("migrationName", () => {
 });
 
 describe("registro de patrones", () => {
+  const target = { architecture: "hexagonal", type: "monolith" } as const;
+
   it("rechaza desconocidos y repetidos, y los ordena", () => {
-    expect(() => validatePatternSet(["nope"])).toThrow('Unknown pattern "nope"');
-    expect(() => validatePatternSet(["outbox", "outbox"])).toThrow("more than once");
-    expect(validatePatternSet(["outbox"])).toEqual(["outbox"]);
+    expect(() => resolvePatterns(["nope"], target)).toThrow('Unknown pattern "nope"');
+    expect(() => resolvePatterns(["outbox", "outbox"], target)).toThrow("more than once");
+    expect(resolvePatterns(["outbox"], target).ids).toEqual(["outbox"]);
     expect(inApplicationOrder(["outbox"])).toEqual(["outbox"]);
   });
 });

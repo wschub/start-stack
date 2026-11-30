@@ -1005,8 +1005,10 @@ export const OUTBOX: Pattern = {
   fit:
     "Hexagonal y Clean: el caso de uso encola con unitOfWork.run. DDD: los eventos de dominio se " +
     "escriben en el outbox al guardar el agregado. Es la base para colas y notificaciones fiables.",
+  supports: { architectures: ["hexagonal", "ddd", "clean"], types: ["monolith"] },
   requires: [],
   conflicts: [],
+  advisories: {},
   render,
   checks,
 };

@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { CancelError } from "../../src/errors.ts";
 import { collectOptions, type Flags } from "../../src/wizard.ts";
-import { FakeUi, ScriptedPrompter } from "./helpers.ts";
+import { fakePattern, FakeUi, registryOf, ScriptedPrompter } from "./helpers.ts";
 
 const noFlags: Flags = { choices: {}, yes: false };
 
-function environment(answers: (string | boolean | string[])[], docker = true) {
+function environment(
+  answers: (string | boolean | string[])[],
+  docker = true,
+  patterns?: ReturnType<typeof registryOf>,
+) {
   const prompter = new ScriptedPrompter(answers);
   const ui = new FakeUi();
-  return { prompter, ui, env: { prompter, ui, isDockerAvailable: async () => docker } };
+  return {
+    prompter,
+    ui,
+    env: { prompter, ui, isDockerAvailable: async () => docker, patterns },
+  };
 }
 
 /** Respuestas del recorrido completo con los valores por defecto, salvo lo que se cambie. */
@@ -272,5 +280,86 @@ describe("collectOptions", () => {
         environment([]).env,
       ),
     ).rejects.toThrow("more than once");
+  });
+
+  describe("reglas de patrones", () => {
+    const registry = registryOf(
+      fakePattern("a", { advisories: { hexagonal: "suele ser excesivo" } }),
+      fakePattern("b", { conflicts: ["a"] }),
+      fakePattern("c", { requires: ["a"] }),
+    );
+    const given = (patterns: string[]) => ({
+      name: "shop",
+      choices: {},
+      yes: true,
+      patterns,
+    });
+
+    it("--pattern añade solo el patrón que otro necesita, y lo dice", async () => {
+      const { env, ui } = environment([], true, registry);
+
+      const options = await collectOptions(given(["c"]), env);
+
+      expect(options.patterns).toEqual(["a", "c"]);
+      expect(ui.has('"a" was added')).toBe(true);
+    });
+
+    it("un conflicto en la terminal se rechaza sin preguntar nada más", async () => {
+      const { env } = environment([], true, registry);
+
+      await expect(collectOptions(given(["a", "b"]), env)).rejects.toThrow(
+        'The patterns "b" and "a" cannot be combined.',
+      );
+    });
+
+    it("un aviso se muestra, pero no bloquea", async () => {
+      const { env, ui } = environment([], true, registry);
+
+      const options = await collectOptions(given(["a"]), env);
+
+      expect(options.patterns).toEqual(["a"]);
+      expect(ui.has("a: suele ser excesivo")).toBe(true);
+    });
+
+    it("en el asistente, la opción que no encaja aparece desactivada con su motivo", async () => {
+      const onlyDdd = registryOf(
+        fakePattern("d", { supports: { architectures: ["ddd"], types: ["monolith"] } }),
+        fakePattern("e"),
+      );
+      const { env, prompter } = environment(walkthrough("shop"), true, onlyDdd);
+
+      await collectOptions(noFlags, env);
+
+      const offered = prompter.selectOptions["Patterns (space to select, enter to continue)"];
+      expect(offered?.find((option) => option.value === "d")).toMatchObject({
+        disabled: true,
+        hint: "not available with Hexagonal",
+      });
+      expect(offered?.find((option) => option.value === "e")?.disabled).toBe(false);
+    });
+
+    it("en el asistente, una combinación en conflicto avisa y vuelve a preguntar", async () => {
+      const answers = [
+        "shop",
+        "monolith",
+        "hexagonal",
+        "node",
+        "jwt",
+        "none",
+        "npm",
+        ["a", "b"],
+        ["b"],
+        true,
+        true,
+        true,
+        true,
+      ];
+      const { env, ui } = environment(answers, true, registry);
+
+      const options = await collectOptions(noFlags, env);
+
+      expect(options.patterns).toEqual(["b"]);
+      expect(ui.has('The patterns "b" and "a" cannot be combined.')).toBe(true);
+    });
   });
 });

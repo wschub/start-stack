@@ -9,6 +9,8 @@ export interface SelectOption {
   hint?: string;
   /** Texto largo bajo el título; en la terminal sustituye a la pista que va al lado. */
   description?: string;
+  /** Se muestra, pero no se puede elegir (p. ej. un patrón que no encaja con la arquitectura). */
+  disabled?: boolean;
 }
 
 /** Parte una línea en varias que caben en `width`; todas con sangría de dos espacios. */
@@ -155,6 +157,7 @@ export const clackPrompter: Prompter = {
           value: option.value,
           label: option.label,
           ...(option.hint === undefined ? {} : { hint: option.hint }),
+          ...(option.disabled === true ? { disabled: true } : {}),
         })),
         initialValues: [...initial],
       }),

@@ -1,4 +1,7 @@
 import type { Dependencies } from "../../src/cli.ts";
+import type { Pattern } from "../../src/patterns/pattern.ts";
+import { ARCHITECTURES } from "../../src/registry.ts";
+import type { Registry } from "../../src/patterns/rules.ts";
 import type { RunOptions, RunResult, Runner } from "../../src/runner.ts";
 import type { Prompter, SelectOption, Ui } from "../../src/ui.ts";
 
@@ -119,3 +122,28 @@ export function dependencies(overrides: Partial<Dependencies> & { cwd: string })
     ...overrides,
   };
 }
+
+type Overrides = Partial<Omit<Pattern, "requires" | "conflicts">> & {
+  requires?: string[];
+  conflicts?: string[];
+};
+
+/** Patrón de mentira: soporta todo y no hace nada. Sirve para probar las reglas sin los reales. */
+export function fakePattern(id: string, overrides: Overrides = {}): Pattern {
+  return {
+    id,
+    label: id,
+    summary: `${id} summary`,
+    fit: "",
+    requires: [],
+    conflicts: [],
+    supports: { architectures: ARCHITECTURES, types: ["monolith"] },
+    advisories: {},
+    render: () => ({ files: new Map(), edits: [] }),
+    checks: () => [],
+    ...overrides,
+  } as unknown as Pattern;
+}
+
+export const registryOf = (...patterns: Pattern[]): Registry =>
+  Object.fromEntries(patterns.map((pattern) => [pattern.id, pattern]));

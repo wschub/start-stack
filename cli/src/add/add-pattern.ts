@@ -2,7 +2,8 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { UserError } from "../errors.ts";
 import { migrationsIn } from "../patterns/tree.ts";
-import { patternById, validatePatternSet } from "../patterns/registry.ts";
+import { patternById } from "../patterns/registry.ts";
+import { checkPatterns } from "../patterns/rules.ts";
 import {
   type AddDeps,
   manifestWith,
@@ -32,7 +33,7 @@ function existingMigrations(cwd: string): string[] {
 
 /** `start-stack add pattern <id>`: aplica un patrón a un proyecto existente. */
 export async function addPattern(flags: AddPatternFlags, deps: AddDeps): Promise<void> {
-  const { manifest, architecture } = readManifest(deps.cwd);
+  const { manifest, architecture, type } = readManifest(deps.cwd);
   if (flags.id === undefined) throw new UserError("Usage: start-stack add pattern <name>.");
   const pattern = patternById(flags.id);
 
@@ -40,7 +41,9 @@ export async function addPattern(flags: AddPatternFlags, deps: AddDeps): Promise
   if (applied.includes(pattern.id)) {
     throw new UserError(`The pattern "${pattern.id}" is already in .scaffold.json.`);
   }
-  validatePatternSet([...applied, pattern.id]);
+  // Antes de tocar nada: el conjunto completo debe ser válido para este proyecto.
+  const problems = checkPatterns([...applied, pattern.id], { architecture, type });
+  if (problems.length > 0) throw new UserError(problems.join("\n"));
 
   const rendered = pattern.render({
     architecture,

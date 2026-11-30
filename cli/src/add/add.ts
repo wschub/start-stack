@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { UserError } from "../errors.ts";
 import type { Architecture } from "../registry.ts";
 import { ARCHITECTURES } from "../registry.ts";
+import { PROJECT_TYPES, type ProjectType } from "../patterns/pattern.ts";
 import type { Runner } from "../runner.ts";
 import type { Prompter, Ui } from "../ui.ts";
 import { formatPlan } from "../format.ts";
@@ -49,7 +50,11 @@ export interface Manifest {
   [key: string]: unknown;
 }
 
-export function readManifest(cwd: string): { manifest: Manifest; architecture: Architecture } {
+export function readManifest(cwd: string): {
+  manifest: Manifest;
+  architecture: Architecture;
+  type: ProjectType;
+} {
   const path = join(cwd, ".scaffold.json");
   if (!existsSync(path)) {
     throw new UserError(
@@ -69,7 +74,13 @@ export function readManifest(cwd: string): { manifest: Manifest; architecture: A
       `The architecture in .scaffold.json is not supported (expected one of: ${ARCHITECTURES.join(", ")}).`,
     );
   }
-  return { manifest, architecture };
+  const type = PROJECT_TYPES.find((candidate) => candidate === manifest.type);
+  if (!type) {
+    throw new UserError(
+      `The project type "${String(manifest.type)}" in .scaffold.json is not supported (expected one of: ${PROJECT_TYPES.join(", ")}).`,
+    );
+  }
+  return { manifest, architecture, type };
 }
 
 export function readIfExists(cwd: string, path: string): string | undefined {
