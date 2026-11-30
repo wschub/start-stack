@@ -130,6 +130,14 @@ npm run verify
 
 ---
 
+## Borrado de usuarios
+
+Ninguna arquitectura de start-stack expone borrado de usuarios: no hay ruta `DELETE` de usuarios ni caso de uso
+que lo haga. En hexagonal, Clean y DDD solo se borran roles. Por eso el proyector sabe manejar `user.deleted`
+(hexagonal y Clean lo tratan como borrado de la fila), pero nadie emite ese evento todavía. Si añades un borrado,
+emite `user.deleted` con `publicId` y `occurredAt` dentro de la misma transacción; en DDD, además, tendrías que
+añadir el evento al agregado, porque hoy no existe.
+
 ## Cuándo cambia el contrato
 
 Añadir un campo es compatible: los clientes existentes ignoran lo que no conocen. Renombrar o quitar un
