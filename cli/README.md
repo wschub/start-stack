@@ -24,13 +24,14 @@ box. Each project includes a step-by-step guide to add your first entity.
 | `hexagonal`  | ports and adapters, organised by modules                                                 |
 | `ddd`        | bounded contexts, aggregates, value objects, domain events                               |
 | `clean`      | entities, use cases, interface adapters, frameworks (dependency rule enforced by a test) |
+| `mvc`        | routes, controllers, services, data access (simple layers, no ports)                     |
 
 ## Usage
 
 ```text
 start-stack create <name> [options]
 
-  --architecture <hexagonal|ddd|clean>   (default: hexagonal)
+  --architecture <hexagonal|ddd|clean|mvc>   (default: hexagonal)
   --no-docker       leave out the Dockerfile and the API container
   --no-git          do not initialise a git repository
   --no-install      do not install dependencies
@@ -51,14 +52,14 @@ the dependencies, start Postgres with Docker, apply the migrations and create th
 The wizard shows each description under its option in the "Architecture" question, next to the short hint (not with
 `--architecture` or `--yes`).
 
-|               | Hexagonal                                                                                                                                | Clean Architecture                                                                                                               | DDD (modular)                                                                                                                         |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Idea          | Business logic in the centre; everything external (database, payments, messaging) plugs in as interchangeable pieces                     | Strict concentric layers; every action of the system is an explicit use case ("create order", "approve credit")                  | Code organised by business area, not by technical type, using the business's own vocabulary                                           |
-| Pros          | Lightweight, easy to test, change provider without touching the business                                                                 | Clear rules on where each thing goes, very maintainable long term, framework independent                                         | Handles complex rules without chaos, each module evolves on its own, clear boundaries                                                 |
-| Cost          | More interfaces than a simple layered project                                                                                            | More files and boilerplate; heavy for small projects                                                                             | Steep learning curve; understand the business before coding                                                                           |
-| Ideal for     | Services with many integrations: a payments service with several gateways, webhooks and idempotency; an API fed by REST, queues and cron | Medium or large applications that will live for years: transactional dashboard, internal ERP or CRM, back office with many flows | Businesses with many rules and distinct areas: full e-commerce (catalogue, orders, payments, shipping), fintech, insurance, logistics |
-| Monolith      | Yes                                                                                                                                      | The best fit                                                                                                                     | Yes, as a modular monolith                                                                                                            |
-| Microservices | The best fit, because it is lightweight                                                                                                  | Only for the big services; overkill for small ones                                                                               | Yes, each bounded context is a natural candidate                                                                                      |
+|               | Hexagonal                                                                                                                                | Clean Architecture                                                                                                               | DDD (modular)                                                                                                                         | Simple layers (MVC)                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Idea          | Business logic in the centre; everything external (database, payments, messaging) plugs in as interchangeable pieces                     | Strict concentric layers; every action of the system is an explicit use case ("create order", "approve credit")                  | Code organised by business area, not by technical type, using the business's own vocabulary                                           | Routes call controllers, controllers call services, services talk to the database                  |
+| Pros          | Lightweight, easy to test, change provider without touching the business                                                                 | Clear rules on where each thing goes, very maintainable long term, framework independent                                         | Handles complex rules without chaos, each module evolves on its own, clear boundaries                                                 | Fastest to start, fewest files, easy for any developer to follow                                   |
+| Cost          | More interfaces than a simple layered project                                                                                            | More files and boilerplate; heavy for small projects                                                                             | Steep learning curve; understand the business before coding                                                                           | Business rules and data access mix in the services; harder to test and change as the project grows |
+| Ideal for     | Services with many integrations: a payments service with several gateways, webhooks and idempotency; an API fed by REST, queues and cron | Medium or large applications that will live for years: transactional dashboard, internal ERP or CRM, back office with many flows | Businesses with many rules and distinct areas: full e-commerce (catalogue, orders, payments, shipping), fintech, insurance, logistics | CRUD apps, MVPs, internal tools, admin panels, e.g. a product catalogue or a small booking site    |
+| Monolith      | Yes                                                                                                                                      | The best fit                                                                                                                     | Yes, as a modular monolith                                                                                                            | The best fit                                                                                       |
+| Microservices | The best fit, because it is lightweight                                                                                                  | Only for the big services; overkill for small ones                                                                               | Yes, each bounded context is a natural candidate                                                                                      | Only for small, simple services                                                                    |
 
 ## Adding a module
 
@@ -78,7 +79,7 @@ start-stack add module <name> [options]
 It generates a complete, tested slice (entity or aggregate, create and list, permissions
 `<name>:read` and `<name>:manage`, schema, controller, routes, Prisma model and repository, error
 messages, and unit and acceptance tests) in the layout of the project's architecture: a module in
-`hexagonal`, a new bounded context in `ddd`, and one piece per layer in `clean`.
+`hexagonal`, a new bounded context in `ddd`, one piece per layer in `clean`, and a route, controller, service, repository and schema in `mvc`.
 
 It wires the result in by inserting code above the `// start-stack:<name>` comments in
 `src/composition.ts`, the messages catalogue and `prisma/schema.prisma`. If a marker is missing, or any
@@ -97,7 +98,7 @@ and insertions above the `// start-stack:*` markers, including `src/main.ts`, `s
 `.env.example`. The same code serves both paths. `outbox` stores messages in the same transaction as the change
 and a worker delivers them later (at-least-once, with backoff; exhausted messages stay in the table). It is a
 `messaging` module in hexagonal, `platform/messaging` in DDD and `use-cases/messaging` plus `frameworks/` in
-Clean. See `INSTRUCCIONES.md` for how to enqueue and subscribe.
+Clean and MVC (where the outbox lives in `services/` and `data/`). See `INSTRUCCIONES.md` for how to enqueue and subscribe.
 
 ## Checking a project
 
@@ -108,7 +109,7 @@ pattern listed in the manifest is still wired.
 
 ## Where the templates come from
 
-Each architecture is a reference project in this repository (`hex-mockup`, `ddd-mockup`, `clean-mockup`)
+Each architecture is a reference project in this repository (`hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup`)
 with its own test suite. The CLI copies the files that git tracks in that project and changes only what has
 to change: the name, the database name, user and port (the first free port from 55432), the git hooks and
 the manifest. A test checks that generating with a mockup's own values gives back exactly that mockup,

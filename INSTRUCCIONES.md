@@ -37,7 +37,7 @@ como "coming soon" y no se pueden elegir.
 
 | Opción                                   | Efecto                                                       |
 | ---------------------------------------- | ------------------------------------------------------------ |
-| `--architecture <hexagonal\|ddd\|clean>` | Arquitectura del proyecto (por defecto `hexagonal`)          |
+| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)          |
 | `--no-docker`                            | Sin Dockerfile ni contenedor de la API                       |
 | `--no-git`                               | No inicializa git                                            |
 | `--no-install`                           | No instala dependencias                                      |
@@ -103,6 +103,7 @@ Qué hace, según la arquitectura del proyecto:
 - **hexagonal:** un módulo en `src/modules/<nombre>/` con sus cuatro capas.
 - **ddd:** un contexto nuevo en `src/contexts/<nombre>/`, con agregado y evento `<entidad>.created`.
 - **clean:** una pieza en cada capa (`entities`, `use-cases`, `interface-adapters`, `frameworks`).
+- **mvc:** un repositorio (`data/`), un servicio (`services/`), un controlador, una ruta y su esquema.
 
 En las tres genera crear y listar, los permisos `<nombre>:read` y `<nombre>:manage`, el modelo y el
 repositorio de Prisma, los mensajes de error (es y en) y las pruebas (unitarias, de aceptación y de
@@ -150,6 +151,7 @@ no se borra. Varias instancias de la API pueden correr el worker a la vez sin en
 | ------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | hexagonal    | `src/modules/messaging/`                       | El caso de uso llama `outbox.enqueue(...)` dentro de `unitOfWork.run(...)`                                  |
 | clean        | `src/use-cases/messaging/` y `src/frameworks/` | Igual que en hexagonal                                                                                      |
+| mvc          | `src/services/messaging/` y `src/data/`        | El servicio encola con `unitOfWork.run`; sin puertos: las interfaces son tipos en `src/lib/messaging/`      |
 | ddd          | `src/platform/messaging/`                      | Los eventos de dominio de un agregado se escriben en el outbox al guardarlo, dentro de la misma transacción |
 
 **Qué se genera.** El puerto `Outbox` (guardar un mensaje), `UnitOfWork` (una transacción con sus
@@ -166,7 +168,7 @@ adaptadores de Prisma y un broker en proceso. El worker arranca en `src/main.ts`
 **Cómo se usa** (en `src/composition.ts`, donde el patrón dejó `unitOfWork` y `messageBroker`):
 
 ```ts
-// Encolar, junto con el cambio (hexagonal y clean)
+// Encolar, junto con el cambio (hexagonal, clean y mvc)
 await unitOfWork.run(async ({ outbox, orders }) => {
   await orders.add(order);
   await outbox.enqueue({ topic: "order.paid", payload: { orderId: order.publicId } });
@@ -212,5 +214,5 @@ npm run verify                 # lint + formato + tipos + pruebas unitarias
 npm run test:e2e               # genera cada arquitectura, añade un módulo con migración, ejecuta `doctor` y su verify (Docker, ~4 min)
 ```
 
-Cada maqueta (`hex-mockup`, `ddd-mockup`, `clean-mockup`) es la plantilla de su arquitectura: lo que se
+Cada maqueta (`hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup`) es la plantilla de su arquitectura: lo que se
 cambia ahí es lo que el CLI genera. Se prueban desde su carpeta con `npm run verify`.

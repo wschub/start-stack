@@ -22,8 +22,9 @@ npm create start-stack mi-api
 | `hexagonal`  | puertos y adaptadores, organizada por módulos                                       |
 | `ddd`        | contextos delimitados, agregados, objetos de valor, eventos de dominio              |
 | `clean`      | entidades, casos de uso, adaptadores de interfaz, frameworks (regla de dependencia) |
+| `mvc`        | rutas, controladores, servicios, acceso a datos (capas simples)                     |
 
-Las tres exponen el mismo contrato HTTP, así que se pueden comparar de lado a lado.
+Las cuatro exponen el mismo contrato HTTP, así que se pueden comparar de lado a lado.
 
 ## Comandos
 
@@ -44,6 +45,7 @@ La referencia completa está en [`cli/README.md`](cli/README.md) (en inglés).
 | `hex-mockup/`         | proyecto de referencia hexagonal: la plantilla que copia el CLI |
 | `ddd-mockup/`         | proyecto de referencia DDD                                      |
 | `clean-mockup/`       | proyecto de referencia Clean Architecture                       |
+| `mvc-mockup/`         | proyecto de referencia de capas simples (MVC)                   |
 
 Los proyectos de referencia son aplicaciones completas y probadas. El CLI genera a partir de ellos y una
 prueba de oro comprueba que lo generado coincide con ellos.

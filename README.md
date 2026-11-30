@@ -22,6 +22,7 @@ npm create start-stack my-api
 | `hexagonal`  | ports and adapters, organised by modules                                       |
 | `ddd`        | bounded contexts, aggregates, value objects, domain events                     |
 | `clean`      | entities, use cases, interface adapters, frameworks (dependency rule enforced) |
+| `mvc`        | routes, controllers, services, data access (simple layers)                     |
 
 Every architecture exposes the same HTTP contract, so you can compare them side by side.
 
@@ -44,6 +45,7 @@ The full reference is in [`cli/README.md`](cli/README.md).
 | `hex-mockup/`         | reference project, hexagonal: the template the CLI copies |
 | `ddd-mockup/`         | reference project, DDD                                    |
 | `clean-mockup/`       | reference project, Clean Architecture                     |
+| `mvc-mockup/`         | reference project, simple layers (MVC)                    |
 
 The reference projects are complete, tested applications. The CLI generates from them, and a "golden"
 test checks that what it generates matches them.
