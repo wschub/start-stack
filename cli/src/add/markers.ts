@@ -19,12 +19,20 @@ export const MARKERS: Record<Architecture, readonly MarkerSite[]> = {
   hexagonal: [...COMPOSITION, SCHEMA, ...messages("src/shared/i18n/messages.ts")],
   ddd: [...COMPOSITION, SCHEMA, ...messages("src/shared/i18n/messages.ts")],
   clean: [...COMPOSITION, SCHEMA, ...messages("src/interface-adapters/presenters/messages.ts")],
+  mvc: [...COMPOSITION, SCHEMA, ...messages("src/lib/i18n/messages.ts")],
 };
 
 /** Dónde vive cada módulo (o contexto) y cuáles trae la base del proyecto. */
 export const MODULE_LAYOUT: Record<
   Architecture,
-  { dir: string; base: readonly string[]; ignore: readonly string[]; list: "modules" | "contexts" }
+  {
+    dir: string;
+    base: readonly string[];
+    ignore: readonly string[];
+    list: "modules" | "contexts";
+    /** Si cada módulo es un archivo `<nombre><suffix>` en vez de una carpeta (MVC: services). */
+    suffix?: string;
+  }
 > = {
   hexagonal: {
     dir: "src/modules",
@@ -38,5 +46,12 @@ export const MODULE_LAYOUT: Record<
     base: ["auth", "users"],
     ignore: ["health", "permissions", "ports", "messaging"],
     list: "modules",
+  },
+  mvc: {
+    dir: "src/services",
+    base: ["auth", "users"],
+    ignore: ["health", "password", "roles"],
+    list: "modules",
+    suffix: ".service.ts",
   },
 };

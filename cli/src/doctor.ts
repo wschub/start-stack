@@ -30,6 +30,16 @@ const subdirectories = (cwd: string, path: string): string[] => {
   return readdirSync(full).filter((entry) => statSync(join(full, entry)).isDirectory());
 };
 
+/** Módulos en disco: carpetas, o archivos `<nombre><suffix>` cuando la arquitectura los usa así. */
+function modulesOnDisk(cwd: string, layout: { dir: string; suffix?: string }): string[] {
+  if (layout.suffix === undefined) return subdirectories(cwd, layout.dir);
+  const full = join(cwd, layout.dir);
+  if (!existsSync(full)) return [];
+  return readdirSync(full)
+    .filter((file) => file.endsWith(layout.suffix ?? ""))
+    .map((file) => file.slice(0, -(layout.suffix ?? "").length));
+}
+
 /** Comprueba que el proyecto sigue siendo uno donde `add module` puede trabajar. No escribe nada. */
 export function diagnose(cwd: string): Finding[] {
   const manifestText = read(cwd, ".scaffold.json");
@@ -90,7 +100,7 @@ export function diagnose(cwd: string): Finding[] {
   // 2. Manifiesto y carpetas
   const layout = MODULE_LAYOUT[architecture];
   const listed = Array.isArray(app[layout.list]) ? (app[layout.list] as string[]) : [];
-  const onDisk = subdirectories(cwd, layout.dir).filter((dir) => !layout.ignore.includes(dir));
+  const onDisk = modulesOnDisk(cwd, layout).filter((dir) => !layout.ignore.includes(dir));
   for (const name of listed) {
     if (!onDisk.includes(name)) {
       error(

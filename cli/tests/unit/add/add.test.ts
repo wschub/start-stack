@@ -71,7 +71,9 @@ describe.each(ARCHITECTURES)("add module en %s", (architecture) => {
         ? "src/modules/catalog/presentation/routes/catalog.routes.ts"
         : architecture === "ddd"
           ? "src/contexts/catalog/presentation/routes/catalog.routes.ts"
-          : "src/frameworks/express/routes/catalog.routes.ts",
+          : architecture === "mvc"
+            ? "src/routes/catalog.routes.ts"
+            : "src/frameworks/express/routes/catalog.routes.ts",
     ].map((path) => readFileSync(join(project, path), "utf8"));
     expect(files.join("\n")).toContain('"/products"');
     expect(files.join("\n")).not.toContain('"/catalog"');

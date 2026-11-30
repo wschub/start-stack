@@ -36,7 +36,7 @@ Usage
   start-stack doctor
 
 Options
-  --architecture <hexagonal|ddd|clean>   architecture of the project (default: hexagonal)
+  --architecture <hexagonal|ddd|clean|mvc>   architecture of the project (default: hexagonal)
   --type, --language, --auth, --frontend, --package-manager
                                          other choices; only the default is supported for now
   --pattern <name>                       add a pattern (repeatable): outbox

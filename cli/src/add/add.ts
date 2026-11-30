@@ -12,6 +12,7 @@ import type { Rendered } from "./common.ts";
 import { renderClean } from "./render-clean.ts";
 import { renderDdd } from "./render-ddd.ts";
 import { renderHexagonal } from "./render-hexagonal.ts";
+import { renderMvc } from "./render-mvc.ts";
 import { buildSpec, type ModuleSpec, snake } from "./spec.ts";
 
 export interface AddDeps {
@@ -35,6 +36,7 @@ const RENDERERS: Record<Architecture, (spec: ModuleSpec) => Rendered> = {
   hexagonal: renderHexagonal,
   ddd: renderDdd,
   clean: renderClean,
+  mvc: renderMvc,
 };
 
 /** Dónde anota el manifiesto lo que se añade: en DDD son contextos, en las demás, módulos. */
@@ -42,6 +44,7 @@ const MANIFEST_LIST: Record<Architecture, "modules" | "contexts"> = {
   hexagonal: "modules",
   ddd: "contexts",
   clean: "modules",
+  mvc: "modules",
 };
 
 export interface Manifest {

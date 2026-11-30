@@ -69,7 +69,7 @@ describe("collectOptions", () => {
 
     const options = prompter.selectOptions.Architecture ?? [];
     const supported = options.filter((option) => option.description !== undefined);
-    expect(supported.map((option) => option.value)).toEqual(["hexagonal", "ddd", "clean"]);
+    expect(supported.map((option) => option.value)).toEqual(["hexagonal", "ddd", "clean", "mvc"]);
     for (const option of supported) {
       expect(option.hint).toBeTruthy();
       expect(option.description).toContain("Monolith:");
@@ -87,6 +87,7 @@ describe("collectOptions", () => {
       "Hexagonal",
       "Domain-Driven Design",
       "Clean Architecture",
+      "Simple layers (MVC)",
       "Custom (coming soon)",
     ]);
     expect(prompter.selectOptions["Project type"]?.map((option) => option.label)).toContain(

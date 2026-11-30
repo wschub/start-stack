@@ -37,6 +37,16 @@ const LAYOUTS: Record<Architecture, Layout> = {
     integrationTests: "tests/integration/platform/messaging",
     eventBus: "src/shared/events/event-bus.ts",
   },
+  mvc: {
+    // Sin puertos en MVC: las interfaces del outbox viven en lib/ (tipos), el caso de uso es un servicio
+    // y el adaptador de Prisma va con el resto de la capa de datos.
+    ports: "src/lib/messaging/ports",
+    useCase: "src/services/messaging",
+    database: "src/data/messaging",
+    broker: "src/lib/messaging",
+    unitTests: "tests/unit/services/messaging",
+    integrationTests: "tests/integration/data/messaging",
+  },
   clean: {
     ports: "src/use-cases/messaging/ports",
     useCase: "src/use-cases/messaging",
@@ -1003,9 +1013,9 @@ export const OUTBOX: Pattern = {
   summary:
     "Guarda los mensajes en la misma transacción que el cambio y un worker los entrega después",
   fit:
-    "Hexagonal y Clean: el caso de uso encola con unitOfWork.run. DDD: los eventos de dominio se " +
+    "Hexagonal, Clean y MVC: el caso de uso o el servicio encola con unitOfWork.run. DDD: los eventos de dominio se " +
     "escriben en el outbox al guardar el agregado. Es la base para colas y notificaciones fiables.",
-  supports: { architectures: ["hexagonal", "ddd", "clean"], types: ["monolith"] },
+  supports: { architectures: ["hexagonal", "ddd", "clean", "mvc"], types: ["monolith"] },
   requires: [],
   conflicts: [],
   advisories: {},

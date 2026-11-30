@@ -4,7 +4,7 @@
  * asistente (para que se vea el mapa del proyecto) pero no se puede elegir.
  */
 
-export const ARCHITECTURES = ["hexagonal", "ddd", "clean"] as const;
+export const ARCHITECTURES = ["hexagonal", "ddd", "clean", "mvc"] as const;
 export type Architecture = (typeof ARCHITECTURES)[number];
 
 export type StepId = "type" | "architecture" | "language" | "auth" | "frontend" | "packageManager";
@@ -81,6 +81,19 @@ export const STEPS: readonly Step[] = [
           "- More files and boilerplate; heavy for small projects.",
           "Ideal for: medium or large applications that will live for years, e.g. a transactional dashboard, internal ERP or CRM, back office with many flows.",
           "Monolith: the best fit. Microservices: only for the big services; overkill for small ones.",
+        ].join("\n"),
+      },
+      {
+        value: "mvc",
+        label: "Simple layers (MVC)",
+        supported: true,
+        hint: "routes, controllers, services, data access",
+        description: [
+          "Routes call controllers, controllers call services, services talk to the database. The classic layered layout everyone already knows.",
+          "+ Fastest to start, fewest files, easy for any developer to follow.",
+          "- Business rules and data access mix in the services; harder to test and change as the project grows.",
+          "Ideal for: CRUD apps, MVPs, internal tools, admin panels, e.g. a product catalogue or a small booking site.",
+          "Monolith: the best fit. Microservices: only for small, simple services.",
         ].join("\n"),
       },
       { value: "custom", label: "Custom", supported: false },
@@ -167,6 +180,12 @@ export const ARCHITECTURE_INFO: Record<Architecture, ArchitectureInfo> = {
     prefix: "clean",
     port: 55434,
     guide: "docs/ADDING-A-FEATURE.md",
+  },
+  mvc: {
+    mockup: "mvc-mockup",
+    prefix: "mvc",
+    port: 55435,
+    guide: "docs/ADDING-A-RESOURCE.md",
   },
 };
 

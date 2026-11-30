@@ -26,7 +26,7 @@ describe("validateProjectName", () => {
 describe("validateChoice", () => {
   const architecture = stepById("architecture");
 
-  it.each(["hexagonal", "ddd", "clean"])("acepta la arquitectura %s", (value) => {
+  it.each(["hexagonal", "ddd", "clean", "mvc"])("acepta la arquitectura %s", (value) => {
     expect(() => validateChoice(architecture, value)).not.toThrow();
   });
 
@@ -39,7 +39,7 @@ describe("validateChoice", () => {
 
   it("rechaza un valor desconocido y lista los válidos", () => {
     expect(() => validateChoice(architecture, "onion")).toThrow(
-      'Unknown architecture "onion". Valid values: hexagonal, ddd, clean, custom.',
+      'Unknown architecture "onion". Valid values: hexagonal, ddd, clean, mvc, custom.',
     );
   });
 });

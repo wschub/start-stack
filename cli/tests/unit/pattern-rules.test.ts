@@ -17,9 +17,9 @@ const fake = fakePattern;
 const clean = { architecture: "clean", type: "monolith" } as const;
 
 describe("soporte real de outbox", () => {
-  it("declara las tres arquitecturas y el monolito", () => {
+  it("declara las cuatro arquitecturas y el monolito", () => {
     expect(PATTERNS.outbox.supports).toEqual({
-      architectures: ["hexagonal", "ddd", "clean"],
+      architectures: ["hexagonal", "ddd", "clean", "mvc"],
       types: ["monolith"],
     });
     expect(PATTERNS.outbox.advisories).toEqual({});
