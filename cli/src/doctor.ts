@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { countMarker } from "./add/apply.ts";
 import { MARKERS, MODULE_LAYOUT } from "./add/markers.ts";
 import { namesOf, buildSpec } from "./add/spec.ts";
-import { PATTERN_IDS } from "./patterns/pattern.ts";
+import { PROJECT_TYPES } from "./patterns/pattern.ts";
 import { PATTERNS } from "./patterns/registry.ts";
+import { checkPatterns } from "./patterns/rules.ts";
 import { ARCHITECTURES, type Architecture } from "./registry.ts";
 import type { Ui } from "./ui.ts";
 
@@ -56,6 +57,16 @@ export function diagnose(cwd: string): Finding[] {
       {
         level: "error",
         message: `The architecture in .scaffold.json is not supported (expected one of: ${ARCHITECTURES.join(", ")}).`,
+      },
+    ];
+  }
+
+  const type = PROJECT_TYPES.find((candidate) => candidate === manifest["type"]);
+  if (!type) {
+    return [
+      {
+        level: "error",
+        message: `The project type "${String(manifest["type"])}" in .scaffold.json is not supported (expected one of: ${PROJECT_TYPES.join(", ")}).`,
       },
     ];
   }
@@ -127,15 +138,19 @@ export function diagnose(cwd: string): Finding[] {
       );
     }
   }
-  // 4. Cada patrón del manifiesto sigue conectado
-  const patterns = Array.isArray(manifest["patterns"]) ? (manifest["patterns"] as string[]) : [];
-  for (const id of patterns) {
-    const known = PATTERN_IDS.find((candidate) => candidate === id);
-    if (!known) {
+  // 4. Los patrones del manifiesto: válidos para el proyecto y sus piezas siguen conectadas
+  const listedPatterns = Array.isArray(manifest["patterns"])
+    ? (manifest["patterns"] as string[])
+    : [];
+  const patterns = listedPatterns.filter((id) => Object.hasOwn(PATTERNS, id));
+  for (const id of listedPatterns) {
+    if (!patterns.includes(id)) {
       warning(`.scaffold.json lists the unknown pattern "${id}", so it was not checked.`);
-      continue;
     }
-    for (const check of PATTERNS[known].checks(architecture)) {
+  }
+  for (const problem of checkPatterns(patterns, { architecture, type })) error(problem);
+  for (const id of patterns) {
+    for (const check of PATTERNS[id as keyof typeof PATTERNS].checks(architecture)) {
       const content = read(cwd, check.path);
       if (content === undefined || !content.includes(check.includes)) {
         error(`${id}: ${check.message} (${check.path}).`);

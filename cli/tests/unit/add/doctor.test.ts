@@ -112,3 +112,61 @@ describe.each(ARCHITECTURES)("doctor en %s", (architecture) => {
     expect(ui.has("error:")).toBe(true);
   });
 });
+
+describe.each(ARCHITECTURES)("doctor valida el manifiesto de patrones en %s", (architecture) => {
+  const manifestPath = () => join(project, ".scaffold.json");
+  const editManifest = (change: (manifest: Record<string, unknown>) => void) => {
+    const manifest = JSON.parse(readFileSync(manifestPath(), "utf8")) as Record<string, unknown>;
+    change(manifest);
+    writeFileSync(manifestPath(), `${JSON.stringify(manifest, null, 2)}\n`);
+  };
+
+  beforeEach(async () => {
+    await main(
+      [
+        "create",
+        "shop",
+        "-y",
+        "--architecture",
+        architecture,
+        "--pattern",
+        "outbox",
+        "--no-git",
+        "--no-install",
+      ],
+      dependencies({ cwd }),
+    );
+    project = join(cwd, "shop");
+  });
+
+  it("un proyecto con outbox válido no tiene nada que decir", () => {
+    expect(diagnose(project)).toEqual([]);
+  });
+
+  it("outbox en un proyecto de microservicios es un error", () => {
+    editManifest((manifest) => (manifest["type"] = "microservices"));
+
+    expect(diagnose(project)).toEqual([
+      expect.objectContaining({
+        level: "error",
+        message: 'The pattern "outbox" is not available for microservices projects.',
+      }),
+    ]);
+  });
+
+  it("un tipo de proyecto desconocido se señala antes que nada", () => {
+    editManifest((manifest) => (manifest["type"] = "serverless"));
+
+    expect(diagnose(project)).toEqual([
+      expect.objectContaining({ level: "error", message: expect.stringContaining("serverless") }),
+    ]);
+  });
+
+  it("un patrón desconocido sigue siendo solo un aviso", () => {
+    editManifest((manifest) => (manifest["patterns"] = ["outbox", "saga"]));
+
+    expect(diagnose(project)).toEqual([
+      expect.objectContaining({ level: "warning", message: expect.stringContaining('"saga"') }),
+    ]);
+  });
+});
