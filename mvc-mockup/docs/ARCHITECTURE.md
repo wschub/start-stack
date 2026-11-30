@@ -45,8 +45,14 @@ tests/
 | `data`        | Modelos y acceso a la base de datos con Prisma                     | `data`, `lib`, cliente generado                    |
 | `lib`         | Utilidades sin negocio y adaptadores técnicos                      | solo `lib`                                         |
 
-Los servicios **no importan Prisma**: reciben repositorios y los usan. Solo `data/` y la composición
-conocen el cliente de Prisma.
+Los servicios **no importan Prisma**: reciben sus repositorios por parámetro y los usan. Solo `data/` y la
+composición conocen el cliente de Prisma.
+
+**Inyectables, no invertidos.** Los services reciben sus dependencias desde fuera (son inyectables: los
+pruebas con fakes y la composición decide qué repositorio usar), pero dependen del tipo del repositorio Prisma
+concreto, no de una abstracción propia de la capa de servicio. Cambiar de base de datos exige reescribir `data/`,
+y puede que también algún service. Esto es deliberado: es la diferencia con la arquitectura hexagonal, donde los
+casos de uso dependen de puertos que ellos mismos definen.
 
 ## Reglas de dependencia
 
