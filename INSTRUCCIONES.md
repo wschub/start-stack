@@ -35,15 +35,15 @@ Sin opciones abre el asistente y pregunta todo (tipo, arquitectura, lenguaje, au
 gestor de paquetes, patrones, Docker, git, instalación y base de datos). Las opciones que aún no existen aparecen
 como "coming soon" y no se pueden elegir.
 
-| Opción                                   | Efecto                                                       |
-| ---------------------------------------- | ------------------------------------------------------------ |
+| Opción                                        | Efecto                                                       |
+| --------------------------------------------- | ------------------------------------------------------------ |
 | `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)          |
-| `--no-docker`                            | Sin Dockerfile ni contenedor de la API                       |
-| `--no-git`                               | No inicializa git                                            |
-| `--no-install`                           | No instala dependencias                                      |
-| `--no-database`                          | No levanta Postgres ni crea el superadministrador            |
-| `-y`, `--yes`                            | Sin preguntas: usa los valores por defecto de lo no indicado |
-| `--dry-run`                              | Lista lo que crearía y no escribe nada                       |
+| `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                       |
+| `--no-git`                                    | No inicializa git                                            |
+| `--no-install`                                | No instala dependencias                                      |
+| `--no-database`                               | No levanta Postgres ni crea el superadministrador            |
+| `-y`, `--yes`                                 | Sin preguntas: usa los valores por defecto de lo no indicado |
+| `--dry-run`                                   | Lista lo que crearía y no escribe nada                       |
 
 Ejemplos:
 
@@ -187,6 +187,39 @@ argumento ya trae `events` (un `OutboxEventBus`): pásaselo al repositorio y sus
 El payload debe ser JSON: las fechas llegan a los consumidores como texto. El broker incluido entrega
 dentro del mismo proceso; para una cola externa (Cloud Tasks, Kafka, SQS) bastará con otra implementación
 de `MessageBroker`, sin tocar el resto.
+
+### CQRS (modelo de lectura)
+
+**Qué resuelve.** Las lecturas de la lista de usuarios no compiten con las escrituras: un modelo de lectura
+aparte (`user_summaries`) se alimenta del outbox y se consulta en `GET /users/summaries`. El CQRS ligero
+(casos de uso de escritura separados de los de lectura) ya viene en hexagonal, DDD y Clean; este patrón
+añade el modelo de lectura.
+
+**Qué garantiza.** Un cambio de usuario se escribe y se anota en el outbox en la misma transacción. El
+proyector aplica cada mensaje una sola vez (`processed_messages`, por `message.id`) y solo si es más reciente
+que lo guardado: un mensaje repetido o viejo no altera nada. Un borrado elimina la fila. La lectura va por
+detrás de la escritura: el retraso es el intervalo del worker (`OUTBOX_POLL_INTERVAL_MS`).
+
+**Dónde queda.**
+
+| Arquitectura | Proyector                                           | Qué se escribe en el outbox                                       |
+| ------------ | --------------------------------------------------- | ----------------------------------------------------------------- |
+| hexagonal    | `src/modules/read-models/`                          | `user.changed` (estado completo) en el repositorio                |
+| clean        | `src/use-cases/read-models/` y `src/frameworks/`    | `user.changed` (estado completo) en el repositorio                |
+| ddd          | `src/contexts/identity/application/event-handlers/` | los eventos de identity: `user.registered`, `user.status_changed` |
+
+**Qué se genera.** La migración `add_user_summaries` (tablas y backfill de los usuarios que ya existían, para
+`add pattern` sobre proyectos en uso), el modelo `UserSummary` y `ProcessedMessage`, el proyector, la consulta
+`GET /users/summaries` (permiso `users:read`, montada antes que `/users/:id`) y sus pruebas, incluida la de
+Postgres real.
+
+```bash
+start-stack create tienda --pattern cqrs          # trae también el outbox
+start-stack add pattern cqrs --migrate            # sobre un proyecto existente
+```
+
+En hexagonal avisa de que suele ser excesivo: el CQRS ligero basta, salvo que las lecturas necesiten otra
+forma de datos o escala. No se aplica en MVC.
 
 ## 6. Comprobar el proyecto
 

@@ -90,7 +90,7 @@ running it. The module name is added to `modules` (`contexts` in DDD) in `.scaff
 ## Patterns
 
 Patterns are **optional**: a project generated without `--pattern` (or without picking any in the wizard) has none, and
-`.scaffold.json` lists `"patterns": []`. Today the only pattern is `outbox`.
+`.scaffold.json` lists `"patterns": []`. Today there are two: `outbox` and `cqrs` (which requires `outbox`, supported in hexagonal, DDD and Clean).
 
 `start-stack create --pattern outbox` (or the "Patterns" step of the wizard) and `start-stack add pattern outbox
 [--migrate] [--dry-run]` apply a pattern: new files, its migration (already written, so no `prisma migrate dev`),
@@ -99,6 +99,12 @@ and insertions above the `// start-stack:*` markers, including `src/main.ts`, `s
 and a worker delivers them later (at-least-once, with backoff; exhausted messages stay in the table). It is a
 `messaging` module in hexagonal, `platform/messaging` in DDD and `use-cases/messaging` plus `frameworks/` in
 Clean and MVC (where the outbox lives in `services/` and `data/`). See `INSTRUCCIONES.md` for how to enqueue and subscribe.
+
+`cqrs` adds a separate read model: a `user_summaries` table fed by the outbox, and `GET /users/summaries`.
+Writes stay in the transaction of the change; the read model is updated a moment later (eventual
+consistency). In DDD it listens to the identity events (`user.registered`, `user.status_changed`), which now
+carry the full state. Each pattern declares where it is supported and what it needs: `add pattern` and
+`create --pattern` refuse an unsupported combination before writing any file, and `doctor` repeats the checks.
 
 ## Checking a project
 
