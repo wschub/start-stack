@@ -139,12 +139,17 @@ describe("subscribeIdentityEventHandlers", () => {
       userId: ANA,
       email: "ana@example.com",
       firstName: "Ana",
+      lastName: "Gómez",
+      status: "ACTIVE",
       locale: "es",
     };
     const statusChanged: UserStatusChanged = {
       name: "user.status_changed",
       occurredAt: NOW,
       userId: ANA,
+      email: "ana@example.com",
+      firstName: "Ana",
+      lastName: "Gómez",
       status: "INACTIVE",
     };
 

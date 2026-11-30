@@ -1,5 +1,7 @@
+// start-stack:imports
 import { Prisma, type PrismaClient } from "../../../../generated/prisma/client.ts";
 import { AppError } from "../../../../shared/errors/app-error.ts";
+import type { DomainEvent } from "../../../../shared/domain/domain-event.ts";
 import { type EventBus, NULL_EVENT_BUS } from "../../../../shared/events/event-bus.ts";
 import { DEFAULT_LOCALE, type Locale, SUPPORTED_LOCALES } from "../../../../shared/i18n/locale.ts";
 import { User, type UserStatus } from "../../domain/aggregates/user.ts";
@@ -56,15 +58,21 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   async add(user: User): Promise<void> {
+    let events: readonly DomainEvent[] = [];
     try {
-      await this.prisma.user.create({ data: user.toProps() });
+      // La escritura y lo que se anote después (marcador de los patrones) van en la misma transacción.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.create({ data: user.toProps() });
+        events = user.pullEvents();
+        // start-stack:events-create
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new AppError("conflict", { code: "EMAIL_ALREADY_EXISTS", cause: error });
       }
       throw error;
     }
-    await this.events.publish(user.pullEvents());
+    await this.events.publish(events);
   }
 
   async findByEmail(email: string): Promise<User | null> {
@@ -109,14 +117,19 @@ export class PrismaUserRepository implements UserRepository {
       status: props.status,
       updatedAt: props.updatedAt,
     };
+    let events: readonly DomainEvent[] = [];
     try {
-      await this.prisma.user.update({ where: { publicId: props.publicId }, data });
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { publicId: props.publicId }, data });
+        events = user.pullEvents();
+        // start-stack:events-update
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
         throw new AppError("not_found", { code: "USER_NOT_FOUND", cause: error });
       }
       throw error;
     }
-    await this.events.publish(user.pullEvents());
+    await this.events.publish(events);
   }
 }

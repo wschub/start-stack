@@ -68,7 +68,15 @@ describe("eventos de dominio que publican los comandos", () => {
 
     await change.execute({ ...by, status: "INACTIVE" });
     expect(events.published).toEqual([
-      { name: "user.status_changed", occurredAt: NOW, userId: user.publicId, status: "INACTIVE" },
+      {
+        name: "user.status_changed",
+        occurredAt: NOW,
+        userId: user.publicId,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        status: "INACTIVE",
+      },
     ]);
   });
 

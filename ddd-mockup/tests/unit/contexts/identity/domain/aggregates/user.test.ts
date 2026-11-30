@@ -108,6 +108,8 @@ describe("User", () => {
           userId: "11111111-1111-4111-8111-111111111111",
           email: "ana@example.com",
           firstName: "Ana",
+          lastName: "Gómez",
+          status: "ACTIVE",
           locale: "en",
         },
       ]);
@@ -127,6 +129,9 @@ describe("User", () => {
           name: "user.status_changed",
           occurredAt: february(),
           userId: user.publicId,
+          email: "ana@example.com",
+          firstName: "Ana",
+          lastName: "Gómez",
           status: "INACTIVE",
         },
       ]);

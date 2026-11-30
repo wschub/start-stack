@@ -110,6 +110,8 @@ export class User extends AggregateRoot {
       userId: state.publicId,
       email: state.email.value,
       firstName: state.firstName.value,
+      lastName: state.lastName.value,
+      status: "ACTIVE",
       locale: state.locale,
     };
     return new User(state, [registered]);
@@ -221,6 +223,9 @@ export class User extends AggregateRoot {
       name: "user.status_changed",
       occurredAt: at,
       userId: this.publicId,
+      email: this.email,
+      firstName: this.firstName,
+      lastName: this.lastName,
       status,
     };
     return new User({ ...this.state, status, updatedAt: at }, [...this.events, changed]);
