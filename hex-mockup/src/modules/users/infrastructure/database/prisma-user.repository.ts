@@ -1,3 +1,4 @@
+// start-stack:imports
 import { Prisma, type PrismaClient } from "../../../../generated/prisma/client.ts";
 import { AppError } from "../../../../shared/errors/app-error.ts";
 import { DEFAULT_LOCALE, type Locale, SUPPORTED_LOCALES } from "../../../../shared/i18n/locale.ts";
@@ -53,7 +54,11 @@ export class PrismaUserRepository implements UserRepository {
 
   async add(user: User): Promise<void> {
     try {
-      await this.prisma.user.create({ data: user.toProps() });
+      // La escritura y lo que se anote después (marcador de los patrones) van en la misma transacción.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.create({ data: user.toProps() });
+        // start-stack:events-create
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new AppError("conflict", { code: "EMAIL_ALREADY_EXISTS", cause: error });
@@ -105,7 +110,10 @@ export class PrismaUserRepository implements UserRepository {
       updatedAt: props.updatedAt,
     };
     try {
-      await this.prisma.user.update({ where: { publicId: props.publicId }, data });
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { publicId: props.publicId }, data });
+        // start-stack:events-update
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
         throw new AppError("not_found", { code: "USER_NOT_FOUND", cause: error });

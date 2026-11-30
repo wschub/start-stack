@@ -158,6 +158,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
       sessionRouter,
       passwordRouter,
       rolesRouter,
+      // start-stack:read-routes
       usersRouter,
       // start-stack:routers
     ],
