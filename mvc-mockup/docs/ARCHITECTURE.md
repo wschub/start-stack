@@ -1,0 +1,134 @@
+# Arquitectura
+
+Este proyecto usa **capas simples (MVC)**: rutas, controladores, servicios y acceso a datos. Es la forma
+clásica que casi todo desarrollador reconoce, y la más rápida de arrancar. Sin puertos ni inversión de
+dependencias: los servicios usan directamente los repositorios de Prisma. El contrato HTTP es el mismo que
+el de las maquetas hexagonal, DDD y Clean.
+
+## Mapa del código
+
+```text
+src/
+  main.ts            arranque del servidor y del worker (si hay patrón)
+  app.ts             Express: cabeceras, CORS, errores, rutas de salud
+  composition.ts     raíz de composición: crea repositorios, servicios, routers y el app
+  config/env.ts      variables de entorno validadas (zod)
+  cli/               comandos de administración (create-admin)
+
+  routes/            rutas HTTP: qué ruta, qué middleware, qué controlador
+  controllers/       lee la petición, valida con schemas, llama a un servicio, responde
+  schemas/           esquemas zod de cada petición
+  middlewares/       autenticación (requireAuth) y permisos (createPermissionGuard)
+  services/          reglas de negocio: registro, sesiones, roles, usuarios, recuperación
+  data/              modelos (User, Role, RefreshToken, PasswordReset) y repositorios de Prisma
+  permissions/       catálogo de permisos por módulo (auth, users)
+  lib/               código sin negocio: errores, HTTP, i18n, seguridad (argon2, JWT, hashes),
+                     notificaciones, límites de intentos, scheduler
+  generated/        cliente de Prisma (generado; no se edita)
+
+prisma/              esquema y migraciones
+tests/
+  unit/              servicios, entidades, adaptadores y reglas de arquitectura
+  acceptance/        contrato HTTP con repositorios en memoria
+  integration/       repositorios de Prisma contra Postgres real
+  helpers/           fakes y `wire()`, que cablea servicios igual que composition.ts
+```
+
+## Las capas
+
+| Capa          | Qué hace                                                           | Puede importar                                     |
+| ------------- | ------------------------------------------------------------------ | -------------------------------------------------- |
+| `routes`      | Asocia ruta, middlewares y controlador                             | `controllers`, `middlewares`, `lib`, `permissions` |
+| `controllers` | Traduce HTTP a llamadas de servicio y de vuelta                    | `services`, `schemas`, `lib`, `permissions`        |
+| `middlewares` | Autenticación y permisos antes del controlador                     | `services`, `lib`, `permissions`                   |
+| `services`    | Reglas de negocio y flujos (registro, rotación de sesiones, roles) | `services`, `data`, `lib`, `permissions`           |
+| `data`        | Modelos y acceso a la base de datos con Prisma                     | `data`, `lib`, cliente generado                    |
+| `lib`         | Utilidades sin negocio y adaptadores técnicos                      | solo `lib`                                         |
+
+Los servicios **no importan Prisma**: reciben repositorios y los usan. Solo `data/` y la composición
+conocen el cliente de Prisma.
+
+## Reglas de dependencia
+
+`tests/unit/architecture/layers.test.ts` comprueba estas reglas sobre el código real y falla si alguna se
+incumple:
+
+- **Las capas solo importan hacia abajo** según la tabla anterior (una ruta nunca llama a un servicio
+  saltándose el controlador).
+- **Ningún servicio importa `express`, `@prisma/*` ni el cliente generado.**
+- **Ninguna capa importa `data` excepto los servicios** (los middlewares llegan a la base de datos solo a
+  través de un servicio).
+- **`lib` no importa ninguna capa de negocio.**
+- **Los servicios no forman ciclos**: si `usersService` depende de `rolesService`, `rolesService` no puede
+  depender de `usersService`. Hoy la única dependencia entre servicios es `users → roles` (el cambio de
+  estado protege a los superadministradores con los roles).
+
+El test también prueba que las reglas detectan las violaciones: un controlador que importa un repositorio,
+una ruta que llama a un servicio o un ciclo entre servicios hacen fallar la comprobación.
+
+## Composición
+
+`composition.ts` es el único lugar donde se crean los repositorios y se conectan los servicios:
+
+```ts
+const users = new PrismaUserRepository(prisma);
+const roles = new PrismaRoleRepository(prisma);
+const rolesService = createRolesService({ roles, users, registry: permissions });
+const usersService = createUsersService({ users, roles: rolesService });
+const auth = createAuthService({
+  users,
+  roles,
+  refreshTokens,
+  hasher,
+  accessTokens,
+  refreshTtlSeconds,
+});
+```
+
+Para probar sin base de datos, `tests/helpers/wire.ts` hace lo mismo con repositorios en memoria.
+
+## Permisos y roles
+
+Cada módulo declara sus permisos en `src/permissions/<módulo>.ts` con la forma `recurso:acción`.
+`composition.ts` los reúne en un `PermissionRegistry`. `roles.service.ts` calcula los permisos efectivos de
+cada usuario en cada petición (no viajan en el token), así que un cambio de rol se aplica al instante. Un
+permiso que no existe en el registro falla al montar la ruta, no en producción.
+
+## Flujo de una petición: `POST /auth/login`
+
+1. `routes/auth.routes.ts` aplica el límite de intentos por IP y por cuenta y llama a `login`.
+2. `controllers/auth.controller.ts` valida el cuerpo con `loginSchema`.
+3. `services/auth.service.ts` (`authenticate`) busca el usuario, verifica la contraseña con un hash falso
+   si no existe (para no revelar qué correos están registrados) y comprueba que la cuenta esté activa.
+4. El mismo servicio (`issueSession`) crea el refresh token, guarda solo su hash y emite el token de acceso.
+5. El controlador pone la cookie de refresh y responde con el token de acceso y el usuario.
+
+## Marcadores del CLI
+
+`start-stack add module` inserta código sobre los comentarios `// start-stack:<marcador>` de
+`src/composition.ts`, del catálogo de mensajes y de `prisma/schema.prisma`. No los borres ni los muevas.
+
+## Convenciones
+
+- Un nombre de archivo por responsabilidad, en minúsculas y con guiones: `auth.service.ts`,
+  `auth.controller.ts`, `auth.routes.ts`, `auth.schemas.ts`.
+- Los servicios son funciones de fábrica (`createXService(deps)`) que devuelven un objeto con métodos; sus
+  dependencias son repositorios o servicios, nunca el cliente de Prisma.
+- Los errores de negocio son `AppError` con un `kind` y un `code`; la capa HTTP los traduce a Problem
+  Details en es o en.
+- TDD: cada cambio empieza por su prueba.
+
+## Dónde van las pruebas
+
+| Qué                                | Dónde                      | Cómo                                   |
+| ---------------------------------- | -------------------------- | -------------------------------------- |
+| Reglas de un servicio              | `tests/unit/services/`     | fakes en memoria pasados por parámetro |
+| Entidades, adaptadores, utilidades | `tests/unit/`              | sin base de datos                      |
+| Contrato HTTP                      | `tests/acceptance/`        | `wire()` + supertest                   |
+| Repositorios reales                | `tests/integration/`       | Postgres en Testcontainers             |
+| Reglas de capas                    | `tests/unit/architecture/` | análisis de imports del código real    |
+
+## Añadir un recurso
+
+Ver [ADDING-A-RESOURCE.md](ADDING-A-RESOURCE.md): recorrido completo con código y lo que cumple y lo que no
+cumple de SOLID y DRY.
