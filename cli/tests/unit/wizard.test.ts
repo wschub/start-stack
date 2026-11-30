@@ -252,7 +252,7 @@ describe("collectOptions", () => {
 
     expect(options.patterns).toEqual(["outbox"]);
     const offered = prompter.selectOptions["Patterns (space to select, enter to continue)"];
-    expect(offered?.map((option) => option.value)).toEqual(["outbox"]);
+    expect(offered?.map((option) => option.value)).toEqual(["outbox", "cqrs"]);
     expect(offered?.[0]?.hint).toMatch(/transacción/);
     expect(ui.has("Coming soon: Cloud Tasks, Kafka, Saga")).toBe(true);
   });

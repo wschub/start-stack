@@ -1,8 +1,9 @@
 import { UserError } from "../errors.ts";
+import { CQRS } from "./cqrs.ts";
 import { OUTBOX } from "./outbox.ts";
 import { orderByRequirements, PATTERN_IDS, type Pattern, type PatternId } from "./pattern.ts";
 
-export const PATTERNS: Record<PatternId, Pattern> = { outbox: OUTBOX };
+export const PATTERNS: Record<PatternId, Pattern> = { outbox: OUTBOX, cqrs: CQRS };
 
 /** Patrones previstos que todavía no existen: el asistente los muestra como "coming soon". */
 export const COMING_PATTERNS: readonly { label: string; hint: string }[] = [

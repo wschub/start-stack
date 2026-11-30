@@ -1,7 +1,7 @@
 import type { Rendered } from "../add/common.ts";
 import type { Architecture } from "../registry.ts";
 
-export const PATTERN_IDS = ["outbox"] as const;
+export const PATTERN_IDS = ["outbox", "cqrs"] as const;
 export type PatternId = (typeof PATTERN_IDS)[number];
 
 /** Tipos de proyecto. Solo el monolito existe hoy; los microservicios están "coming soon". */
