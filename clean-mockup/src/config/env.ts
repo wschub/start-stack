@@ -34,11 +34,20 @@ function isHttpUrl(value: string): boolean {
   return URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
 }
 
-function booleanFlag(fallback: "true" | "false") {
+/** Booleano con valor por defecto. Lo usan los patrones que añaden variables (p. ej. outbox: OUTBOX_WORKER). */
+export function booleanFlag(fallback: "true" | "false") {
   return z.preprocess(
     (value) => value ?? fallback,
     z.enum(["true", "false"]).transform((value) => value === "true"),
   );
+}
+
+/** Booleano opcional: sin definir queda `undefined` (no hay valor inicial), con un valor que no sea true/false falla. */
+function optionalBooleanFlag() {
+  return z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true"));
 }
 
 const originList = z.preprocess(
@@ -70,7 +79,10 @@ const schema = z.object({
     .string()
     .refine(isHttpUrl, "must be an http(s) URL")
     .default("http://localhost:5173/reset-password"),
-  PUBLIC_REGISTRATION: booleanFlag("true"),
+  // Valor INICIAL del ajuste `public_registration`; una vez que alguien lo cambia en la aplicación, manda la BD.
+  PUBLIC_REGISTRATION: optionalBooleanFlag(),
+  // Cuánto dura en memoria la copia de los ajustes (otras instancias ven un cambio en como máximo este tiempo).
+  SETTINGS_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(300).default(5),
   COOKIE_SAME_SITE: z.enum(["strict", "lax", "none"]).default("strict"),
   CORS_ORIGINS: originList,
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),

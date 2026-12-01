@@ -1,3 +1,4 @@
+import type { RegistrationPolicy } from "../../use-cases/auth/ports/registration-policy.ts";
 import type { ChangePasswordInput } from "../../use-cases/auth/change-password.use-case.ts";
 import type { AuthenticateUserInput } from "../../use-cases/auth/authenticate-user.use-case.ts";
 import type { UserAccess } from "../../use-cases/auth/get-user-access.use-case.ts";
@@ -27,8 +28,8 @@ export interface AuthControllerDeps {
   updateUserProfile: UseCase<UpdateUserProfileInput, PublicUser>;
   changePassword: UseCase<ChangePasswordInput, void>;
   refreshCookie: RefreshCookieConfig;
-  /** Si `POST /auth/register` está montado (`PUBLIC_REGISTRATION`). */
-  publicRegistration: boolean;
+  /** Si el registro está abierto hoy (ajuste `public_registration`, leído en cada petición). */
+  registrationPolicy: Pick<RegistrationPolicy, "isOpen">;
 }
 
 export function createAuthController(deps: AuthControllerDeps) {
@@ -69,7 +70,7 @@ export function createAuthController(deps: AuthControllerDeps) {
   const config: Controller = async () =>
     ok({
       authProvider: "jwt",
-      publicRegistration: deps.publicRegistration,
+      publicRegistration: await deps.registrationPolicy.isOpen(),
       passwordReset: true,
       passwordChange: true,
     });

@@ -91,7 +91,8 @@ start and names it. `.env.example` documents all of them and a test checks that 
 | `REFRESH_TOKEN_EXPIRATION_TIME`  | Duration (90 d at most; longer than the access token's)         | `7d`                                   |
 | `PASSWORD_RESET_EXPIRATION_TIME` | Lifetime of the recovery link (24 h at most)                    | `30m`                                  |
 | `PASSWORD_RESET_URL`             | Front-end page that receives the token (`?token=…`)             | `http://localhost:5173/reset-password` |
-| `PUBLIC_REGISTRATION`            | `true`, `false`                                                 | `true`                                 |
+| `PUBLIC_REGISTRATION`            | `true`, `false` (**initial** value of the setting)              | unset = closed                         |
+| `SETTINGS_CACHE_TTL_SECONDS`     | 0–300                                                           | `5`                                    |
 | `COOKIE_SAME_SITE`               | `strict`, `lax`, `none` (`none` requires `NODE_ENV=production`) | `strict`                               |
 | `CORS_ORIGINS`                   | Exact origins separated by commas, no trailing `/` and no `*`   | empty (CORS disabled)                  |
 | `TRUST_PROXY`                    | 0–10: trusted proxies in front of the API                       | `0`                                    |
@@ -109,7 +110,7 @@ start and names it. `.env.example` documents all of them and a test checks that 
 
 | Method and path              | Description                                                                                                                                                 |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /auth/register`        | Creates an account. Only exists when `PUBLIC_REGISTRATION=true`                                                                                             |
+| `POST /auth/register`        | Creates an account. Answers `404 REGISTRATION_DISABLED` when the `public_registration` setting is closed (the default)                                      |
 | `POST /auth/login`           | Returns the access token and sets the refresh token in an `HttpOnly` cookie                                                                                 |
 | `GET /auth/me`               | Profile of the authenticated user, with roles and permissions                                                                                               |
 | `PATCH /auth/me`             | Edits their own profile (first and last name, country, phone, language). The email cannot be changed                                                        |
@@ -124,7 +125,7 @@ Protected routes expect `Authorization: Bearer <accessToken>`.
 
 **Forced password change.** Whoever creates a user (`POST /users`) sets the initial password, so the user is born with `mustChangePassword: true` (shown in `/auth/me`, in the login response and in lists). While the flag is on only `GET /auth/me`, `POST /auth/password/change`, `POST /auth/refresh` and `POST /auth/logout` work; everything else answers `403 PASSWORD_CHANGE_REQUIRED`. Changing the password (or resetting it with the link) clears it. Public registration and `admin:create` do not set it. Changing or resetting the password also invalidates the access tokens issued before (`401 PASSWORD_CHANGED`): `requireAuth` loads the user from the database on every request and compares `iat` with `passwordChangedAt` in seconds, so the new session issued by the change is valid; deactivating a user or turning on `mustChangePassword` also takes effect immediately.
 
-**Public registration (a decision to review).** `PUBLIC_REGISTRATION` is `true` by default: anyone can create an account, which is born with **no roles and no permissions** (it can sign in and see its profile, nothing else) until an administrator assigns a role. For an internal system set it to `false` (`GET /auth/config` reflects it and the frontend hides registration).
+**Public registration.** It is **closed by default**: it is the `public_registration` setting (see [Application settings](#application-settings)). When open, anyone can create an account, which is born with **no roles and no permissions** (it can sign in and see its profile, nothing else) unless a read-only default role (`default_registration_role`) is configured. `GET /auth/config` reflects it and the frontend hides registration.
 
 ### Roles and permissions
 
@@ -140,6 +141,14 @@ Protected routes expect `Authorization: Bearer <accessToken>`.
 | `PUT /users/:id/roles` | `roles:assign` | Replaces a user's roles: `{ roleIds: [] }`             |
 
 Each role carries `userCount` (users that have it, active or not): deleting it removes it from all of them.
+
+### Settings
+
+| Method and path         | Permission        | Description                                                                 |
+| ----------------------- | ----------------- | --------------------------------------------------------------------------- |
+| `GET /settings`         | `settings:read`   | All settings: value, source (`db`, `env`, `default`), texts in the language |
+| `PATCH /settings/:key`  | `settings:manage` | Changes the value: `{ value }`                                              |
+| `DELETE /settings/:key` | `settings:manage` | Removes the stored value: back to `.env` or the default                     |
 
 ### Users
 
@@ -198,6 +207,33 @@ user's sessions are closed.
 > the code to the log; in production it only warns that a provider is missing, without revealing the
 > secret. Before going live, implement the `PasswordResetNotifier` port with your provider (SMTP, Resend,
 > SES…) and wire it in `src/composition.ts`.
+
+## Application settings
+
+A **setting** is a non-secret business option that a super administrator changes without redeploying. The catalogue lives in code
+(`modules/*/application/settings.ts`, like permissions): key, type (`boolean`, `string`, `number`, `enum` or `role`), default value,
+validation schema, group and texts in Spanish and English. The database (`app_settings`) stores **only** the values someone
+changed: key, value, when and who.
+
+| Setting                     | Type    | Default | Initial value from `.env` |
+| --------------------------- | ------- | ------- | ------------------------- |
+| `public_registration`       | boolean | `false` | `PUBLIC_REGISTRATION`     |
+| `default_registration_role` | role    | none    | —                         |
+
+- **Precedence:** value in the DB → `.env` (initial value) → code default. `GET /settings` reports each value's **source**.
+  `DELETE /settings/:key` removes the DB value and falls back to the previous level.
+- **What is NOT a setting:** secrets, JWT, database, Firebase and token lifetimes stay in `.env`. A test prevents a setting from
+  reading a secret-looking variable.
+- **Cache:** each instance keeps settings in memory for `SETTINGS_CACHE_TTL_SECONDS` (5 s by default). A write is visible at once on
+  the instance that makes it; **the others take at most one TTL** (with several instances, registration may stay open up to 5 s after closing it).
+- **Database failure:** with an in-memory copy the last known value is served. **Without one it does NOT fall back to `.env`**: each
+  setting declares a `failSafe` value (closed for `public_registration`) and a warning with the key is logged.
+- **Default registration role:** stores the role's `publicId`. It cannot be a system role and **may only hold read permissions
+  (`*:read`)**, so signing up never grants write power. It is validated on save (`UNKNOWN_ROLE`, `SYSTEM_ROLE_NOT_ALLOWED`,
+  `ROLE_NOT_READ_ONLY`) and **again at registration**: if the role was edited, deleted or no longer qualifies, the account is created
+  without a role and a warning is logged. `GET /settings` flags the setting with `warning` in that case.
+- **Projects that used `PUBLIC_REGISTRATION`:** if their `.env` defines it, it stays the initial value (source `env`). If they relied on the
+  old default (`true`) without writing it, registration is now closed: define it or open it in Settings.
 
 ## Roles and permissions
 

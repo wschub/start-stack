@@ -15,6 +15,8 @@ const ALL = [
   "users:read",
   "users:update",
   "users:manage",
+  "settings:read",
+  "settings:manage",
 ];
 
 let users: InMemoryUserRepository;

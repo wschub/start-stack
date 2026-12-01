@@ -5,6 +5,7 @@ import {
 } from "../../../interface-adapters/controllers/auth.controller.ts";
 import { adapt } from "../adapt.ts";
 import { accountKey, type AuthRateLimits, DEFAULT_AUTH_RATE_LIMITS } from "../auth-rate-limits.ts";
+import { requireRegistrationOpen } from "../middlewares/require-registration-open.ts";
 import { createRateLimiter } from "../rate-limit.ts";
 
 export interface AuthRouterDeps extends AuthControllerDeps {
@@ -25,9 +26,13 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     next();
   });
 
-  if (deps.publicRegistration) {
-    router.post("/auth/register", createRateLimiter(limits.register), adapt(controller.register));
-  }
+  // La ruta existe siempre; el ajuste `public_registration` decide en cada petición (404 si está cerrado).
+  router.post(
+    "/auth/register",
+    requireRegistrationOpen(deps.registrationPolicy),
+    createRateLimiter(limits.register),
+    adapt(controller.register),
+  );
   router.post(
     "/auth/login",
     createRateLimiter(limits.login, { onlyFailures: true }),

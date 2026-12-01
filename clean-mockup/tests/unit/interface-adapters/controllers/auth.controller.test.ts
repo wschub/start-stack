@@ -57,7 +57,7 @@ describe("controlador de autenticación", () => {
       updateUserProfile,
       changePassword,
       refreshCookie: { secure: true, sameSite: "strict" },
-      publicRegistration: true,
+      registrationPolicy: { isOpen: async () => true },
     };
   });
 
@@ -137,11 +137,12 @@ describe("controlador de autenticación", () => {
   });
 
   describe("config", () => {
-    it("describe lo que admite el backend: jwt, con el registro según PUBLIC_REGISTRATION", async () => {
+    it("describe lo que admite el backend: jwt, con el registro según el ajuste public_registration", async () => {
       const on = await createAuthController(deps).config(httpRequest());
-      const off = await createAuthController({ ...deps, publicRegistration: false }).config(
-        httpRequest(),
-      );
+      const off = await createAuthController({
+        ...deps,
+        registrationPolicy: { isOpen: async () => false },
+      }).config(httpRequest());
 
       expect(on).toEqual({
         status: 200,

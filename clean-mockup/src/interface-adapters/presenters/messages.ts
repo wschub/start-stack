@@ -48,6 +48,11 @@ export const MESSAGES: Record<Locale, Record<string, string>> = {
     SAME_PASSWORD: "The new password must be different from the current one.",
     PASSWORD_CHANGE_REQUIRED: "You must change your password before continuing.",
     PASSWORD_CHANGED: "The password was changed: sign in again.",
+    REGISTRATION_DISABLED: "Public registration is not available.",
+    SETTING_NOT_FOUND: "The setting was not found.",
+    INVALID_SETTING_VALUE: "The value is not valid for this setting.",
+    SYSTEM_ROLE_NOT_ALLOWED: "A system role cannot be used here.",
+    ROLE_NOT_READ_ONLY: "The role can only have read permissions (*:read).",
     // start-stack:messages-en
   },
   es: {
@@ -97,6 +102,11 @@ export const MESSAGES: Record<Locale, Record<string, string>> = {
     SAME_PASSWORD: "La contraseña nueva debe ser distinta de la actual.",
     PASSWORD_CHANGE_REQUIRED: "Debes cambiar tu contraseña antes de continuar.",
     PASSWORD_CHANGED: "La contraseña se cambió: vuelve a iniciar sesión.",
+    REGISTRATION_DISABLED: "El registro público no está disponible.",
+    SETTING_NOT_FOUND: "No se encontró el ajuste.",
+    INVALID_SETTING_VALUE: "El valor no es válido para este ajuste.",
+    SYSTEM_ROLE_NOT_ALLOWED: "No se puede usar un rol de sistema aquí.",
+    ROLE_NOT_READ_ONLY: "El rol solo puede tener permisos de lectura (*:read).",
     // start-stack:messages-es
   },
 };

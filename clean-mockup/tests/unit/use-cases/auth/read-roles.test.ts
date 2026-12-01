@@ -17,6 +17,8 @@ const ALL = [
   "users:read",
   "users:update",
   "users:manage",
+  "settings:read",
+  "settings:manage",
 ];
 const T0 = new Date("2026-11-15T10:00:00Z");
 

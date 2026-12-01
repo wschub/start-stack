@@ -53,7 +53,7 @@ describe("ListPermissions", () => {
   it("devuelve el catálogo agrupado, con las etiquetas en todos los idiomas", async () => {
     const groups = await new ListPermissions({ registry: testRegistry() }).execute();
 
-    expect(groups.map((group) => group.module)).toEqual(["auth", "users"]);
+    expect(groups.map((group) => group.module)).toEqual(["auth", "users", "settings"]);
     expect(groups[1]?.permissions.map((permission) => permission.key)).toEqual([
       "users:read",
       "users:update",
