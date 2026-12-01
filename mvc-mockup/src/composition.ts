@@ -67,7 +67,12 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   ]);
 
   const rolesService = createRolesService({ roles, users, registry: permissions });
-  const usersService = createUsersService({ users, roles: rolesService });
+  const usersService = createUsersService({
+    users,
+    roles: rolesService,
+    roleRepository: roles,
+    hasher,
+  });
   const auth = createAuthService({
     users,
     roles,
@@ -104,6 +109,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const authRouter = createAuthRouter({
     auth,
     roles: rolesService,
+    users: usersService,
     publicRegistration: env.PUBLIC_REGISTRATION,
     refreshCookie,
   });

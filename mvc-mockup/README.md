@@ -95,15 +95,16 @@ cuál. `.env.example` las documenta todas y una prueba comprueba que no se desin
 
 ### Autenticación
 
-| Método y ruta                | Descripción                                                                                     |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| `POST /auth/register`        | Crea una cuenta. Solo existe si `PUBLIC_REGISTRATION=true`                                      |
-| `POST /auth/login`           | Devuelve el access token y deja el refresh token en una cookie `HttpOnly`                       |
-| `GET /auth/me`               | Perfil del usuario autenticado, con sus roles y permisos                                        |
-| `POST /auth/refresh`         | Rota el refresh token. Requiere la cookie, `Origin` permitido y la cabecera `X-CSRF-Protection` |
-| `POST /auth/logout`          | Cierra la sesión (204, idempotente). Mismas protecciones que `refresh`                          |
-| `POST /auth/password/forgot` | Pide recuperar la contraseña. Siempre responde 202                                              |
-| `POST /auth/password/reset`  | Cambia la contraseña con el token del enlace o con el código                                    |
+| Método y ruta                | Descripción                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| `POST /auth/register`        | Crea una cuenta. Solo existe si `PUBLIC_REGISTRATION=true`                                       |
+| `POST /auth/login`           | Devuelve el access token y deja el refresh token en una cookie `HttpOnly`                        |
+| `GET /auth/me`               | Perfil del usuario autenticado, con sus roles y permisos                                         |
+| `PATCH /auth/me`             | Edita su propio perfil (nombre, apellido, país, teléfono, idioma). El correo no se puede cambiar |
+| `POST /auth/refresh`         | Rota el refresh token. Requiere la cookie, `Origin` permitido y la cabecera `X-CSRF-Protection`  |
+| `POST /auth/logout`          | Cierra la sesión (204, idempotente). Mismas protecciones que `refresh`                           |
+| `POST /auth/password/forgot` | Pide recuperar la contraseña. Siempre responde 202                                               |
+| `POST /auth/password/reset`  | Cambia la contraseña con el token del enlace o con el código                                     |
 
 Las rutas protegidas esperan `Authorization: Bearer <accessToken>`.
 
@@ -112,7 +113,7 @@ Las rutas protegidas esperan `Authorization: Bearer <accessToken>`.
 | Método y ruta          | Permiso        | Descripción                                          |
 | ---------------------- | -------------- | ---------------------------------------------------- |
 | `GET /permissions`     | `roles:read`   | Catálogo de permisos agrupado por módulo             |
-| `GET /roles`           | `roles:read`   | Lista de roles                                       |
+| `GET /roles`           | `roles:read`   | Lista de roles (ver [Listados](#listados))           |
 | `POST /roles`          | `roles:manage` | Crea un rol: `{ name, description?, permissions? }`  |
 | `GET /roles/:id`       | `roles:read`   | Detalle de un rol                                    |
 | `PATCH /roles/:id`     | `roles:manage` | Edita nombre, descripción o permisos                 |
@@ -122,11 +123,34 @@ Las rutas protegidas esperan `Authorization: Bearer <accessToken>`.
 
 ### Usuarios
 
-| Método y ruta             | Permiso        | Descripción                                              |
-| ------------------------- | -------------- | -------------------------------------------------------- |
-| `GET /users`              | `users:read`   | Lista paginada: `?page=1&pageSize=20&search=texto`       |
-| `GET /users/:id`          | `users:read`   | Detalle de un usuario                                    |
-| `PATCH /users/:id/status` | `users:update` | Activa o desactiva: `{ status: "ACTIVE" \| "INACTIVE" }` |
+| Método y ruta             | Permiso        | Descripción                                                  |
+| ------------------------- | -------------- | ------------------------------------------------------------ |
+| `GET /users`              | `users:read`   | Lista de usuarios con sus roles (ver [Listados](#listados))  |
+| `POST /users`             | `users:manage` | Crea un usuario con contraseña inicial y, si se piden, roles |
+| `GET /users/:id`          | `users:read`   | Detalle de un usuario                                        |
+| `PATCH /users/:id`        | `users:update` | Edita su perfil. Correo, estado y credenciales no (400)      |
+| `PATCH /users/:id/status` | `users:update` | Activa o desactiva: `{ status: "ACTIVE" \| "INACTIVE" }`     |
+
+### Listados
+
+`GET /users` y `GET /roles` comparten un contrato:
+
+```text
+GET /users?page=1&pageSize=20&sort=createdAt:desc&q=ana
+          &filter[status]=ACTIVE&filter[role]=Soporte
+          &filter[createdAt][from]=2026-01-01&filter[createdAt][to]=2026-01-31
+→ { "data": [...], "meta": { "page": 1, "pageSize": 20, "total": 42, "totalPages": 3 } }
+```
+
+- `page` ≥ 1 (si no, 400); una página más allá del final responde 200 con `data: []` y el `meta` correcto.
+  `pageSize` de 1 a 100 (20 por defecto).
+- `sort` admite hasta tres criterios `campo:asc|desc` separados por comas; el empate se resuelve de forma estable.
+- `q` busca sin distinguir mayúsculas (los `%` y `_` se toman como texto).
+- Las listas blancas se declaran en `src/schemas`: usuarios ordenables por `createdAt`, `updatedAt`,
+  `email`, `firstName`, `lastName`, `status`; filtrables por `status`, `role` (nombre) y `createdAt` (rango; una fecha
+  `to` sin hora incluye todo ese día). Roles ordenables por `name`, `createdAt`, `updatedAt`, `isSystem`; filtrable por
+  `isSystem`. Cualquier otro parámetro, campo o valor es un 400 con `errors: [{ field, code }]`.
+- Express 5 no entiende los corchetes: `parseListQuery` (`src/lib/http/list-query.ts`) los lee de las claves planas.
 
 ## Sesiones
 

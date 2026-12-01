@@ -95,15 +95,16 @@ start and names it. `.env.example` documents all of them and a test checks that 
 
 ### Authentication
 
-| Method and path              | Description                                                                                         |
-| ---------------------------- | --------------------------------------------------------------------------------------------------- |
-| `POST /auth/register`        | Creates an account. Only exists when `PUBLIC_REGISTRATION=true`                                     |
-| `POST /auth/login`           | Returns the access token and sets the refresh token in an `HttpOnly` cookie                         |
-| `GET /auth/me`               | Profile of the authenticated user, with roles and permissions                                       |
-| `POST /auth/refresh`         | Rotates the refresh token. Needs the cookie, an allowed `Origin` and the `X-CSRF-Protection` header |
-| `POST /auth/logout`          | Ends the session (204, idempotent). Same protections as `refresh`                                   |
-| `POST /auth/password/forgot` | Requests a password reset. Always responds 202                                                      |
-| `POST /auth/password/reset`  | Changes the password with the link token or with the code                                           |
+| Method and path              | Description                                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `POST /auth/register`        | Creates an account. Only exists when `PUBLIC_REGISTRATION=true`                                      |
+| `POST /auth/login`           | Returns the access token and sets the refresh token in an `HttpOnly` cookie                          |
+| `GET /auth/me`               | Profile of the authenticated user, with roles and permissions                                        |
+| `PATCH /auth/me`             | Edits their own profile (first and last name, country, phone, language). The email cannot be changed |
+| `POST /auth/refresh`         | Rotates the refresh token. Needs the cookie, an allowed `Origin` and the `X-CSRF-Protection` header  |
+| `POST /auth/logout`          | Ends the session (204, idempotent). Same protections as `refresh`                                    |
+| `POST /auth/password/forgot` | Requests a password reset. Always responds 202                                                       |
+| `POST /auth/password/reset`  | Changes the password with the link token or with the code                                            |
 
 Protected routes expect `Authorization: Bearer <accessToken>`.
 
@@ -112,7 +113,7 @@ Protected routes expect `Authorization: Bearer <accessToken>`.
 | Method and path        | Permission     | Description                                            |
 | ---------------------- | -------------- | ------------------------------------------------------ |
 | `GET /permissions`     | `roles:read`   | Permission catalogue grouped by module                 |
-| `GET /roles`           | `roles:read`   | List of roles                                          |
+| `GET /roles`           | `roles:read`   | List of roles (see [Lists](#lists))                    |
 | `POST /roles`          | `roles:manage` | Creates a role: `{ name, description?, permissions? }` |
 | `GET /roles/:id`       | `roles:read`   | Role details                                           |
 | `PATCH /roles/:id`     | `roles:manage` | Edits name, description or permissions                 |
@@ -122,11 +123,34 @@ Protected routes expect `Authorization: Bearer <accessToken>`.
 
 ### Users
 
-| Method and path           | Permission     | Description                                                    |
-| ------------------------- | -------------- | -------------------------------------------------------------- |
-| `GET /users`              | `users:read`   | Paginated list: `?page=1&pageSize=20&search=text`              |
-| `GET /users/:id`          | `users:read`   | User details                                                   |
-| `PATCH /users/:id/status` | `users:update` | Activates or deactivates: `{ status: "ACTIVE" \| "INACTIVE" }` |
+| Method and path           | Permission     | Description                                                         |
+| ------------------------- | -------------- | ------------------------------------------------------------------- |
+| `GET /users`              | `users:read`   | List of users with their roles (see [Lists](#lists))                |
+| `POST /users`             | `users:manage` | Creates a user with an initial password and, if given, roles        |
+| `GET /users/:id`          | `users:read`   | User details                                                        |
+| `PATCH /users/:id`        | `users:update` | Edits the profile. Email, status and credentials are rejected (400) |
+| `PATCH /users/:id/status` | `users:update` | Activates or deactivates: `{ status: "ACTIVE" \| "INACTIVE" }`      |
+
+### Lists
+
+`GET /users` and `GET /roles` share one contract:
+
+```text
+GET /users?page=1&pageSize=20&sort=createdAt:desc&q=ana
+          &filter[status]=ACTIVE&filter[role]=Support
+          &filter[createdAt][from]=2026-01-01&filter[createdAt][to]=2026-01-31
+→ { "data": [...], "meta": { "page": 1, "pageSize": 20, "total": 42, "totalPages": 3 } }
+```
+
+- `page` ≥ 1 (otherwise 400); a page past the end answers 200 with `data: []` and the correct `meta`. `pageSize`
+  from 1 to 100 (20 by default).
+- `sort` takes up to three `field:asc|desc` criteria separated by commas; ties are broken stably.
+- `q` is a case-insensitive search (`%` and `_` are plain text).
+- Allow-lists live in `src/schemas`: users sortable by `createdAt`, `updatedAt`, `email`, `firstName`,
+  `lastName`, `status`; filterable by `status`, `role` (name) and `createdAt` (range; a `to` date without a time
+  covers that whole day). Roles sortable by `name`, `createdAt`, `updatedAt`, `isSystem`; filterable by `isSystem`.
+  Any other parameter, field or value is a 400 with `errors: [{ field, code }]`.
+- Express 5 does not parse brackets: `parseListQuery` (`src/lib/http/list-query.ts`) reads them from the flat keys.
 
 ## Sessions
 

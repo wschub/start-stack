@@ -7,7 +7,14 @@ import { wire } from "../helpers/wire.ts";
 import { SUPER_ADMIN_ID } from "../helpers/role-fakes.ts";
 import { createPermissionGuard } from "../../src/middlewares/require-permission.ts";
 
-const ALL = ["roles:read", "roles:manage", "roles:assign", "users:read", "users:update"];
+const ALL = [
+  "roles:read",
+  "roles:manage",
+  "roles:assign",
+  "users:read",
+  "users:update",
+  "users:manage",
+];
 const MISSING = "00000000-0000-4000-8000-00000000dead";
 
 async function build() {
@@ -114,26 +121,85 @@ describe("GET /permissions", () => {
     ]);
     expect(es.body.groups[1].permissions).toEqual([
       { key: "users:read", label: "Ver usuarios" },
-      { key: "users:update", label: "Activar y desactivar usuarios" },
+      { key: "users:update", label: "Editar, activar y desactivar usuarios" },
+      { key: "users:manage", label: "Crear usuarios" },
     ]);
     expect(en.body.groups[1].permissions[0]).toEqual({ key: "users:read", label: "View users" });
   });
 });
 
 describe("roles", () => {
-  it("GET /roles lista SUPER_ADMIN con todos los permisos", async () => {
+  it("GET /roles lista SUPER_ADMIN con todos los permisos, en el sobre { data, meta }", async () => {
     const { app, root } = await build();
 
     const res = await request(app).get("/roles").set("Authorization", root.auth);
 
     expect(res.status).toBe(200);
-    expect(res.body.roles).toHaveLength(1);
-    expect(res.body.roles[0]).toMatchObject({
+    expect(res.body.meta).toEqual({ page: 1, pageSize: 20, total: 1, totalPages: 1 });
+    expect(res.body).not.toHaveProperty("roles");
+    expect(res.body.data[0]).toMatchObject({
       publicId: SUPER_ADMIN_ID,
       name: "SUPER_ADMIN",
       isSystem: true,
       permissions: ALL,
     });
+  });
+
+  describe("GET /roles con paginación, orden y filtros", () => {
+    const create = (app: Parameters<typeof request>[0], auth: string, name: string) =>
+      request(app)
+        .post("/roles")
+        .set("Authorization", auth)
+        .send({ name, description: `Rol ${name}` });
+    const names = (res: request.Response) =>
+      res.body.data.map((role: { name: string }) => role.name);
+
+    it("por defecto va primero el rol de sistema y luego los demás por nombre", async () => {
+      const { app, root } = await build();
+      await create(app, root.auth, "Ventas");
+      await create(app, root.auth, "Atención");
+
+      const res = await request(app).get("/roles").set("Authorization", root.auth);
+
+      expect(names(res)).toEqual(["SUPER_ADMIN", "Atención", "Ventas"]);
+    });
+
+    it("pagina, ordena, busca con q y filtra con filter[isSystem]", async () => {
+      const { app, root } = await build();
+      await create(app, root.auth, "Ventas");
+      await create(app, root.auth, "Atención");
+      const get = (query: string) =>
+        request(app).get(`/roles?${query}`).set("Authorization", root.auth);
+
+      expect(names(await get("pageSize=2&page=2"))).toEqual(["Ventas"]);
+      expect((await get("pageSize=2")).body.meta).toEqual({
+        page: 1,
+        pageSize: 2,
+        total: 3,
+        totalPages: 2,
+      });
+      expect(names(await get("sort=name:desc&filter[isSystem]=false"))).toEqual([
+        "Ventas",
+        "Atención",
+      ]);
+      expect(names(await get("q=aten"))).toEqual(["Atención"]);
+      expect(names(await get("q=rol%20ventas"))).toEqual(["Ventas"]);
+      expect((await get("page=9")).body).toMatchObject({
+        data: [],
+        meta: { total: 3, totalPages: 1 },
+      });
+    });
+
+    it.each(["sort=permissions:asc", "filter[name]=x", "search=a", "pageSize=0", "page=0"])(
+      "rechaza ?%s con 400",
+      async (query) => {
+        const { app, root } = await build();
+
+        const res = await request(app).get(`/roles?${query}`).set("Authorization", root.auth);
+
+        expect([res.status, res.body.code]).toEqual([400, "VALIDATION_ERROR"]);
+      },
+    );
   });
 
   it("POST /roles crea un rol y GET /roles/:id lo devuelve", async () => {

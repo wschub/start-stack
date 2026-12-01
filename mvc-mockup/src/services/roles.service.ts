@@ -3,6 +3,7 @@ import type { PermissionRegistry } from "../lib/permissions/permission.ts";
 import { Role } from "../data/models/role.ts";
 import type { RoleRepository } from "../data/repositories/role.repository.ts";
 import type { UserRepository } from "../data/repositories/user.repository.ts";
+import { buildPage, type ListQuery, type Page } from "../lib/pagination.ts";
 import { effectivePermissions, type RoleView, toRoleView } from "./role-view.ts";
 
 export interface RoleInput {
@@ -76,8 +77,28 @@ export function createRolesService(deps: RolesServiceDeps) {
     /** Catálogo de permisos: el registro completo, agrupado por módulo. */
     catalog: () => registry.groups(),
 
-    async list(): Promise<RoleView[]> {
-      return (await roles.list()).map((role) => toRoleView(role, registry));
+    async list(query: ListQuery): Promise<Page<RoleView>> {
+      const { items, total } = await roles.search(query);
+      return buildPage(
+        items.map((role) => toRoleView(role, registry)),
+        query,
+        total,
+      );
+    },
+
+    /**
+     * Antes de crear un usuario con roles: todos deben existir y solo un superadministrador puede conceder
+     * el rol de superadministrador.
+     */
+    async assertRolesGrantable(actorPublicId: string, roleIds: readonly string[]): Promise<void> {
+      const requested = await Promise.all(roleIds.map((id) => roles.findByPublicId(id)));
+      if (requested.some((role) => role === null)) {
+        throw new AppError("validation", { code: "UNKNOWN_ROLE", details: { field: "roleIds" } });
+      }
+      if (requested.some((role) => role?.isSuperAdmin())) {
+        const actor = await getUserAccess(actorPublicId);
+        if (!actor.isSuperAdmin) throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
+      }
     },
 
     async get(publicId: string): Promise<RoleView> {

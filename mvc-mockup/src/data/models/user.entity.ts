@@ -28,6 +28,16 @@ export interface NewUserInput {
   locale?: string;
 }
 
+/** Lo que una persona puede cambiar de su perfil. El correo no está aquí: es inmutable en v1. */
+export interface ProfileChanges {
+  firstName?: string | undefined;
+  lastName?: string | undefined;
+  /** `null` borra el valor; `undefined` lo deja como está. */
+  countryDefault?: string | null | undefined;
+  mobilePhone?: string | null | undefined;
+  locale?: string | undefined;
+}
+
 export interface UserFactoryOptions {
   generateId?: () => string;
   now?: () => Date;
@@ -136,6 +146,32 @@ export class User {
 
   activate(now: () => Date = () => new Date()): User {
     return new User({ ...this.toProps(), status: "ACTIVE", updatedAt: now() });
+  }
+
+  /** Cambia solo los campos indicados, con las mismas reglas que al crear. No toca el correo ni el estado. */
+  updateProfile(changes: ProfileChanges, now: () => Date = () => new Date()): User {
+    const current = this.toProps();
+    return new User({
+      ...current,
+      firstName:
+        changes.firstName === undefined
+          ? current.firstName
+          : normalizeName(changes.firstName, "firstName"),
+      lastName:
+        changes.lastName === undefined
+          ? current.lastName
+          : normalizeName(changes.lastName, "lastName"),
+      countryDefault:
+        changes.countryDefault === undefined
+          ? current.countryDefault
+          : normalizeCountry(changes.countryDefault),
+      mobilePhone:
+        changes.mobilePhone === undefined
+          ? current.mobilePhone
+          : normalizePhone(changes.mobilePhone),
+      locale: changes.locale === undefined ? current.locale : normalizeLocale(changes.locale),
+      updatedAt: now(),
+    });
   }
 
   changePassword(passwordHash: string, now: () => Date = () => new Date()): User {

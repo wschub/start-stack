@@ -1,9 +1,15 @@
 import type { RequestHandler } from "express";
 import { authenticatedUser } from "../lib/http/locals.ts";
+import { parseListQuery } from "../lib/http/list-query.ts";
 import { parseBody } from "../lib/http/validate.ts";
 import { negotiateLocale } from "../lib/i18n/locale.ts";
 import type { RolesService, UserAccess } from "../services/roles.service.ts";
-import { assignRolesSchema, createRoleSchema, updateRoleSchema } from "../schemas/role.schemas.ts";
+import {
+  assignRolesSchema,
+  createRoleSchema,
+  roleListSpec,
+  updateRoleSchema,
+} from "../schemas/role.schemas.ts";
 
 export interface RolesControllerDeps {
   roles: RolesService;
@@ -31,8 +37,8 @@ export function createRolesController(deps: RolesControllerDeps) {
     });
   };
 
-  const list: RequestHandler = async (_req, res) => {
-    res.json({ roles: await roles.list() });
+  const list: RequestHandler = async (req, res) => {
+    res.json(await roles.list(parseListQuery(req.query, roleListSpec)));
   };
 
   const get: RequestHandler = async (req, res) => {

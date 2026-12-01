@@ -49,7 +49,12 @@ export function wire(options: WireOptions = {}) {
   const refreshCookie = { secure: options.secure ?? false, sameSite: "strict" } as const;
 
   const rolesService = createRolesService({ roles, users, registry });
-  const usersService = createUsersService({ users, roles: rolesService });
+  const usersService = createUsersService({
+    users,
+    roles: rolesService,
+    roleRepository: roles,
+    hasher,
+  });
   const auth = createAuthService({
     users,
     roles,
@@ -92,6 +97,7 @@ export function wire(options: WireOptions = {}) {
       createAuthRouter({
         auth,
         roles: rolesService,
+        users: usersService,
         publicRegistration: options.publicRegistration ?? true,
         refreshCookie,
         rateLimits: limits,

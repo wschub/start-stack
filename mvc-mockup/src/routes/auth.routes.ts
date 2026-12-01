@@ -37,6 +37,11 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     requireAuth({ authenticate: deps.auth.authenticateAccessToken }),
     controller.me,
   );
+  router.patch(
+    "/auth/me",
+    requireAuth({ authenticate: deps.auth.authenticateAccessToken }),
+    controller.updateMe,
+  );
 
   return router;
 }

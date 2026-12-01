@@ -192,6 +192,7 @@ describe("flujo de autenticación completo (Postgres real, Argon2 real)", () => 
       "roles:assign",
       "users:read",
       "users:update",
+      "users:manage",
     ]);
 
     // Recién registrado no tiene permisos.
@@ -218,11 +219,9 @@ describe("flujo de autenticación completo (Postgres real, Argon2 real)", () => 
     expect(assigned.body.permissions).toEqual(["users:read"]);
 
     // Mismo token de antes: el permiso nuevo ya vale.
-    const allowed = await request(app)
-      .get("/users?search=soporte")
-      .set("Authorization", memberAuth);
+    const allowed = await request(app).get("/users?q=soporte").set("Authorization", memberAuth);
     expect(allowed.status).toBe(200);
-    expect(allowed.body.items[0].email).toBe(member.email);
+    expect(allowed.body.data[0].email).toBe(member.email);
     const stillDenied = await request(app)
       .patch(`/users/${memberId}/status`)
       .set("Authorization", memberAuth)
@@ -251,6 +250,82 @@ describe("flujo de autenticación completo (Postgres real, Argon2 real)", () => 
       .set("Authorization", rootAuth)
       .send({ roleIds: [] });
     expect([last.status, last.body.code]).toEqual([409, "LAST_SUPER_ADMIN"]);
+  });
+
+  it("contrato de listados y de usuarios con Postgres real: alta, rol, orden, filtros, perfil y correo repetido", async () => {
+    await createSuperAdmin({
+      email: "contrato@example.com",
+      password: PASSWORD,
+      firstName: "Con",
+      lastName: "Trato",
+    });
+    const login = await request(app)
+      .post("/auth/login")
+      .send({ email: "contrato@example.com", password: PASSWORD });
+    const admin = `Bearer ${login.body.accessToken as string}`;
+    const role = await request(app)
+      .post("/roles")
+      .set("Authorization", admin)
+      .send({ name: "Contabilidad", permissions: ["users:read"] });
+    const roleId: string = role.body.role.publicId;
+
+    const created = await request(app)
+      .post("/users")
+      .set("Authorization", admin)
+      .send({
+        email: "Nuevo.Contable@Example.com",
+        password: PASSWORD,
+        firstName: "Nuevo",
+        lastName: "Contable",
+        roleIds: [roleId],
+      });
+    expect(created.status).toBe(201);
+    const id: string = created.body.user.publicId;
+    const duplicate = await request(app).post("/users").set("Authorization", admin).send({
+      email: "nuevo.contable@example.com",
+      password: PASSWORD,
+      firstName: "A",
+      lastName: "B",
+    });
+    expect([duplicate.status, duplicate.body.code]).toEqual([409, "EMAIL_ALREADY_EXISTS"]);
+
+    const byRole = await request(app)
+      .get("/users?filter[role]=contabilidad&sort=createdAt:desc&pageSize=5")
+      .set("Authorization", admin);
+    expect(byRole.body.meta).toEqual({ page: 1, pageSize: 5, total: 1, totalPages: 1 });
+    expect(byRole.body.data[0]).toMatchObject({
+      email: "nuevo.contable@example.com",
+      roles: ["Contabilidad"],
+    });
+
+    const patched = await request(app)
+      .patch(`/users/${id}`)
+      .set("Authorization", admin)
+      .send({ firstName: "Nuevecito", mobilePhone: "+573001234567" });
+    expect(patched.body.user).toMatchObject({
+      firstName: "Nuevecito",
+      email: "nuevo.contable@example.com",
+    });
+    const immutable = await request(app)
+      .patch(`/users/${id}`)
+      .set("Authorization", admin)
+      .send({ email: "otro@example.com" });
+    expect(immutable.status).toBe(400);
+
+    const memberLogin = await request(app)
+      .post("/auth/login")
+      .send({ email: "nuevo.contable@example.com", password: PASSWORD });
+    const member = `Bearer ${memberLogin.body.accessToken as string}`;
+    const me = await request(app)
+      .patch("/auth/me")
+      .set("Authorization", member)
+      .send({ lastName: "Mayor" });
+    expect(me.body.user.lastName).toBe("Mayor");
+
+    const roles = await request(app)
+      .get("/roles?filter[isSystem]=false&q=conta")
+      .set("Authorization", admin);
+    expect(roles.body.data.map((item: { name: string }) => item.name)).toEqual(["Contabilidad"]);
   });
 
   it("rechaza al CORS desde un origen que no está en la lista", async () => {
