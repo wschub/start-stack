@@ -74,3 +74,23 @@ export function drift(lock: ShadcnLock): { changed: string[]; added: string[]; m
 export function lockedFiles(): string[] {
   return Object.keys(readLock().files);
 }
+
+/**
+ * El registro de shadcn importa `cn` del paquete homónimo (`aliases.utils` se ignora); aquí se
+ * reencamina a `@/lib/utils`. Devuelve el texto nuevo y cuántas importaciones cambió.
+ */
+export function rerouteCn(text: string): { text: string; count: number } {
+  const pattern = 'from "cn"';
+  const count = text.split(pattern).length - 1;
+  return { text: text.replaceAll(pattern, 'from "@/lib/utils"'), count };
+}
+
+/** Falla con un mensaje claro si, tras copiar, ningún archivo importaba `cn` (el registro cambió). */
+export function assertCnRerouted(total: number): void {
+  if (total === 0) {
+    throw new Error(
+      'No apareció «from "cn"» en ningún archivo copiado: el registro de shadcn cambió de forma de ' +
+        "importar `cn`. Revisa scripts/shadcn.ts (reencaminado a @/lib/utils) antes de actualizar el lock.",
+    );
+  }
+}

@@ -20,6 +20,8 @@ import {
   currentHashes,
   drift,
   readLock,
+  rerouteCn,
+  assertCnRerouted,
   type ShadcnLock,
 } from "./shadcn-lib.ts";
 
@@ -86,12 +88,15 @@ function update(): void {
   );
   // El registro importa «cn» del paquete homónimo (aliases.utils se ignora): se reencamina a
   // @/lib/utils, que es nuestro y reexporta ese mismo `cn`.
+  let rerouted = 0;
   for (const file of copied) {
     const path = join(ROOT, file);
-    const text = readFileSync(path, "utf8");
-    const fixed = text.replaceAll('from "cn"', 'from "@/lib/utils"');
-    if (fixed !== text) writeFileSync(path, fixed);
+    const original = readFileSync(path, "utf8");
+    const { text, count } = rerouteCn(original);
+    rerouted += count;
+    if (count > 0) writeFileSync(path, text);
   }
+  assertCnRerouted(rerouted);
   run("npx", ["prettier", "--write", ...copied]);
 
   const next: ShadcnLock = {

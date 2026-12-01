@@ -141,6 +141,11 @@ export async function runPostSteps(ctx: PostContext): Promise<PostResult> {
   }
 
   const back = backendOf(ctx);
+  // Con frontend, el compose está en la raíz y el .env en backend/: compose solo lee el de la raíz.
+  const composeEnv = options.frontend === "none" ? [] : ["--env-file", `${BACKEND_FOLDER}/.env`];
+  const upPostgres = ["docker", "compose", ...composeEnv, "up", "-d", "--wait", "postgres"].join(
+    " ",
+  );
   const manualInstall = [
     inFolder(ctx, BACKEND_FOLDER, "npm ci"),
     inFolder(ctx, BACKEND_FOLDER, "npm run db:generate"),
@@ -177,6 +182,7 @@ export async function runPostSteps(ctx: PostContext): Promise<PostResult> {
     result.databaseReady =
       (await step(ctx, "Starting Postgres", "docker", [
         "compose",
+        ...composeEnv,
         "up",
         "-d",
         "--wait",
@@ -185,10 +191,7 @@ export async function runPostSteps(ctx: PostContext): Promise<PostResult> {
       (await step(ctx, "Applying the migrations", "npm", ["run", "db:migrate"], undefined, back));
 
     if (!result.databaseReady) {
-      result.manual.push(
-        "docker compose up -d --wait postgres",
-        inFolder(ctx, BACKEND_FOLDER, "npm run db:migrate"),
-      );
+      result.manual.push(upPostgres, inFolder(ctx, BACKEND_FOLDER, "npm run db:migrate"));
     } else if (options.auth === "firebase") {
       // Crear la cuenta exige las credenciales de Firebase, que solo tiene quien despliega.
       ctx.ui.info(
@@ -203,10 +206,7 @@ export async function runPostSteps(ctx: PostContext): Promise<PostResult> {
         result.manual.push(inFolder(ctx, BACKEND_FOLDER, "npm run admin:create"));
     }
   } else {
-    result.manual.push(
-      "docker compose up -d --wait postgres",
-      inFolder(ctx, BACKEND_FOLDER, "npm run db:migrate"),
-    );
+    result.manual.push(upPostgres, inFolder(ctx, BACKEND_FOLDER, "npm run db:migrate"));
     result.manual.push(inFolder(ctx, BACKEND_FOLDER, "npm run admin:create"));
   }
 
