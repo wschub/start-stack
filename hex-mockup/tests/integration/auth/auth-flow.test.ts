@@ -315,7 +315,20 @@ describe("flujo de autenticación completo (Postgres real, Argon2 real)", () => 
     const memberLogin = await request(app)
       .post("/auth/login")
       .send({ email: "nuevo.contable@example.com", password: PASSWORD });
-    const member = `Bearer ${memberLogin.body.accessToken as string}`;
+    // El alta por un administrador deja la contraseña inicial «caducada»: hay que cambiarla antes de seguir.
+    expect(memberLogin.body.user.mustChangePassword).toBe(true);
+    const blocked = await request(app)
+      .patch("/auth/me")
+      .set("Authorization", `Bearer ${memberLogin.body.accessToken as string}`)
+      .send({ lastName: "Mayor" });
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe("PASSWORD_CHANGE_REQUIRED");
+    const changed = await request(app)
+      .post("/auth/password/change")
+      .set("Authorization", `Bearer ${memberLogin.body.accessToken as string}`)
+      .send({ currentPassword: PASSWORD, newPassword: "otra-clave-bastante-larga" });
+    expect(changed.status).toBe(200);
+    const member = `Bearer ${changed.body.accessToken as string}`;
     const me = await request(app)
       .patch("/auth/me")
       .set("Authorization", member)

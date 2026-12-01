@@ -83,6 +83,22 @@ describe("roles y permisos", () => {
       expect(page.meta).toEqual({ page: 1, pageSize: 20, total: 2, totalPages: 1 });
     });
 
+    it("userCount: cuántos usuarios tiene cada rol (activos o no), en la lista, el detalle y al editar", async () => {
+      const support = await manage.create({ name: "Soporte" });
+      expect(support.userCount).toBe(0);
+      await roles.setUserRoles(ana.publicId, [support.publicId]);
+      const inactive = await newUser("luis@example.com");
+      await users.update(inactive.deactivate());
+      await roles.setUserRoles(inactive.publicId, [support.publicId]);
+
+      const listed = (await manage.list(LIST())).data;
+
+      expect(listed.find((role) => role.name === "Soporte")?.userCount).toBe(2);
+      expect(listed.find((role) => role.name === "SUPER_ADMIN")?.userCount).toBe(1);
+      expect((await manage.get(support.publicId)).userCount).toBe(2);
+      expect((await manage.update(support.publicId, { description: "Nivel 1" })).userCount).toBe(2);
+    });
+
     it("crea un rol y lo devuelve con sus datos públicos", async () => {
       const role = await manage.create({
         name: "Soporte",

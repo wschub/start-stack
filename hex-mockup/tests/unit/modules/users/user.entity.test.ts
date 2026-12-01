@@ -140,3 +140,24 @@ describe("User", () => {
     });
   });
 });
+
+describe("User.mustChangePassword", () => {
+  it("por defecto es falso (registro, superadministrador…)", () => {
+    expect(User.create(base).mustChangePassword).toBe(false);
+  });
+
+  it("puede crearse con la marca (alta por un administrador) y viaja en toProps/restore", () => {
+    const user = User.create({ ...base, mustChangePassword: true });
+
+    expect(user.mustChangePassword).toBe(true);
+    expect(User.restore(user.toProps()).mustChangePassword).toBe(true);
+  });
+
+  it("cambiar la contraseña la quita; cambiar el perfil o el estado no la toca", () => {
+    const user = User.create({ ...base, mustChangePassword: true });
+
+    expect(user.updateProfile({ firstName: "Bea" }).mustChangePassword).toBe(true);
+    expect(user.deactivate().activate().mustChangePassword).toBe(true);
+    expect(user.changePassword("nuevo-hash").mustChangePassword).toBe(false);
+  });
+});

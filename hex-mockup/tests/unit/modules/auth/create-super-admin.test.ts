@@ -36,6 +36,12 @@ describe("CreateSuperAdmin", () => {
     expect(granted.map((role) => role.publicId)).toEqual([SUPER_ADMIN_ID]);
   });
 
+  it("el superadministrador creado desde la consola no tiene que cambiar su contraseña", async () => {
+    const result = await createSuperAdmin.execute(input);
+
+    expect((await users.findByPublicId(result.user.publicId))?.mustChangePassword).toBe(false);
+  });
+
   it("si la cuenta ya existe le concede el rol sin tocar su contraseña ni sus otros roles", async () => {
     const existing = User.create({
       email: "root@example.com",

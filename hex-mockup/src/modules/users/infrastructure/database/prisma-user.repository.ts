@@ -20,6 +20,7 @@ interface UserRow {
   mobilePhone: string | null;
   locale: string;
   status: UserStatus;
+  mustChangePassword: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +42,7 @@ function toDomain(row: UserRow): User {
     mobilePhone: row.mobilePhone,
     locale: toLocale(row.locale),
     status: row.status,
+    mustChangePassword: row.mustChangePassword,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   });
@@ -111,6 +113,7 @@ export class PrismaUserRepository implements UserRepository {
       mobilePhone: props.mobilePhone,
       locale: props.locale,
       status: props.status,
+      mustChangePassword: props.mustChangePassword,
       updatedAt: props.updatedAt,
     };
     try {

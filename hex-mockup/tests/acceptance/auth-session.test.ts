@@ -8,6 +8,7 @@ import { RefreshSession } from "../../src/modules/auth/application/use-cases/ref
 import { RegisterUser } from "../../src/modules/auth/application/use-cases/register-user.use-case.ts";
 import { RevokeSession } from "../../src/modules/auth/application/use-cases/revoke-session.use-case.ts";
 import { JoseAccessTokenService } from "../../src/modules/auth/infrastructure/security/jose-access-token-service.ts";
+import { ChangePassword } from "../../src/modules/auth/application/use-cases/change-password.use-case.ts";
 import { createAuthRouter } from "../../src/modules/auth/presentation/routes/auth.routes.ts";
 import { createSessionRouter } from "../../src/modules/auth/presentation/routes/session.routes.ts";
 import { UpdateUserProfile } from "../../src/modules/users/application/use-cases/update-user-profile.use-case.ts";
@@ -35,6 +36,7 @@ function build() {
   const refreshCookie = { secure: false, sameSite: "strict" } as const;
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
+    changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,

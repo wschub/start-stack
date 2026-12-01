@@ -95,18 +95,24 @@ cuál. `.env.example` las documenta todas y una prueba comprueba que no se desin
 
 ### Autenticación
 
-| Método y ruta                | Descripción                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------ |
-| `POST /auth/register`        | Crea una cuenta. Solo existe si `PUBLIC_REGISTRATION=true`                                       |
-| `POST /auth/login`           | Devuelve el access token y deja el refresh token en una cookie `HttpOnly`                        |
-| `GET /auth/me`               | Perfil del usuario autenticado, con sus roles y permisos                                         |
-| `PATCH /auth/me`             | Edita su propio perfil (nombre, apellido, país, teléfono, idioma). El correo no se puede cambiar |
-| `POST /auth/refresh`         | Rota el refresh token. Requiere la cookie, `Origin` permitido y la cabecera `X-CSRF-Protection`  |
-| `POST /auth/logout`          | Cierra la sesión (204, idempotente). Mismas protecciones que `refresh`                           |
-| `POST /auth/password/forgot` | Pide recuperar la contraseña. Siempre responde 202                                               |
-| `POST /auth/password/reset`  | Cambia la contraseña con el token del enlace o con el código                                     |
+| Método y ruta                | Descripción                                                                                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /auth/register`        | Crea una cuenta. Solo existe si `PUBLIC_REGISTRATION=true`                                                                                                         |
+| `POST /auth/login`           | Devuelve el access token y deja el refresh token en una cookie `HttpOnly`                                                                                          |
+| `GET /auth/me`               | Perfil del usuario autenticado, con sus roles y permisos                                                                                                           |
+| `PATCH /auth/me`             | Edita su propio perfil (nombre, apellido, país, teléfono, idioma). El correo no se puede cambiar                                                                   |
+| `POST /auth/refresh`         | Rota el refresh token. Requiere la cookie, `Origin` permitido y la cabecera `X-CSRF-Protection`                                                                    |
+| `POST /auth/logout`          | Cierra la sesión (204, idempotente). Mismas protecciones que `refresh`                                                                                             |
+| `GET /auth/config`           | Público. Qué admite este backend: `{ authProvider, publicRegistration, passwordReset, passwordChange }`                                                            |
+| `POST /auth/password/change` | Cambia su contraseña: `{ currentPassword, newPassword }` (la nueva debe ser distinta). Cierra todas las sesiones y devuelve una sesión nueva para este dispositivo |
+| `POST /auth/password/forgot` | Pide recuperar la contraseña. Siempre responde 202                                                                                                                 |
+| `POST /auth/password/reset`  | Cambia la contraseña con el token del enlace o con el código                                                                                                       |
 
 Las rutas protegidas esperan `Authorization: Bearer <accessToken>`.
+
+**Cambio de contraseña obligatorio.** Quien da de alta a un usuario (`POST /users`) le fija la contraseña inicial, así que el usuario nace con `mustChangePassword: true` (sale en `/auth/me`, en el login y en los listados). Mientras la marca esté activa solo funcionan `GET /auth/me`, `POST /auth/password/change`, `POST /auth/refresh` y `POST /auth/logout`; el resto responde `403 PASSWORD_CHANGE_REQUIRED`. Cambiar la contraseña (o restablecerla con el enlace) la quita. El registro público y `admin:create` no la ponen.
+
+**Registro público (decisión a revisar).** `PUBLIC_REGISTRATION` vale `true` por defecto: cualquiera puede crear una cuenta, que nace **sin roles ni permisos** (puede entrar y ver su perfil, nada más) hasta que un administrador le asigne un rol. En un sistema interno, ponlo en `false` (`GET /auth/config` lo refleja y el frontend oculta el registro).
 
 ### Roles y permisos
 
@@ -120,6 +126,8 @@ Las rutas protegidas esperan `Authorization: Bearer <accessToken>`.
 | `DELETE /roles/:id`    | `roles:manage` | Borra el rol y lo retira de quienes lo tenían        |
 | `GET /users/:id/roles` | `roles:read`   | Roles y permisos de un usuario                       |
 | `PUT /users/:id/roles` | `roles:assign` | Sustituye los roles de un usuario: `{ roleIds: [] }` |
+
+Cada rol trae `userCount` (usuarios que lo tienen, activos o no): borrarlo se lo quita a todos.
 
 ### Usuarios
 

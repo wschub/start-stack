@@ -9,6 +9,7 @@ import { RegisterUser } from "../../src/modules/auth/application/use-cases/regis
 import { RevokeSession } from "../../src/modules/auth/application/use-cases/revoke-session.use-case.ts";
 import { JoseAccessTokenService } from "../../src/modules/auth/infrastructure/security/jose-access-token-service.ts";
 import type { AuthRateLimits } from "../../src/modules/auth/presentation/rate-limits.ts";
+import { ChangePassword } from "../../src/modules/auth/application/use-cases/change-password.use-case.ts";
 import { createAuthRouter } from "../../src/modules/auth/presentation/routes/auth.routes.ts";
 import { createSessionRouter } from "../../src/modules/auth/presentation/routes/session.routes.ts";
 import { UpdateUserProfile } from "../../src/modules/users/application/use-cases/update-user-profile.use-case.ts";
@@ -39,10 +40,12 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
     loginPerAccount: OPEN,
     register: OPEN,
     refresh: OPEN,
+    changePassword: OPEN,
     ...limits,
   };
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
+    changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,

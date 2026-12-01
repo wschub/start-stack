@@ -44,6 +44,9 @@ export const MESSAGES: Record<Locale, Record<string, string>> = {
     CONFLICT: "The request conflicts with the current state of the resource.",
     EMAIL_ALREADY_EXISTS: "An account with this email address already exists.",
     INTERNAL_ERROR: "An unexpected error occurred.",
+    INVALID_CURRENT_PASSWORD: "The current password is not correct.",
+    SAME_PASSWORD: "The new password must be different from the current one.",
+    PASSWORD_CHANGE_REQUIRED: "You must change your password before continuing.",
     // start-stack:messages-en
   },
   es: {
@@ -89,6 +92,9 @@ export const MESSAGES: Record<Locale, Record<string, string>> = {
     CONFLICT: "La solicitud entra en conflicto con el estado actual del recurso.",
     EMAIL_ALREADY_EXISTS: "Ya existe una cuenta con ese correo electrónico.",
     INTERNAL_ERROR: "Ocurrió un error inesperado.",
+    INVALID_CURRENT_PASSWORD: "La contraseña actual no es correcta.",
+    SAME_PASSWORD: "La contraseña nueva debe ser distinta de la actual.",
+    PASSWORD_CHANGE_REQUIRED: "Debes cambiar tu contraseña antes de continuar.",
     // start-stack:messages-es
   },
 };

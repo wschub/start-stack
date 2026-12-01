@@ -123,6 +123,14 @@ export class InMemoryRoleRepository implements RoleRepository {
     this.userRoles.set(userPublicId, [...rolePublicIds]);
   }
 
+  async countUsers(rolePublicIds: readonly string[]): Promise<Map<string, number>> {
+    const counts = new Map(rolePublicIds.map((id) => [id, 0]));
+    for (const roles of this.userRoles.values()) {
+      for (const id of roles) if (counts.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }
+
   async countActiveUsersWithRole(rolePublicId: string): Promise<number> {
     let count = 0;
     for (const [userPublicId, roles] of this.userRoles) {

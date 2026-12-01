@@ -3,6 +3,7 @@ import pino from "pino";
 import { createApp } from "./app.ts";
 import type { Env } from "./config/env.ts";
 import { PrismaClient } from "./generated/prisma/client.ts";
+import { ChangePassword } from "./modules/auth/application/use-cases/change-password.use-case.ts";
 import { AuthenticateUser } from "./modules/auth/application/use-cases/authenticate-user.use-case.ts";
 import { IssueSession } from "./modules/auth/application/use-cases/issue-session.use-case.ts";
 import type { PasswordResetNotifier } from "./modules/auth/application/ports/password-reset-notifier.ts";
@@ -103,6 +104,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     accessTokens,
     users,
     updateUserProfile,
+    changePassword: new ChangePassword({ users, refreshTokens, hasher }),
     publicRegistration: env.PUBLIC_REGISTRATION,
     refreshCookie,
   });

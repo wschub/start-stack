@@ -57,6 +57,8 @@ export class CreateUserAsAdmin {
       countryDefault: input.countryDefault,
       mobilePhone: input.mobilePhone,
       locale: input.locale,
+      // La contraseña la eligió quien da el alta y se entrega por otro canal: debe cambiarla al entrar.
+      mustChangePassword: true,
     });
     await this.users.add(user);
     if (roleIds.length > 0) await this.roles.setUserRoles(user.publicId, roleIds);

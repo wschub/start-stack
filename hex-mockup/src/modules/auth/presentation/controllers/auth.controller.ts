@@ -8,7 +8,13 @@ import type { IssueSession } from "../../application/use-cases/issue-session.use
 import type { RegisterUser } from "../../application/use-cases/register-user.use-case.ts";
 import { type RefreshCookieConfig, setRefreshCookie } from "../cookies/refresh-cookie.ts";
 import { authenticatedUser } from "../middlewares/require-auth.ts";
-import { loginSchema, registerSchema, updateMeSchema } from "../schemas/auth.schemas.ts";
+import {
+  changePasswordSchema,
+  loginSchema,
+  registerSchema,
+  updateMeSchema,
+} from "../schemas/auth.schemas.ts";
+import type { ChangePassword } from "../../application/use-cases/change-password.use-case.ts";
 
 export interface AuthControllerDeps {
   registerUser: RegisterUser;
@@ -17,6 +23,9 @@ export interface AuthControllerDeps {
   getUserAccess: GetUserAccess;
   refreshCookie: RefreshCookieConfig;
   updateUserProfile: UpdateUserProfile;
+  changePassword: ChangePassword;
+  /** Si `POST /auth/register` está montado (`PUBLIC_REGISTRATION`). */
+  publicRegistration: boolean;
 }
 
 export function createAuthController(deps: AuthControllerDeps) {
@@ -59,5 +68,37 @@ export function createAuthController(deps: AuthControllerDeps) {
     res.json({ user });
   };
 
-  return { register, login, me, updateMe };
+  /** Qué admite este backend, para que el frontend sepa qué pantallas mostrar. Es público. */
+  const config: RequestHandler = (_req, res) => {
+    res.json({
+      authProvider: "jwt",
+      publicRegistration: deps.publicRegistration,
+      passwordReset: true,
+      passwordChange: true,
+    });
+  };
+
+  /**
+   * Cambia la contraseña de quien llama. Cierra todas sus sesiones y abre una nueva para este dispositivo
+   * (la respuesta es la de `refresh`): el resto de dispositivos tendrá que volver a entrar.
+   */
+  const changePassword: RequestHandler = async (req, res) => {
+    const { currentPassword, newPassword } = parseBody(changePasswordSchema, req.body);
+    const user = authenticatedUser(res);
+    await deps.changePassword.execute({
+      userPublicId: user.publicId,
+      currentPassword,
+      newPassword,
+    });
+    const session = await deps.issueSession.execute(user.publicId);
+
+    setRefreshCookie(res, deps.refreshCookie, session.refreshToken, session.refreshTokenExpiresAt);
+    res.json({
+      accessToken: session.accessToken,
+      tokenType: "Bearer",
+      expiresIn: session.accessTokenExpiresIn,
+    });
+  };
+
+  return { register, login, me, updateMe, config, changePassword };
 }

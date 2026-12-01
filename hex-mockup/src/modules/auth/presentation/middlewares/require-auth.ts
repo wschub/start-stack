@@ -6,10 +6,22 @@ import type { AccessTokenService } from "../../application/ports/access-token-se
 
 const BEARER = /^Bearer\s+(\S+)$/i;
 
-export function requireAuth(deps: {
-  accessTokens: AccessTokenService;
-  users: UserRepository;
-}): RequestHandler {
+export interface RequireAuthOptions {
+  /**
+   * Deja pasar a quien debe cambiar su contraseña (`mustChangePassword`). Solo lo usan `GET /auth/me`
+   * y `POST /auth/password/change`; el resto de rutas protegidas responde 403 `PASSWORD_CHANGE_REQUIRED`
+   * (`refresh` y `logout` no pasan por aquí: se autentican con la cookie).
+   */
+  allowPasswordChangePending?: boolean;
+}
+
+export function requireAuth(
+  deps: {
+    accessTokens: AccessTokenService;
+    users: UserRepository;
+  },
+  options: RequireAuthOptions = {},
+): RequestHandler {
   return async (req, res, next) => {
     const token = BEARER.exec(req.get("authorization") ?? "")?.[1];
     if (!token) throw new AppError("unauthenticated");
@@ -18,6 +30,9 @@ export function requireAuth(deps: {
     const user = await deps.users.findByPublicId(subject);
     if (!user) throw new AppError("unauthenticated", { code: "INVALID_TOKEN" });
     if (!user.isActive()) throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
+    if (user.mustChangePassword && !options.allowPasswordChangePending) {
+      throw new AppError("forbidden", { code: "PASSWORD_CHANGE_REQUIRED" });
+    }
 
     res.locals.user = user;
     next();

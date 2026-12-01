@@ -21,6 +21,17 @@ describe("RegisterUser", () => {
     register = new RegisterUser({ users, hasher });
   });
 
+  it("el registro público no obliga a cambiar la contraseña (la eligió la propia persona)", async () => {
+    const result = await register.execute({
+      email: "propia@example.com",
+      password: "una-clave-bastante-larga",
+      firstName: "Pía",
+      lastName: "Propia",
+    });
+
+    expect(result.mustChangePassword).toBe(false);
+  });
+
   it("registra al usuario y devuelve sus datos públicos, sin el hash", async () => {
     const result = await register.execute(input);
     expect(result).toMatchObject({

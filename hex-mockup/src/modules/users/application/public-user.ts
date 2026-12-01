@@ -9,6 +9,8 @@ export interface PublicUser {
   mobilePhone: string | null;
   locale: string;
   status: string;
+  /** `true`: debe cambiar la contraseña antes de usar el resto de la API (`POST /auth/password/change`). */
+  mustChangePassword: boolean;
   createdAt: string;
 }
 
@@ -22,6 +24,7 @@ export function toPublicUser(user: User): PublicUser {
     mobilePhone: user.mobilePhone,
     locale: user.locale,
     status: user.status,
+    mustChangePassword: user.mustChangePassword,
     createdAt: user.createdAt.toISOString(),
   };
 }

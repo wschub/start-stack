@@ -183,6 +183,18 @@ export class PrismaRoleRepository implements RoleRepository {
     });
   }
 
+  async countUsers(rolePublicIds: readonly string[]): Promise<Map<string, number>> {
+    const ids = rolePublicIds.filter((id) => UUID.test(id));
+    const counts = new Map(rolePublicIds.map((id) => [id, 0]));
+    if (ids.length === 0) return counts;
+    const rows = await this.prisma.role.findMany({
+      where: { publicId: { in: ids } },
+      select: { publicId: true, _count: { select: { users: true } } },
+    });
+    for (const row of rows) counts.set(row.publicId, row._count.users);
+    return counts;
+  }
+
   async countActiveUsersWithRole(rolePublicId: string): Promise<number> {
     if (!UUID.test(rolePublicId)) return 0;
     return this.prisma.userRole.count({

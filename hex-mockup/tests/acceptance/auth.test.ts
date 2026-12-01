@@ -8,6 +8,7 @@ import { RegisterUser } from "../../src/modules/auth/application/use-cases/regis
 import { Role } from "../../src/modules/auth/domain/entities/role.ts";
 import { hashRefreshToken } from "../../src/modules/auth/domain/services/refresh-token-hash.ts";
 import { JoseAccessTokenService } from "../../src/modules/auth/infrastructure/security/jose-access-token-service.ts";
+import { ChangePassword } from "../../src/modules/auth/application/use-cases/change-password.use-case.ts";
 import { createAuthRouter } from "../../src/modules/auth/presentation/routes/auth.routes.ts";
 import { UpdateUserProfile } from "../../src/modules/users/application/use-cases/update-user-profile.use-case.ts";
 import { User } from "../../src/modules/users/domain/entities/user.entity.ts";
@@ -39,6 +40,7 @@ function build(options: { publicRegistration?: boolean; secure?: boolean } = {})
     accessTokens,
     users,
     updateUserProfile: new UpdateUserProfile({ users }),
+    changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher }),
     publicRegistration: options.publicRegistration ?? true,
     refreshCookie: { secure: options.secure ?? false, sameSite: "strict" },
   });

@@ -95,18 +95,24 @@ start and names it. `.env.example` documents all of them and a test checks that 
 
 ### Authentication
 
-| Method and path              | Description                                                                                          |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `POST /auth/register`        | Creates an account. Only exists when `PUBLIC_REGISTRATION=true`                                      |
-| `POST /auth/login`           | Returns the access token and sets the refresh token in an `HttpOnly` cookie                          |
-| `GET /auth/me`               | Profile of the authenticated user, with roles and permissions                                        |
-| `PATCH /auth/me`             | Edits their own profile (first and last name, country, phone, language). The email cannot be changed |
-| `POST /auth/refresh`         | Rotates the refresh token. Needs the cookie, an allowed `Origin` and the `X-CSRF-Protection` header  |
-| `POST /auth/logout`          | Ends the session (204, idempotent). Same protections as `refresh`                                    |
-| `POST /auth/password/forgot` | Requests a password reset. Always responds 202                                                       |
-| `POST /auth/password/reset`  | Changes the password with the link token or with the code                                            |
+| Method and path              | Description                                                                                                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/register`        | Creates an account. Only exists when `PUBLIC_REGISTRATION=true`                                                                                             |
+| `POST /auth/login`           | Returns the access token and sets the refresh token in an `HttpOnly` cookie                                                                                 |
+| `GET /auth/me`               | Profile of the authenticated user, with roles and permissions                                                                                               |
+| `PATCH /auth/me`             | Edits their own profile (first and last name, country, phone, language). The email cannot be changed                                                        |
+| `POST /auth/refresh`         | Rotates the refresh token. Needs the cookie, an allowed `Origin` and the `X-CSRF-Protection` header                                                         |
+| `POST /auth/logout`          | Ends the session (204, idempotent). Same protections as `refresh`                                                                                           |
+| `GET /auth/config`           | Public. What this backend supports: `{ authProvider, publicRegistration, passwordReset, passwordChange }`                                                   |
+| `POST /auth/password/change` | Changes the caller's password: `{ currentPassword, newPassword }` (the new one must differ). Closes every session and returns a new session for this device |
+| `POST /auth/password/forgot` | Requests a password reset. Always responds 202                                                                                                              |
+| `POST /auth/password/reset`  | Changes the password with the link token or with the code                                                                                                   |
 
 Protected routes expect `Authorization: Bearer <accessToken>`.
+
+**Forced password change.** Whoever creates a user (`POST /users`) sets the initial password, so the user is born with `mustChangePassword: true` (shown in `/auth/me`, in the login response and in lists). While the flag is on only `GET /auth/me`, `POST /auth/password/change`, `POST /auth/refresh` and `POST /auth/logout` work; everything else answers `403 PASSWORD_CHANGE_REQUIRED`. Changing the password (or resetting it with the link) clears it. Public registration and `admin:create` do not set it.
+
+**Public registration (a decision to review).** `PUBLIC_REGISTRATION` is `true` by default: anyone can create an account, which is born with **no roles and no permissions** (it can sign in and see its profile, nothing else) until an administrator assigns a role. For an internal system set it to `false` (`GET /auth/config` reflects it and the frontend hides registration).
 
 ### Roles and permissions
 
@@ -120,6 +126,8 @@ Protected routes expect `Authorization: Bearer <accessToken>`.
 | `DELETE /roles/:id`    | `roles:manage` | Deletes the role and removes it from its users         |
 | `GET /users/:id/roles` | `roles:read`   | Roles and permissions of a user                        |
 | `PUT /users/:id/roles` | `roles:assign` | Replaces a user's roles: `{ roleIds: [] }`             |
+
+Each role carries `userCount` (users that have it, active or not): deleting it removes it from all of them.
 
 ### Users
 

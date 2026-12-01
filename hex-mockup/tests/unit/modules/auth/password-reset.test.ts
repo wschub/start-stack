@@ -140,6 +140,14 @@ describe("recuperación de contraseña", () => {
       expect(stored?.updatedAt).toEqual(START);
     });
 
+    it("quita la marca de cambio obligatorio: la persona acaba de elegir su contraseña", async () => {
+      await users.update(User.restore({ ...user.toProps(), mustChangePassword: true }));
+
+      await reset.execute({ method: "link", token, password: NEW_PASSWORD });
+
+      expect((await users.findByEmail("ana@example.com"))?.mustChangePassword).toBe(false);
+    });
+
     it("cierra todas las sesiones del usuario y deja intactas las de otros", async () => {
       const other = User.create({
         email: "luis@example.com",

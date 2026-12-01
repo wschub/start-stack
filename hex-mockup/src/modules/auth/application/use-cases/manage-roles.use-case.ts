@@ -31,22 +31,24 @@ export class ManageRoles {
 
   async list(query: ListQuery): Promise<Page<RoleView>> {
     const { items, total } = await this.roles.search(query);
+    const counts = await this.roles.countUsers(items.map((role) => role.publicId));
     return buildPage(
-      items.map((role) => toRoleView(role, this.registry)),
+      items.map((role) => toRoleView(role, this.registry, counts.get(role.publicId) ?? 0)),
       query,
       total,
     );
   }
 
   async get(publicId: string): Promise<RoleView> {
-    return toRoleView(await this.find(publicId), this.registry);
+    const role = await this.find(publicId);
+    return toRoleView(role, this.registry, await this.userCountOf(role));
   }
 
   async create(input: RoleInput): Promise<RoleView> {
     this.assertKnownPermissions(input.permissions);
     const role = Role.create(input);
     await this.roles.add(role);
-    return toRoleView(role, this.registry);
+    return toRoleView(role, this.registry, 0);
   }
 
   async update(publicId: string, changes: RoleChangesInput): Promise<RoleView> {
@@ -55,13 +57,17 @@ export class ManageRoles {
     this.assertKnownPermissions(changes.permissions);
     const updated = role.update(changes);
     await this.roles.update(updated);
-    return toRoleView(updated, this.registry);
+    return toRoleView(updated, this.registry, await this.userCountOf(updated));
   }
 
   async remove(publicId: string): Promise<void> {
     const role = await this.find(publicId);
     role.assertEditable();
     await this.roles.remove(role.publicId);
+  }
+
+  private async userCountOf(role: Role): Promise<number> {
+    return (await this.roles.countUsers([role.publicId])).get(role.publicId) ?? 0;
   }
 
   private async find(publicId: string): Promise<Role> {

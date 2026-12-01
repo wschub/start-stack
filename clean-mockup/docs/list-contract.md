@@ -76,7 +76,7 @@ Todo lo que no esté en la lista blanca (parámetro, campo de `sort`, filtro, va
 | `GET /roles`           | `name`, `createdAt`, `updatedAt`, `isSystem` (`isSystem:desc,name:asc`)            | `isSystem` (boolean)                                                  | nombre, descripción      |
 | `GET /users/summaries` | `email`, `firstName`, `lastName`, `status` (`email:asc`)                           | `status`                                                              | correo, nombre, apellido |
 
-Cada usuario de `GET /users` trae `roles` (los nombres). `GET /users/summaries` lee el modelo de lectura del
+Cada usuario de `GET /users` trae `roles` (los nombres) y `mustChangePassword`. Cada rol de `GET /roles` trae `permissions` y `userCount` (cuántos usuarios, activos o no, lo tienen). `GET /users/summaries` lee el modelo de lectura del
 patrón `cqrs`, que no guarda roles ni fechas de alta, por eso su lista blanca es más corta.
 
 ## Dónde vive en el código
@@ -99,3 +99,11 @@ La lista blanca de cada recurso se declara junto a sus esquemas de entrada (`use
 - `PATCH /users/:id` (`users:update`): perfil (nombre, apellido, país, teléfono, idioma). El correo, el estado y las
   credenciales no se editan por aquí (en firebase tampoco se toca Firebase Auth).
 - `PATCH /auth/me`: lo mismo, sobre el propio usuario.
+- `GET /auth/config` (público): `{ authProvider: "jwt" | "firebase", publicRegistration, passwordReset, passwordChange }`. Es lo
+  que el frontend consulta para saber qué pantallas mostrar; en firebase `passwordReset` y `passwordChange` son `false`.
+- `POST /auth/password/change` (jwt): `{ currentPassword, newPassword }` → `200 { accessToken, tokenType, expiresIn }` y la
+  cookie de refresh nueva. Cierra las demás sesiones. Errores `400` con `errors[{ field, code }]`: `INVALID_CURRENT_PASSWORD`
+  (`currentPassword`), `SAME_PASSWORD` (`newPassword`) y `WEAK_PASSWORD`.
+- `mustChangePassword` (jwt): el alta por un administrador (`POST /users`) deja el usuario con la marca. Mientras esté, solo
+  pasan `GET /auth/me`, `POST /auth/password/change`, `POST /auth/refresh` y `POST /auth/logout`; el resto es
+  `403 PASSWORD_CHANGE_REQUIRED`. En firebase no existe.
