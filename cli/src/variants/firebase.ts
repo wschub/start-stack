@@ -29,6 +29,7 @@ const COMMON: AuthCheck[] = [
 /** Dónde vive el adaptador de Firebase en cada arquitectura, y qué archivo lo conecta. */
 const ADAPTER: Partial<Record<Architecture, string>> = {
   hexagonal: "src/modules/auth/infrastructure/identity/firebase-identity-provider.ts",
+  mvc: "src/lib/identity/firebase-identity-provider.ts",
 };
 
 export function firebaseChecks(architecture: Architecture): AuthCheck[] {

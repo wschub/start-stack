@@ -77,19 +77,6 @@ describe("main", () => {
     expect(manifest.apps[0].auth.strategy).toBe("jwt");
   });
 
-  it("--auth firebase en una arquitectura sin la capa falla sin escribir nada", async () => {
-    const ui = new FakeUi();
-
-    const code = await main(
-      ["create", "shop-api", "-y", "--auth", "firebase", "--architecture", "mvc", "--no-install"],
-      dependencies({ cwd, ui }),
-    );
-
-    expect(code).toBe(1);
-    expect(ui.has('Firebase authentication is not available for "mvc" yet')).toBe(true);
-    expect(existsSync(join(cwd, "shop-api"))).toBe(false);
-  });
-
   it("--dry-run con --auth firebase lista los archivos de la variante", async () => {
     const ui = new FakeUi();
 

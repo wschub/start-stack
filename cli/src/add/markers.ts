@@ -50,7 +50,7 @@ export const MODULE_LAYOUT: Record<
   mvc: {
     dir: "src/services",
     base: ["auth", "users"],
-    ignore: ["health", "password", "roles"],
+    ignore: ["health", "password", "roles", "identity-sync"],
     list: "modules",
     suffix: ".service.ts",
   },
