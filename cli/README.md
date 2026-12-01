@@ -33,7 +33,7 @@ delegated to Firebase (see [Authentication](#authentication)).
 start-stack create <name> [options]
 
   --architecture <hexagonal|ddd|clean|mvc>   (default: hexagonal)
-  --auth <jwt|firebase>                      (default: jwt; firebase: hexagonal only for now)
+  --auth <jwt|firebase>                      (default: jwt)
   --no-docker       leave out the Dockerfile and the API container
   --no-git          do not initialise a git repository
   --no-install      do not install dependencies
@@ -170,6 +170,6 @@ in `templates/`.
 
 ## Not yet
 
-The `firebase` authentication variant exists for `hexagonal` only so far (DDD, Clean and MVC are pending).
+The `firebase` authentication variant exists for all four architectures.
 
 `add` only supports `module` (create and list; no read-by-id, update or delete, and in DDD no `--context` to extend an existing context). Publishing to npm is pending.

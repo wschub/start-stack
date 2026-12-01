@@ -1,0 +1,301 @@
+# ddd-mockup
+
+> 🇪🇸 [Versión en español](README.md)
+
+Backend API in Node.js + TypeScript with **Domain-Driven Design** (DDD): bounded contexts, aggregates,
+value objects, domain events and commands kept apart from queries, built with TDD. It ships what almost every project needs before its first feature: service health, identity with
+**Firebase Authentication**, dynamic roles and permissions in the database, translated errors, rate limits,
+Docker and CI.
+
+The DDD building blocks and the rules enforced by a test are described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Spanish). To create your first context and its table,
+follow [docs/ADDING-A-CONTEXT.md](docs/ADDING-A-CONTEXT.md) (in Spanish): the whole path with code, from the
+business rules to the HTTP route.
+
+```text
+src/
+  contexts/identity/   the business: accounts, Firebase identity, roles and permissions
+    domain/            aggregates, value objects, events, repository interfaces and services
+    application/       commands, queries, event handlers, ports and DTOs
+    infrastructure/    adapters: Prisma, Firebase Admin
+    presentation/      HTTP: routes, controllers and input schemas
+  platform/health/     technical capabilities with no business model
+  shared/              shared kernel: AggregateRoot, EventBus, errors, HTTP, i18n, permissions
+  composition.ts       the only place where everything is wired together
+```
+
+## Stack
+
+| Piece    | Choice                                                 |
+| -------- | ------------------------------------------------------ |
+| Runtime  | Node.js 24 (LTS), ESM                                  |
+| Language | TypeScript 6 in `strict` mode                          |
+| HTTP     | Express 5, Zod for input validation                    |
+| Database | PostgreSQL 17 with Prisma 7                            |
+| Identity | Firebase Admin: verifies the ID tokens Firebase issues |
+| Security | `helmet`, `cors`, `express-rate-limit`                 |
+| Logging  | `pino` with request id and redacted sensitive data     |
+| Testing  | Vitest, Supertest and Testcontainers                   |
+| Quality  | ESLint, Prettier, husky                                |
+
+## Requirements
+
+- Node.js 24 or later (`nvm use` reads `.nvmrc`).
+- Docker, for the local database and the integration tests.
+- A Firebase project with Authentication enabled and a service account (see [Firebase](#firebase)).
+
+## Getting started
+
+```bash
+npm install
+cp .env.example .env          # and fill in the FIREBASE_* variables (see Firebase)
+docker compose up -d          # Postgres on 127.0.0.1:55433
+npm run db:generate           # Prisma client
+npm run db:migrate            # creates the tables and the SUPER_ADMIN role
+npm run admin:create          # creates the first super administrator
+npm run dev                   # API on http://localhost:3000
+```
+
+Check that it responds:
+
+```bash
+curl http://localhost:3000/health/ready
+```
+
+## Scripts
+
+| Script                                                   | What it does                                                    |
+| -------------------------------------------------------- | --------------------------------------------------------------- |
+| `npm run dev`                                            | Server with automatic reload                                    |
+| `npm run build` / `npm start`                            | Compiles to `dist/` and runs the compiled server                |
+| `npm run verify`                                         | Lint, format, types and **all** tests (needs Docker)            |
+| `npm test`                                               | All tests                                                       |
+| `npm run test:unit` / `test:acceptance`                  | Fast tests, no external dependencies                            |
+| `npm run test:integration`                               | Tests against a real Postgres (needs Docker)                    |
+| `npm run lint` / `format` / `format:check` / `typecheck` | Code quality                                                    |
+| `npm run db:generate`                                    | Generates the Prisma client                                     |
+| `npm run db:migrate`                                     | Applies pending migrations                                      |
+| `npm run admin:create`                                   | Creates a super administrator (production: `admin:create:prod`) |
+
+## Environment variables
+
+They are validated at startup (`src/config/env.ts`); if one is missing or invalid, the server refuses to
+start and names it. `.env.example` documents all of them and a test checks that it never drifts.
+
+| Variable                          | Values                                                        | Default                    |
+| --------------------------------- | ------------------------------------------------------------- | -------------------------- |
+| `NODE_ENV`                        | `development`, `test`, `production`                           | `development`              |
+| `PORT`                            | 1–65535                                                       | `3000`                     |
+| `DATABASE_URL`                    | PostgreSQL URL                                                | **required**               |
+| `LOG_LEVEL`                       | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`  | `info`                     |
+| `FIREBASE_PROJECT_ID`             | Firebase project ID                                           | **required in production** |
+| `FIREBASE_CLIENT_EMAIL`           | Service account email                                         | **required in production** |
+| `FIREBASE_PRIVATE_KEY`            | Service account private key (`\n` written as text)            | **required in production** |
+| `FIREBASE_CHECK_REVOKED`          | `true`, `false`: reject revoked tokens (one more call)        | `false`                    |
+| `FIREBASE_REQUIRE_EMAIL_VERIFIED` | `true`, `false`: require a verified email to register         | `false`                    |
+| `PUBLIC_REGISTRATION`             | `true`, `false`                                               | `true`                     |
+| `CORS_ORIGINS`                    | Exact origins separated by commas, no trailing `/` and no `*` | empty (CORS disabled)      |
+| `TRUST_PROXY`                     | 0–10: trusted proxies in front of the API                     | `0`                        |
+
+## Endpoints
+
+### Health
+
+| Method and path     | Description                                                 |
+| ------------------- | ----------------------------------------------------------- |
+| `GET /health`       | Liveness: the process is alive. Does not check dependencies |
+| `GET /health/ready` | Readiness: 200 or 503 depending on the database             |
+
+### Authentication
+
+| Method and path       | Description                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `POST /auth/register` | Creates the local user of an existing Firebase account. Only exists when `PUBLIC_REGISTRATION=true` |
+| `GET /auth/me`        | Profile of the authenticated user, with roles and permissions                                       |
+| `POST /auth/users`    | Needs `users:manage`. Creates the account in Firebase and the local user; returns a sign-in link    |
+
+Protected routes expect `Authorization: Bearer <Firebase ID token>`. Sign-in, token renewal and password
+recovery are done by the front end with the Firebase SDK: this API has no `login`, `refresh`, `logout` or
+password recovery endpoints.
+
+### Roles and permissions
+
+| Method and path        | Permission     | Description                                            |
+| ---------------------- | -------------- | ------------------------------------------------------ |
+| `GET /permissions`     | `roles:read`   | Permission catalogue grouped by module                 |
+| `GET /roles`           | `roles:read`   | List of roles                                          |
+| `POST /roles`          | `roles:manage` | Creates a role: `{ name, description?, permissions? }` |
+| `GET /roles/:id`       | `roles:read`   | Role details                                           |
+| `PATCH /roles/:id`     | `roles:manage` | Edits name, description or permissions                 |
+| `DELETE /roles/:id`    | `roles:manage` | Deletes the role and removes it from its users         |
+| `GET /users/:id/roles` | `roles:read`   | Roles and permissions of a user                        |
+| `PUT /users/:id/roles` | `roles:assign` | Replaces a user's roles: `{ roleIds: [] }`             |
+
+### Users
+
+| Method and path           | Permission     | Description                                                    |
+| ------------------------- | -------------- | -------------------------------------------------------------- |
+| `GET /users`              | `users:read`   | Paginated list: `?page=1&pageSize=20&search=text`              |
+| `GET /users/:id`          | `users:read`   | User details                                                   |
+| `PATCH /users/:id/status` | `users:update` | Activates or deactivates: `{ status: "ACTIVE" \| "INACTIVE" }` |
+
+## Firebase
+
+Firebase is the **identity** (who you are); **roles and permissions** stay in the database and are the only
+authority: every request is authorised against the database, never against the token.
+
+1. **Variables.** In the Firebase console: _Project settings → Service accounts → Generate new private key_.
+   Copy `project_id`, `client_email` and `private_key` into `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`
+   and `FIREBASE_PRIVATE_KEY` in your `.env` (never in the repository; `.env.example` is empty). They are
+   required in production and the API does not start without them. In development, an empty
+   `FIREBASE_PRIVATE_KEY` falls back to Google's default credentials (`gcloud auth application-default login`).
+2. **How someone is identified.** `requireAuth` verifies the ID token, looks the local user up by `uid` and
+   answers **401** when there is none (`USER_NOT_REGISTERED`), **403** when inactive (`ACCOUNT_INACTIVE`) and
+   **500** when the database or Firebase fail (never 401). An expired, malformed or invalid token is a 401
+   with `TOKEN_EXPIRED`, `MALFORMED_TOKEN` or `INVALID_TOKEN`.
+3. **Sign-up.** The front end signs in or creates the account with the Firebase SDK, then calls
+   `POST /auth/register` with the ID token and the profile `{ firstName, lastName, … }`. The email, `uid`
+   and provider (`password`, `google.com`…) come from the token, not the body. The user starts with no roles.
+   If a user with that email and a different `uid` already exists it answers 409 (accounts are not linked
+   automatically).
+4. **Creation by a super administrator.** `POST /auth/users` (`users:manage`) creates the Firebase account,
+   saves the local user, assigns the requested roles (`roleIds`) and returns, **only to the caller**, a
+   Firebase `passwordResetLink` so the person can set a password (until e-mail delivery exists). If Firebase
+   already has that email it answers 409 `IDENTITY_EMAIL_ALREADY_EXISTS`; if saving to the database fails,
+   the Firebase account just created is deleted.
+5. **Claims.** Roles also travel in the token as custom claims, `{ userId, roles }` (`userId` is the user's
+   `publicId`; `roles` are role names only, never permissions). They are a **hint** for the front end and
+   other services: they are updated after the change is committed to the database (when roles are assigned,
+   and when a role is renamed or deleted), with limited concurrency and failures logged, never rolled back.
+6. **Status.** Setting a user to `INACTIVE` disables their Firebase account and revokes their refresh tokens;
+   reactivating enables it again. The database already blocks them even if Firebase is down.
+
+**For the front end:**
+
+- Sign-in and sign-up: the Firebase SDK (`signInWithEmailAndPassword`, `createUserWithEmailAndPassword`,
+  `signInWithPopup`…); send `await user.getIdToken()` in `Authorization: Bearer`.
+- Password recovery: the SDK's `sendPasswordResetEmail(auth, email)`; this API is not involved.
+- After a role change the user's token keeps the old claims until it is renewed: call `getIdToken(true)` to
+  force it. The API does not need it (it authorises against the database).
+
+## Roles and permissions
+
+- Each context declares its **permissions** in code (in its `application` layer), shaped as
+  `resource:action`. `GET /permissions` returns them grouped by module, with a label in es/en.
+- **Roles** are created through the API and stored in the database. A user can have several, and their
+  permissions are the union of all of them.
+- **`SUPER_ADMIN`** is the only fixed role: the migration creates it, it has every permission (including
+  those of future contexts) and it cannot be edited or deleted.
+- Permissions are checked on every request: a role change applies immediately, without waiting for the
+  token to expire. A newly registered user has no roles.
+- Safeguards: only a super administrator grants or removes `SUPER_ADMIN` or changes the status of another
+  super administrator; nobody can deactivate themselves; at least one always remains active.
+
+The first super administrator is created from the terminal, because without one nobody could assign roles:
+
+```bash
+npm run admin:create                      # asks for email, name and password
+npm run admin:create -- --email ana@example.com --first-name Ana --last-name Gómez
+```
+
+If the email already exists in Firebase, that account is linked (no second account is created and its
+password is untouched); otherwise it is created with the given password. If the local user already exists it
+is only granted the role. Without an interactive terminal (CI, containers) the password is read from the
+`ADMIN_PASSWORD` variable.
+
+## Errors
+
+Every error is `application/problem+json`:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "code": "PERMISSION_DENIED",
+  "detail": "You do not have the permission required for this action."
+}
+```
+
+- `code` is **stable**: it is what the front end should branch on.
+- `detail` is translated to Spanish or English according to `Accept-Language`.
+- Validation errors add `errors: [{ field, code }]`.
+- Statuses: 400 validation, 401 unauthenticated, 403 forbidden, 404, 409 conflict, 413 payload too large,
+  429 too many attempts (with `Retry-After`), 503 database unavailable. Any other failure is a generic 500
+  that never leaks internal details.
+
+## Security
+
+- The API stores no passwords and issues no tokens: identity belongs to Firebase. Passwords set by `admin:create` need 12 characters minimum.
+- Permissions are never read from the token.
+- Strict request bodies: an unknown field is a 400.
+- In-memory rate limits per IP: sign-up 10/h (every attempt counts) and creation of users by a super
+  administrator 30/h. Several instances need a shared store.
+- JSON API headers: CSP `default-src 'none'`, `X-Frame-Options: DENY`, `Cache-Control: no-store`.
+- CORS disabled except for the origins in `CORS_ORIGINS`.
+- Behind a proxy or load balancer, set `TRUST_PROXY` so the limits use the real client IP.
+- The internal database `id` is never exposed: `publicId` (UUID) is used externally.
+
+## Testing
+
+| Level       | Command                    | What it covers                                                       |
+| ----------- | -------------------------- | -------------------------------------------------------------------- |
+| Unit        | `npm run test:unit`        | Domain, commands, queries, events and the architecture rules         |
+| Acceptance  | `npm run test:acceptance`  | The whole HTTP contract with in-memory doubles                       |
+| Integration | `npm run test:integration` | Real adapters against Postgres (Testcontainers) and end-to-end flows |
+
+Tests use neither Firebase nor an emulator: an in-memory identity provider (`tests/helpers/session-fakes.ts`)
+issues `access:<uid>` tokens (also `expired` and `malformed`).
+
+Two tests watch things that tend to break silently: `tests/unit/architecture/layers.test.ts` fails when an
+import breaks the layer rules or a context uses another context's domain, and `tests/unit/config/env-example.test.ts` fails when `.env.example` stops
+matching the variables the code validates.
+
+## Docker
+
+```bash
+docker compose up -d                                       # Postgres only (development)
+API_PORT=3100 docker compose --profile app up -d --build   # Postgres + migrations + API
+docker compose --profile app rm -sf api migrate            # stops and removes the API and the migration
+```
+
+- The `Dockerfile` is multi-stage; the final image holds production dependencies only and runs as the
+  `node` user, with a `HEALTHCHECK`.
+- Migrations are a separate step (the `migrate` service): the API never migrates at startup.
+- Creating the super administrator inside the container:
+
+```bash
+docker compose --profile app run --rm -e ADMIN_PASSWORD api \
+  node dist/cli/create-admin.js --email ana@example.com --first-name Ana --last-name Gómez
+```
+
+## Deploying without Docker
+
+For platforms that build from the repository (Railway, Render and the like):
+
+| Step             | Value                                                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Install          | `npm ci`                                                                                                                      |
+| Build            | `npm run db:generate && npm run build`                                                                                        |
+| Before deploying | `npm run db:migrate`                                                                                                          |
+| Start            | `npm start`                                                                                                                   |
+| Variables to set | `NODE_ENV=production`, `DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `CORS_ORIGINS` |
+| Behind a proxy   | `TRUST_PROXY=1`                                                                                                               |
+
+> The Prisma CLI (`prisma`) is a development dependency. If your platform prunes `devDependencies` before
+> running `npm run db:migrate`, move it to `dependencies` or configure the platform to keep them for that
+> step.
+
+Serve the API over HTTPS: ID tokens travel in the `Authorization` header.
+
+## Hooks and CI
+
+- **pre-commit:** lint, format, types, unit and acceptance tests.
+- **pre-push:** acceptance and integration tests (needs Docker).
+- **GitHub Actions** (`.github/workflows/ci.yml`): quality and fast tests, integration, and a build with a
+  dependency audit and a smoke test of the Docker image.
+- **Dependabot** (`.github/dependabot.yml`): weekly updates for npm, GitHub Actions and Docker.
+
+---
+
+Generated with start-stack.

@@ -38,7 +38,7 @@ Usage
 
 Options
   --architecture <hexagonal|ddd|clean|mvc>   architecture of the project (default: hexagonal)
-  --auth <jwt|firebase>                  authentication (default: jwt); firebase: hexagonal only for now
+  --auth <jwt|firebase>                  authentication (default: jwt)
   --type, --language, --frontend, --package-manager
                                          other choices; only the default is supported for now
   --pattern <name>                       add a pattern (repeatable): outbox

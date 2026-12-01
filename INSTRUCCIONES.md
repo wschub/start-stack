@@ -35,16 +35,16 @@ Sin opciones abre el asistente y pregunta todo (tipo, arquitectura, lenguaje, au
 gestor de paquetes, patrones, Docker, git, instalación y base de datos). Las opciones que aún no existen aparecen
 como "coming soon" y no se pueden elegir.
 
-| Opción                                        | Efecto                                                                    |
-| --------------------------------------------- | ------------------------------------------------------------------------- |
-| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)                       |
-| `--auth <jwt\|firebase>`                      | Autenticación (por defecto `jwt`); `firebase` solo en hexagonal por ahora |
-| `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                                    |
-| `--no-git`                                    | No inicializa git                                                         |
-| `--no-install`                                | No instala dependencias                                                   |
-| `--no-database`                               | No levanta Postgres ni crea el superadministrador                         |
-| `-y`, `--yes`                                 | Sin preguntas: usa los valores por defecto de lo no indicado              |
-| `--dry-run`                                   | Lista lo que crearía y no escribe nada                                    |
+| Opción                                        | Efecto                                                               |
+| --------------------------------------------- | -------------------------------------------------------------------- |
+| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)                  |
+| `--auth <jwt\|firebase>`                      | Autenticación (por defecto `jwt`); `firebase` en las 4 arquitecturas |
+| `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                               |
+| `--no-git`                                    | No inicializa git                                                    |
+| `--no-install`                                | No instala dependencias                                              |
+| `--no-database`                               | No levanta Postgres ni crea el superadministrador                    |
+| `-y`, `--yes`                                 | Sin preguntas: usa los valores por defecto de lo no indicado         |
+| `--dry-run`                                   | Lista lo que crearía y no escribe nada                               |
 
 Ejemplos:
 
@@ -79,8 +79,9 @@ start-stack create tienda --auth firebase
 - Para el front: login y registro con el SDK de Firebase; recuperar contraseña con
   `sendPasswordResetEmail`; tras un cambio de roles, `getIdToken(true)` para renovar los claims
   `{ userId, roles }` (la API autoriza contra la base y no los necesita).
-- Por ahora solo en `hexagonal`; DDD, Clean y MVC llegan después. `doctor`, `add module` y los patrones
-  funcionan igual.
+- Disponible en `hexagonal`, `ddd`, `clean` y `mvc`. `doctor`, `add module` y los patrones (`outbox`, y `cqrs`
+  donde aplica) funcionan igual: las pruebas que generan usan el helper `tests/helpers/identity.ts`, que la
+  variante reemplaza.
 - Para quien desarrolla el CLI: la variante es una capa sobre la plantilla (`cli/variants/firebase/<arquitectura>`),
   derivada de un proyecto generado con `npm run derive-variant`; una prueba falla si la maqueta cambia sin volver a derivarla.
 
