@@ -1,0 +1,159 @@
+import { PrismaPg } from "@prisma/adapter-pg";
+import pino from "pino";
+import { createApp } from "./frameworks/express/app.ts";
+import type { Env } from "./config/env.ts";
+import { PrismaClient } from "./generated/prisma/client.ts";
+import {
+  createFirebaseAuth,
+  FirebaseIdentityProvider,
+} from "./frameworks/identity/firebase-identity-provider.ts";
+import type { IdentityProvider } from "./use-cases/auth/ports/identity-provider.ts";
+import { CreateUserAsAdmin } from "./use-cases/auth/create-user-as-admin.use-case.ts";
+import { SyncAccountStatus } from "./use-cases/auth/sync-account-status.ts";
+import { SyncRoleClaims } from "./use-cases/auth/sync-role-claims.ts";
+import { VerifyIdentity } from "./use-cases/auth/verify-identity.use-case.ts";
+import { RegisterUser } from "./use-cases/auth/register-user.use-case.ts";
+import { createAuthRouter } from "./frameworks/express/routes/auth.routes.ts";
+import { PrismaReadinessProbe } from "./frameworks/database/prisma-readiness-probe.ts";
+import { PrismaUserRepository } from "./frameworks/database/prisma-user.repository.ts";
+import { AUTH_PERMISSIONS } from "./use-cases/auth/permissions.ts";
+import { AssignUserRoles } from "./use-cases/auth/assign-user-roles.use-case.ts";
+import { CreateSuperAdmin } from "./use-cases/auth/create-super-admin.use-case.ts";
+import { GetUserAccess } from "./use-cases/auth/get-user-access.use-case.ts";
+import { CheckPermission } from "./use-cases/auth/check-permission.use-case.ts";
+import { CreateRole } from "./use-cases/auth/create-role.use-case.ts";
+import { DeleteRole } from "./use-cases/auth/delete-role.use-case.ts";
+import { GetRole } from "./use-cases/auth/get-role.use-case.ts";
+import { IdentifyUser } from "./use-cases/auth/identify-user.use-case.ts";
+import { ListPermissions } from "./use-cases/auth/list-permissions.use-case.ts";
+import { ListRoles } from "./use-cases/auth/list-roles.use-case.ts";
+import { UpdateRole } from "./use-cases/auth/update-role.use-case.ts";
+import { ProtectSuperAdmins } from "./use-cases/auth/protect-super-admins.use-case.ts";
+import { PrismaRoleRepository } from "./frameworks/database/prisma-role.repository.ts";
+import { requireAuth } from "./frameworks/express/middlewares/require-auth.ts";
+import { createPermissionGuard } from "./frameworks/express/middlewares/require-permission.ts";
+import { createRolesRouter } from "./frameworks/express/routes/roles.routes.ts";
+import { USERS_PERMISSIONS } from "./use-cases/users/permissions.ts";
+import { ChangeUserStatus } from "./use-cases/users/change-user-status.use-case.ts";
+import { GetUser } from "./use-cases/users/get-user.use-case.ts";
+import { ListUsers } from "./use-cases/users/list-users.use-case.ts";
+import { createUsersRouter } from "./frameworks/express/routes/users.routes.ts";
+import { PermissionRegistry } from "./use-cases/permissions/permission.ts";
+// start-stack:imports
+
+export interface CompositionOverrides {
+  /** Sustituye al proveedor de identidad (Firebase). Las pruebas pasan uno en memoria. */
+  identity?: IdentityProvider;
+}
+
+/**
+ * Raíz de composición: el único lugar que conoce todas las capas. Crea los detalles (base de
+ * datos, criptografía, log), se los entrega a los casos de uso a través de sus puertos y monta
+ * los controladores sobre Express.
+ */
+export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
+  const logger = pino({ level: env.LOG_LEVEL });
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
+  });
+
+  const users = new PrismaUserRepository(prisma);
+
+  // Quién es el usuario lo decide Firebase; los roles y permisos viven en la base de datos.
+  const identity =
+    overrides.identity ??
+    new FirebaseIdentityProvider({
+      auth: createFirebaseAuth(
+        {
+          projectId: env.FIREBASE_PROJECT_ID,
+          clientEmail: env.FIREBASE_CLIENT_EMAIL,
+          privateKey: env.FIREBASE_PRIVATE_KEY,
+        },
+        logger,
+      ),
+      checkRevoked: env.FIREBASE_CHECK_REVOKED,
+    });
+
+  // Catálogo de permisos: cada funcionalidad declara los suyos y aquí se reúnen. Una nueva solo
+  // tiene que añadir su lista para que aparezca en la gestión de roles.
+  const permissions = new PermissionRegistry([
+    ...AUTH_PERMISSIONS,
+    ...USERS_PERMISSIONS,
+    // start-stack:permissions
+  ]);
+  const roles = new PrismaRoleRepository(prisma);
+  const getUserAccess = new GetUserAccess({ roles, registry: permissions });
+  const getUser = new GetUser({ users });
+  // Los claims son solo una pista para el front: si fallan se registra y no se revierte nada.
+  const logSyncFailure = (error: unknown, userPublicId: string) =>
+    logger.error({ err: error, userPublicId }, "could not sync the identity provider");
+  const claims = new SyncRoleClaims({ users, roles, identity, onError: logSyncFailure });
+  const authenticate = requireAuth({
+    identifyUser: new IdentifyUser({ accessTokens: identity, users }),
+  });
+  const authorize = createPermissionGuard({
+    checkPermission: new CheckPermission({ registry: permissions, getUserAccess }),
+  });
+
+  const authRouter = createAuthRouter({
+    registerUser: new RegisterUser({
+      users,
+      requireEmailVerified: env.FIREBASE_REQUIRE_EMAIL_VERIFIED,
+    }),
+    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
+    getUserAccess,
+    authenticate,
+    authorize,
+    verifyIdentity: new VerifyIdentity({ accessTokens: identity }),
+    publicRegistration: env.PUBLIC_REGISTRATION,
+  });
+
+  const rolesRouter = createRolesRouter({
+    authenticate,
+    authorize,
+    listPermissions: new ListPermissions({ registry: permissions }),
+    listRoles: new ListRoles({ roles, registry: permissions }),
+    getRole: new GetRole({ roles, registry: permissions }),
+    createRole: new CreateRole({ roles, registry: permissions }),
+    updateRole: new UpdateRole({ roles, registry: permissions, claims }),
+    deleteRole: new DeleteRole({ roles, claims }),
+    getUser,
+    getUserAccess,
+    assignUserRoles: new AssignUserRoles({ users, roles, getUserAccess, claims }),
+  });
+  const usersRouter = createUsersRouter({
+    authenticate,
+    authorize,
+    listUsers: new ListUsers({ users }),
+    getUser,
+    changeUserStatus: new ChangeUserStatus({
+      users,
+      guard: new ProtectSuperAdmins({ getUserAccess }),
+      accounts: new SyncAccountStatus({ identity, onError: logSyncFailure }),
+    }),
+  });
+
+  // start-stack:wiring
+
+  const app = createApp({
+    readinessProbes: [new PrismaReadinessProbe(prisma)],
+    routers: [
+      authRouter,
+      rolesRouter,
+      // start-stack:read-routes
+      usersRouter,
+      // start-stack:routers
+    ],
+    corsOrigins: env.CORS_ORIGINS,
+    trustProxy: env.TRUST_PROXY,
+    logger,
+  });
+
+  return {
+    app,
+    logger,
+    shutdown: () => prisma.$disconnect(),
+    createSuperAdmin: new CreateSuperAdmin({ users, roles, identity, claims }),
+    // start-stack:returns
+  };
+}

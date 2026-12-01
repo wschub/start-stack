@@ -30,6 +30,7 @@ const COMMON: AuthCheck[] = [
 const ADAPTER: Partial<Record<Architecture, string>> = {
   hexagonal: "src/modules/auth/infrastructure/identity/firebase-identity-provider.ts",
   mvc: "src/lib/identity/firebase-identity-provider.ts",
+  clean: "src/frameworks/identity/firebase-identity-provider.ts",
 };
 
 export function firebaseChecks(architecture: Architecture): AuthCheck[] {
