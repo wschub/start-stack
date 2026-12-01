@@ -16,6 +16,7 @@ import {
 } from "./patterns/rules.ts";
 import { type Architecture, FIXED_FEATURES, STEPS, type Step, stepById } from "./registry.ts";
 import type { Prompter, Ui } from "./ui.ts";
+import { readLayer } from "./variants/layer.ts";
 
 /** Lo que el usuario indicó en la terminal. `undefined` = no lo indicó. */
 export interface Flags {
@@ -38,20 +39,52 @@ export interface WizardEnvironment {
   isDockerAvailable: () => Promise<boolean>;
   /** Patrones que se ofrecen. Por defecto, los reales; las pruebas pasan algunos de mentira. */
   patterns?: Registry;
+  /** ¿Tiene esta arquitectura la capa de autenticación Firebase? Por defecto, mira las capas reales. */
+  hasFirebaseLayer?: (architecture: Architecture) => boolean;
 }
 
-async function askChoice(step: Step, env: WizardEnvironment): Promise<string> {
+const defaultHasFirebaseLayer = (architecture: Architecture): boolean =>
+  readLayer("firebase", architecture) !== undefined;
+
+/** Lo que una opción necesita de las elecciones anteriores. Devuelve el motivo si no se puede elegir. */
+function unavailableReason(
+  step: Step,
+  value: string,
+  chosen: Record<string, string>,
+  env: WizardEnvironment,
+): string | undefined {
+  if (step.id !== "auth" || value !== "firebase") return undefined;
+  const architecture = chosen.architecture as Architecture;
+  const available = env.hasFirebaseLayer ?? defaultHasFirebaseLayer;
+  return available(architecture)
+    ? undefined
+    : `Firebase authentication is not available for "${architecture}" yet`;
+}
+
+async function askChoice(
+  step: Step,
+  env: WizardEnvironment,
+  chosen: Record<string, string>,
+): Promise<string> {
   for (;;) {
     const value = await env.prompter.select({
       message: step.question,
       initial: step.default,
       options: step.choices.map((choice) => ({
         value: choice.value,
-        label: choice.supported ? choice.label : `${choice.label} (coming soon)`,
+        label:
+          choice.supported && unavailableReason(step, choice.value, chosen, env) === undefined
+            ? choice.label
+            : `${choice.label} (coming soon)`,
         ...(choice.hint === undefined ? {} : { hint: choice.hint }),
         ...(choice.description === undefined ? {} : { description: choice.description }),
       })),
     });
+    const reason = unavailableReason(step, value, chosen, env);
+    if (reason !== undefined) {
+      env.ui.warn(`${reason}. Pick one of the other options.`);
+      continue;
+    }
     if (isSupported(step, value)) return value;
     env.ui.warn(
       `${step.question}: "${value}" is not supported yet. Pick one of the other options.`,
@@ -59,13 +92,20 @@ async function askChoice(step: Step, env: WizardEnvironment): Promise<string> {
   }
 }
 
-async function decideChoice(step: Step, flags: Flags, env: WizardEnvironment): Promise<string> {
+async function decideChoice(
+  step: Step,
+  flags: Flags,
+  env: WizardEnvironment,
+  chosen: Record<string, string>,
+): Promise<string> {
   const given = flags.choices[step.id] ?? flags.choices[step.flag];
   if (given !== undefined) {
     validateChoice(step, given);
+    const reason = unavailableReason(step, given, chosen, env);
+    if (reason !== undefined) throw new UserError(`${reason}.`);
     return given;
   }
-  return flags.yes ? step.default : askChoice(step, env);
+  return flags.yes ? step.default : askChoice(step, env, chosen);
 }
 
 async function decideBoolean(
@@ -138,7 +178,7 @@ export async function collectOptions(
 
   const chosen: Record<string, string> = {};
   for (const step of STEPS) {
-    chosen[step.id] = await decideChoice(stepById(step.id), flags, env);
+    chosen[step.id] = await decideChoice(stepById(step.id), flags, env, chosen);
   }
   const target: Target = {
     architecture: chosen.architecture as Architecture,

@@ -9,6 +9,7 @@ import { runDoctor } from "./doctor.ts";
 import { CancelError, UserError } from "./errors.ts";
 import { generateJwtSecret, renderProject, writeTree } from "./generate.ts";
 import { type PostResult, runPostSteps } from "./post.ts";
+import { applyVariant } from "./variants/layer.ts";
 import { ARCHITECTURE_INFO, STEPS } from "./registry.ts";
 import { isDockerAvailable, type Runner } from "./runner.ts";
 import { readTemplate, type Tree } from "./template.ts";
@@ -37,7 +38,8 @@ Usage
 
 Options
   --architecture <hexagonal|ddd|clean|mvc>   architecture of the project (default: hexagonal)
-  --type, --language, --auth, --frontend, --package-manager
+  --auth <jwt|firebase>                  authentication (default: jwt); firebase: hexagonal only for now
+  --type, --language, --frontend, --package-manager
                                          other choices; only the default is supported for now
   --pattern <name>                       add a pattern (repeatable): outbox
   --no-docker                            leave out the Dockerfile and the API container
@@ -152,8 +154,17 @@ async function create(
 
   const dir = targetDirectory(deps.cwd, options.name);
   const info = ARCHITECTURE_INFO[options.architecture];
-  const template: Tree = (deps.readTemplate ?? readTemplate)(options.architecture);
-  await applyPatternsToTree(template, options.patterns, options.architecture, new Date());
+  let template: Tree = (deps.readTemplate ?? readTemplate)(options.architecture);
+  // La variante de autenticación va antes que los patrones: estos se insertan sobre sus archivos.
+  if (options.auth === "firebase")
+    template = applyVariant(template, "firebase", options.architecture);
+  await applyPatternsToTree(
+    template,
+    options.patterns,
+    options.architecture,
+    new Date(),
+    options.auth,
+  );
   const tree = renderProject(template, {
     name: options.name,
     architecture: options.architecture,

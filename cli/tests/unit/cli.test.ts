@@ -46,6 +46,64 @@ describe("main", () => {
     expect(ui.has("First entity: docs/ADDING-A-FEATURE.md")).toBe(true);
   });
 
+  it("--auth firebase genera la variante: Firebase en vez de JWT, sin secretos", async () => {
+    const runner = new FakeRunner();
+    const ui = new FakeUi();
+
+    const code = await main(
+      ["create", "shop-api", "-y", "--auth", "firebase", "--no-install", "--no-git"],
+      dependencies({ cwd, runner, ui }),
+    );
+
+    expect(code).toBe(0);
+    const project = join(cwd, "shop-api");
+    const read = (path: string) => readFileSync(join(project, path), "utf8");
+    expect(JSON.parse(read("package.json")).dependencies["firebase-admin"]).toBeDefined();
+    expect(read(".env")).toMatch(/^FIREBASE_PRIVATE_KEY=$/m);
+    expect(read(".env")).not.toContain("JWT_ACCESS_SECRET");
+    expect(JSON.parse(read(".scaffold.json")).apps[0].auth.strategy).toBe("firebase");
+    expect(existsSync(join(project, "src/modules/auth/infrastructure/identity"))).toBe(true);
+    expect(
+      existsSync(
+        join(project, "src/modules/auth/application/use-cases/refresh-session.use-case.ts"),
+      ),
+    ).toBe(false);
+  });
+
+  it("sin --auth se queda con jwt, también con --yes", async () => {
+    await main(["create", "shop-api", "-y", "--no-install", "--no-git"], dependencies({ cwd }));
+
+    const manifest = JSON.parse(readFileSync(join(cwd, "shop-api", ".scaffold.json"), "utf8"));
+    expect(manifest.apps[0].auth.strategy).toBe("jwt");
+  });
+
+  it("--auth firebase en una arquitectura sin la capa falla sin escribir nada", async () => {
+    const ui = new FakeUi();
+
+    const code = await main(
+      ["create", "shop-api", "-y", "--auth", "firebase", "--architecture", "mvc", "--no-install"],
+      dependencies({ cwd, ui }),
+    );
+
+    expect(code).toBe(1);
+    expect(ui.has('Firebase authentication is not available for "mvc" yet')).toBe(true);
+    expect(existsSync(join(cwd, "shop-api"))).toBe(false);
+  });
+
+  it("--dry-run con --auth firebase lista los archivos de la variante", async () => {
+    const ui = new FakeUi();
+
+    await main(
+      ["create", "shop-api", "-y", "--auth", "firebase", "--dry-run"],
+      dependencies({ cwd, ui }),
+    );
+
+    expect(ui.has("src/modules/auth/infrastructure/identity/firebase-identity-provider.ts")).toBe(
+      true,
+    );
+    expect(existsSync(join(cwd, "shop-api"))).toBe(false);
+  });
+
   it("la guía que recomienda depende de la arquitectura", async () => {
     for (const [architecture, guide] of [
       ["hexagonal", "docs/ADDING-A-MODULE.md"],

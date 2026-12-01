@@ -7,7 +7,7 @@ export interface ProjectOptions {
   type: "monolith";
   architecture: Architecture;
   language: "node";
-  auth: "jwt";
+  auth: "jwt" | "firebase";
   frontend: "none";
   packageManager: "npm";
   docker: boolean;

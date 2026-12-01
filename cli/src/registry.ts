@@ -124,7 +124,12 @@ export const STEPS: readonly Step[] = [
         hint: "rotating refresh tokens, password recovery, roles and permissions",
       },
       { value: "none", label: "None", supported: false },
-      { value: "firebase", label: "Firebase", supported: false },
+      {
+        value: "firebase",
+        label: "Firebase",
+        supported: true,
+        hint: "Firebase Admin verifies the ID tokens; roles and permissions stay in the database",
+      },
     ],
   },
   {

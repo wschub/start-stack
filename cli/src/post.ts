@@ -147,6 +147,12 @@ export async function runPostSteps(ctx: PostContext): Promise<PostResult> {
 
     if (!result.databaseReady) {
       result.manual.push("docker compose up -d --wait postgres", "npm run db:migrate");
+    } else if (options.auth === "firebase") {
+      // Crear la cuenta exige las credenciales de Firebase, que solo tiene quien despliega.
+      ctx.ui.info(
+        "Fill in FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in .env, then create the super administrator.",
+      );
+      result.manual.push("npm run admin:create");
     } else if (ctx.yes) {
       result.manual.push("npm run admin:create");
     } else {

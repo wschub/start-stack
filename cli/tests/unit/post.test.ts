@@ -159,6 +159,25 @@ describe("runPostSteps", () => {
     expect(result.manual).toEqual(["npm run admin:create"]);
   });
 
+  it("con firebase no crea el superadministrador: faltan las credenciales, que pone quien despliega", async () => {
+    const { done, runner, prompter, ui } = run({ auth: "firebase" }, new FakeRunner(), []);
+
+    const result = await done;
+
+    expect(prompter.asked).toEqual([]);
+    expect(runner.commands().some((command) => command.includes("admin:create"))).toBe(false);
+    expect(result.databaseReady).toBe(true);
+    expect(result.adminCreated).toBe(false);
+    expect(result.manual).toEqual(["npm run admin:create"]);
+    expect(ui.has("FIREBASE_PROJECT_ID")).toBe(true);
+  });
+
+  it("con firebase y sin base de datos sigue dejando admin:create como paso manual", async () => {
+    const { done } = run({ auth: "firebase", database: false }, new FakeRunner(), []);
+
+    expect((await done).manual).toContain("npm run admin:create");
+  });
+
   it("si git no puede hacer el commit (sin nombre de usuario) avisa y no interrumpe", async () => {
     const runner = new FakeRunner((entry) =>
       entry.args[0] === "commit"

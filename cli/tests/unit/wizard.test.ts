@@ -191,6 +191,105 @@ describe("collectOptions", () => {
     ).rejects.toThrow('Unknown architecture "onion"');
   });
 
+  describe("autenticación firebase", () => {
+    const onlyHexagonal = (architecture: string) => architecture === "hexagonal";
+
+    it("la ofrece en el paso Authentication, sin 'coming soon', cuando la arquitectura tiene la capa", async () => {
+      const answers = [
+        "shop-api",
+        "monolith",
+        "hexagonal",
+        "node",
+        "firebase",
+        "none",
+        "npm",
+        [],
+        true,
+        true,
+        true,
+        true,
+      ];
+      const { env, prompter } = environment(answers);
+
+      const options = await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
+
+      expect(options.auth).toBe("firebase");
+      const labels = prompter.selectOptions.Authentication?.map((option) => option.label) ?? [];
+      expect(labels).toContain("Firebase");
+      expect(
+        labels.some((label) => label.startsWith("Firebase") && label.includes("coming soon")),
+      ).toBe(false);
+    });
+
+    it("la marca como 'coming soon' y vuelve a preguntar si la arquitectura elegida no la tiene", async () => {
+      const answers = [
+        "shop-api",
+        "monolith",
+        "ddd",
+        "node",
+        "firebase",
+        "jwt",
+        "none",
+        "npm",
+        [],
+        true,
+        true,
+        true,
+        true,
+      ];
+      const { env, prompter, ui } = environment(answers);
+
+      const options = await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
+
+      expect(options.auth).toBe("jwt");
+      expect(prompter.selectOptions.Authentication?.map((option) => option.label)).toContain(
+        "Firebase (coming soon)",
+      );
+      expect(ui.has(`not available for "ddd" yet`)).toBe(true);
+    });
+
+    it("con --auth firebase en una arquitectura sin la capa falla con un mensaje claro", async () => {
+      const { env } = environment([]);
+
+      await expect(
+        collectOptions(
+          { name: "shop-api", choices: { architecture: "ddd", auth: "firebase" }, yes: true },
+          { ...env, hasFirebaseLayer: onlyHexagonal },
+        ),
+      ).rejects.toThrow('Firebase authentication is not available for "ddd" yet');
+    });
+
+    it("con --auth firebase y --yes en una arquitectura con la capa no pregunta nada", async () => {
+      const { env } = environment([]);
+
+      const options = await collectOptions(
+        { name: "shop-api", choices: { auth: "firebase" }, yes: true },
+        { ...env, hasFirebaseLayer: onlyHexagonal },
+      );
+
+      expect(options).toMatchObject({ architecture: "hexagonal", auth: "firebase" });
+    });
+
+    it("-y sin --auth sigue usando jwt", async () => {
+      const { env } = environment([]);
+
+      const options = await collectOptions(
+        { name: "shop-api", choices: {}, yes: true },
+        { ...env, hasFirebaseLayer: onlyHexagonal },
+      );
+
+      expect(options.auth).toBe("jwt");
+    });
+
+    it("sigue rechazando 'none' como no soportado", async () => {
+      const { env } = environment([]);
+
+      await expect(
+        collectOptions({ name: "shop-api", choices: { auth: "none" }, yes: true }, env),
+      ).rejects.toThrow('auth "none" is not supported yet.');
+    });
+  });
+
   it("sin Docker o sin instalar no ofrece preparar la base de datos", async () => {
     const withoutDocker = environment(
       walkthrough("shop-api", "hexagonal", [true, true, true]),
