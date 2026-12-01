@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { ListQuery } from "../../../src/shared/pagination.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type NewUserInput, User } from "../../../src/modules/users/domain/entities/user.entity.ts";
 import { PrismaUserRepository } from "../../../src/modules/users/infrastructure/database/prisma-user.repository.ts";
@@ -82,19 +83,165 @@ describe("PrismaUserRepository (Postgres real)", () => {
     });
   });
 
-  it("list pagina por correo, busca sin distinguir mayúsculas y devuelve el total", async () => {
-    await repository.add(newUser({ email: "carla@example.com", firstName: "Carla" }));
-    await repository.add(newUser({ email: "ana@example.com", firstName: "Ana" }));
-    await repository.add(newUser({ email: "beto@example.com", lastName: "ANAYA" }));
+  describe("list", () => {
+    const query = (overrides: Partial<ListQuery> = {}): ListQuery => ({
+      page: 1,
+      pageSize: 20,
+      sort: [{ field: "email", direction: "asc" }],
+      q: undefined,
+      filters: {},
+      ...overrides,
+    });
+    const emails = (page: { items: { user: User }[] }) => page.items.map((item) => item.user.email);
 
-    const first = await repository.list({ page: 1, pageSize: 2 });
-    const second = await repository.list({ page: 2, pageSize: 2 });
-    const search = await repository.list({ page: 1, pageSize: 10, search: "ana" });
+    async function grantRole(user: User, name: string): Promise<void> {
+      const role = await db.prisma.role.upsert({
+        where: { nameKey: name.toLowerCase() },
+        update: {},
+        create: { name, nameKey: name.toLowerCase() },
+      });
+      await db.prisma.userRole.create({
+        data: {
+          user: { connect: { publicId: user.publicId } },
+          role: { connect: { id: role.id } },
+        },
+      });
+    }
 
-    expect(first.items.map((user) => user.email)).toEqual(["ana@example.com", "beto@example.com"]);
-    expect(first.total).toBe(3);
-    expect(second.items.map((user) => user.email)).toEqual(["carla@example.com"]);
-    expect(search.items.map((user) => user.email)).toEqual(["ana@example.com", "beto@example.com"]);
-    expect(search.total).toBe(2);
+    beforeEach(async () => {
+      await db.prisma.userRole.deleteMany();
+      await db.prisma.role.deleteMany({ where: { isSystem: false } });
+    });
+
+    it("pagina por correo, busca sin distinguir mayúsculas y devuelve el total", async () => {
+      await repository.add(newUser({ email: "carla@example.com", firstName: "Carla" }));
+      await repository.add(newUser({ email: "ana@example.com", firstName: "Ana" }));
+      await repository.add(newUser({ email: "beto@example.com", lastName: "ANAYA" }));
+
+      const first = await repository.list(query({ pageSize: 2 }));
+      const second = await repository.list(query({ page: 2, pageSize: 2 }));
+      const search = await repository.list(query({ q: "ana" }));
+
+      expect(emails(first)).toEqual(["ana@example.com", "beto@example.com"]);
+      expect(first.total).toBe(3);
+      expect(emails(second)).toEqual(["carla@example.com"]);
+      expect(emails(search)).toEqual(["ana@example.com", "beto@example.com"]);
+      expect(search.total).toBe(2);
+    });
+
+    it("una página más allá del final devuelve la lista vacía y el total correcto", async () => {
+      await repository.add(newUser({ email: "ana@example.com" }));
+
+      const page = await repository.list(query({ page: 9 }));
+
+      expect(page.items).toEqual([]);
+      expect(page.total).toBe(1);
+    });
+
+    it("ordena por varios criterios y desempata de forma estable", async () => {
+      await repository.add(newUser({ email: "b@example.com", firstName: "Ana", lastName: "Z" }));
+      await repository.add(newUser({ email: "a@example.com", firstName: "Ana", lastName: "Y" }));
+      await repository.add(newUser({ email: "c@example.com", firstName: "Beto", lastName: "X" }));
+
+      const byName = await repository.list(
+        query({
+          sort: [
+            { field: "firstName", direction: "desc" },
+            { field: "lastName", direction: "asc" },
+          ],
+        }),
+      );
+      const tied = await repository.list(
+        query({ sort: [{ field: "firstName", direction: "asc" }] }),
+      );
+      const again = await repository.list(
+        query({ sort: [{ field: "firstName", direction: "asc" }] }),
+      );
+
+      expect(emails(byName)).toEqual(["c@example.com", "a@example.com", "b@example.com"]);
+      expect(emails(tied)).toEqual(emails(again));
+    });
+
+    it("trata % y _ de la búsqueda como texto, no como comodines", async () => {
+      await repository.add(newUser({ email: "ana@example.com" }));
+      await repository.add(newUser({ email: "100%real@example.com" }));
+
+      expect(emails(await repository.list(query({ q: "%" })))).toEqual(["100%real@example.com"]);
+      expect(emails(await repository.list(query({ q: "_" })))).toEqual([]);
+    });
+
+    it("filtra por estado", async () => {
+      const ana = newUser({ email: "ana@example.com" });
+      await repository.add(ana);
+      await repository.add(newUser({ email: "beto@example.com" }));
+      await repository.update(ana.deactivate());
+
+      expect(emails(await repository.list(query({ filters: { status: "INACTIVE" } })))).toEqual([
+        "ana@example.com",
+      ]);
+      expect(emails(await repository.list(query({ filters: { status: "ACTIVE" } })))).toEqual([
+        "beto@example.com",
+      ]);
+    });
+
+    it("filtra por rango de fecha de alta, incluyendo los extremos", async () => {
+      const old = User.create(
+        { email: "vieja@example.com", passwordHash: "h", firstName: "V", lastName: "J" },
+        { now: () => new Date("2026-01-10T12:00:00Z") },
+      );
+      const recent = User.create(
+        { email: "reciente@example.com", passwordHash: "h", firstName: "R", lastName: "C" },
+        { now: () => new Date("2026-03-10T12:00:00Z") },
+      );
+      await repository.add(old);
+      await repository.add(recent);
+      const range = (from?: string, to?: string) =>
+        query({
+          filters: {
+            createdAt: {
+              ...(from ? { from: new Date(from) } : {}),
+              ...(to ? { to: new Date(to) } : {}),
+            },
+          },
+        });
+
+      expect(emails(await repository.list(range("2026-02-01T00:00:00Z")))).toEqual([
+        "reciente@example.com",
+      ]);
+      expect(emails(await repository.list(range(undefined, "2026-02-01T00:00:00Z")))).toEqual([
+        "vieja@example.com",
+      ]);
+      expect(
+        emails(await repository.list(range("2026-01-10T12:00:00Z", "2026-01-10T12:00:00Z"))),
+      ).toEqual(["vieja@example.com"]);
+    });
+
+    it("cada usuario trae los nombres de sus roles, y se filtra por rol sin distinguir mayúsculas", async () => {
+      const ana = newUser({ email: "ana@example.com" });
+      const beto = newUser({ email: "beto@example.com" });
+      await repository.add(ana);
+      await repository.add(beto);
+      await grantRole(ana, "Ventas");
+      await grantRole(ana, "Soporte");
+
+      const all = await repository.list(query());
+      const sales = await repository.list(query({ filters: { role: "VENTAS" } }));
+
+      expect(all.items.map((item) => item.roles)).toEqual([["Soporte", "Ventas"], []]);
+      expect(emails(sales)).toEqual(["ana@example.com"]);
+      expect(sales.total).toBe(1);
+    });
+
+    it("combina búsqueda, filtros y paginación sin duplicar usuarios con varios roles", async () => {
+      const ana = newUser({ email: "ana@example.com" });
+      await repository.add(ana);
+      await grantRole(ana, "Ventas");
+      await grantRole(ana, "Soporte");
+
+      const page = await repository.list(query({ q: "ana", filters: { status: "ACTIVE" } }));
+
+      expect(page.total).toBe(1);
+      expect(page.items).toHaveLength(1);
+    });
   });
 });

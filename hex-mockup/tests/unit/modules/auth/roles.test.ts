@@ -4,6 +4,7 @@ import { GetUserAccess } from "../../../../src/modules/auth/application/use-case
 import { ManageRoles } from "../../../../src/modules/auth/application/use-cases/manage-roles.use-case.ts";
 import { Role } from "../../../../src/modules/auth/domain/entities/role.ts";
 import { User } from "../../../../src/modules/users/domain/entities/user.entity.ts";
+import type { ListQuery } from "../../../../src/shared/pagination.ts";
 import { AppError } from "../../../../src/shared/errors/app-error.ts";
 import { InMemoryUserRepository } from "../../../helpers/fakes.ts";
 import {
@@ -12,7 +13,26 @@ import {
   testRegistry,
 } from "../../../helpers/role-fakes.ts";
 
-const ALL = ["roles:read", "roles:manage", "roles:assign", "users:read", "users:update"];
+const LIST = (overrides: Partial<ListQuery> = {}): ListQuery => ({
+  page: 1,
+  pageSize: 20,
+  sort: [
+    { field: "isSystem", direction: "desc" },
+    { field: "name", direction: "asc" },
+  ],
+  q: undefined,
+  filters: {},
+  ...overrides,
+});
+
+const ALL = [
+  "roles:read",
+  "roles:manage",
+  "roles:assign",
+  "users:read",
+  "users:update",
+  "users:manage",
+];
 
 async function codeOf(promise: Promise<unknown>): Promise<string> {
   try {
@@ -55,11 +75,12 @@ describe("roles y permisos", () => {
     it("lista primero el rol de sistema, con todos los permisos del catálogo", async () => {
       await manage.create({ name: "Soporte", permissions: ["users:read"] });
 
-      const list = await manage.list();
+      const page = await manage.list(LIST());
 
-      expect(list.map((role) => role.name)).toEqual(["SUPER_ADMIN", "Soporte"]);
-      expect(list[0]).toMatchObject({ isSystem: true, permissions: ALL });
-      expect(list[1]).toMatchObject({ isSystem: false, permissions: ["users:read"] });
+      expect(page.data.map((role) => role.name)).toEqual(["SUPER_ADMIN", "Soporte"]);
+      expect(page.data[0]).toMatchObject({ isSystem: true, permissions: ALL });
+      expect(page.data[1]).toMatchObject({ isSystem: false, permissions: ["users:read"] });
+      expect(page.meta).toEqual({ page: 1, pageSize: 20, total: 2, totalPages: 1 });
     });
 
     it("crea un rol y lo devuelve con sus datos públicos", async () => {
@@ -82,7 +103,7 @@ describe("roles y permisos", () => {
       const result = manage.create({ name: "Soporte", permissions: ["users:read", "users:fly"] });
 
       expect(await codeOf(result)).toBe("validation:UNKNOWN_PERMISSION");
-      expect(await manage.list()).toHaveLength(1);
+      expect((await manage.list(LIST())).data).toHaveLength(1);
     });
 
     it("rechaza un nombre repetido aunque cambie la forma de escribirlo", async () => {

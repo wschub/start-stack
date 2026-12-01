@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { parseBody } from "../../../../shared/http/validate.ts";
+import type { UpdateUserProfile } from "../../../users/application/use-cases/update-user-profile.use-case.ts";
 import { toPublicUser } from "../../../users/application/public-user.ts";
 import type { GetUserAccess } from "../../application/use-cases/get-user-access.use-case.ts";
 import type { AuthenticateUser } from "../../application/use-cases/authenticate-user.use-case.ts";
@@ -7,7 +8,7 @@ import type { IssueSession } from "../../application/use-cases/issue-session.use
 import type { RegisterUser } from "../../application/use-cases/register-user.use-case.ts";
 import { type RefreshCookieConfig, setRefreshCookie } from "../cookies/refresh-cookie.ts";
 import { authenticatedUser } from "../middlewares/require-auth.ts";
-import { loginSchema, registerSchema } from "../schemas/auth.schemas.ts";
+import { loginSchema, registerSchema, updateMeSchema } from "../schemas/auth.schemas.ts";
 
 export interface AuthControllerDeps {
   registerUser: RegisterUser;
@@ -15,6 +16,7 @@ export interface AuthControllerDeps {
   issueSession: IssueSession;
   getUserAccess: GetUserAccess;
   refreshCookie: RefreshCookieConfig;
+  updateUserProfile: UpdateUserProfile;
 }
 
 export function createAuthController(deps: AuthControllerDeps) {
@@ -48,5 +50,14 @@ export function createAuthController(deps: AuthControllerDeps) {
     });
   };
 
-  return { register, login, me };
+  /** Edita el perfil de quien hace la petición. Es la única ruta que no pide un permiso: es lo suyo. */
+  const updateMe: RequestHandler = async (req, res) => {
+    const user = await deps.updateUserProfile.execute({
+      userPublicId: authenticatedUser(res).publicId,
+      changes: parseBody(updateMeSchema, req.body),
+    });
+    res.json({ user });
+  };
+
+  return { register, login, me, updateMe };
 }
