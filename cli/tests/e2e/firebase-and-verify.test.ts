@@ -8,6 +8,7 @@ import { ARCHITECTURES } from "../../src/registry.ts";
 import { processRunner } from "../../src/runner.ts";
 import { supportedArchitectures } from "../../src/variants/layer.ts";
 import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
+import { runVerify } from "./verify.ts";
 
 /**
  * La variante de autenticación `firebase`, de punta a punta y con el CLI de verdad: se genera cada
@@ -53,7 +54,7 @@ describe.each(supportedArchitectures("firebase", ARCHITECTURES))("firebase: %s",
     expect(code, ui.lines.join("\n")).toBe(0);
 
     const project = join(workspace, name);
-    const verify = await processRunner.run("npm", ["run", "verify"], { cwd: project });
+    const verify = await runVerify(project);
     expect(verify.code, verify.output.split("\n").slice(-40).join("\n")).toBe(0);
     expect(verify.output).toMatch(/Tests\s+\d+ passed/);
 
@@ -100,7 +101,7 @@ describe.each(supportedArchitectures("firebase", ARCHITECTURES))("firebase: %s",
       expect(await main(["doctor"], deps(project, doctorUi)), doctorUi.lines.join("\n")).toBe(0);
       expect(doctorUi.has("Everything is in place.")).toBe(true);
 
-      const verify = await processRunner.run("npm", ["run", "verify"], { cwd: project });
+      const verify = await runVerify(project);
       expect(verify.code, verify.output.split("\n").slice(-60).join("\n")).toBe(0);
     } finally {
       await processRunner.run("docker", ["compose", "down", "-v"], { cwd: project });
@@ -130,7 +131,7 @@ describe.each(supportedArchitectures("firebase", ARCHITECTURES))("firebase: %s",
     expect(code, ui.lines.join("\n")).toBe(0);
 
     const project = join(workspace, name);
-    const verify = await processRunner.run("npm", ["run", "verify"], { cwd: project });
+    const verify = await runVerify(project);
     expect(verify.code, verify.output.split("\n").slice(-60).join("\n")).toBe(0);
     const doctorUi = new FakeUi();
     expect(await main(["doctor"], deps(project, doctorUi)), doctorUi.lines.join("\n")).toBe(0);

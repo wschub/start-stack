@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { backendDir, missingManifestMessage } from "./add/add.ts";
 import { countMarker } from "./add/apply.ts";
 import { MARKERS, MODULE_LAYOUT } from "./add/markers.ts";
 import { namesOf, buildSpec } from "./add/spec.ts";
@@ -48,8 +49,7 @@ export function diagnose(cwd: string): Finding[] {
     return [
       {
         level: "error",
-        message:
-          "There is no .scaffold.json here. Run doctor from the root of a start-stack project.",
+        message: missingManifestMessage(cwd, "doctor"),
       },
     ];
   }
@@ -82,13 +82,21 @@ export function diagnose(cwd: string): Finding[] {
     ];
   }
 
+  // Con frontend, el backend vive en `apps[0].path` (p. ej. backend/); el manifiesto sigue en la raíz.
+  let dir: string;
+  try {
+    dir = backendDir(cwd, app);
+  } catch (failure) {
+    return [{ level: "error", message: (failure as Error).message }];
+  }
+
   const findings: Finding[] = [];
   const error = (message: string) => findings.push({ level: "error", message });
   const warning = (message: string) => findings.push({ level: "warning", message });
 
   // 1. Marcadores
   for (const { path, marker } of MARKERS[architecture]) {
-    const content = read(cwd, path);
+    const content = read(dir, path);
     if (content === undefined) {
       error(`${path} does not exist (it holds the marker "// start-stack:${marker}").`);
       continue;
@@ -101,7 +109,7 @@ export function diagnose(cwd: string): Finding[] {
   // 2. Manifiesto y carpetas
   const layout = MODULE_LAYOUT[architecture];
   const listed = Array.isArray(app[layout.list]) ? (app[layout.list] as string[]) : [];
-  const onDisk = modulesOnDisk(cwd, layout).filter((dir) => !layout.ignore.includes(dir));
+  const onDisk = modulesOnDisk(dir, layout).filter((dir) => !layout.ignore.includes(dir));
   for (const name of listed) {
     if (!onDisk.includes(name)) {
       error(
@@ -116,12 +124,12 @@ export function diagnose(cwd: string): Finding[] {
   }
 
   // 3. Cada módulo añadido está conectado: modelo, composición y migración
-  const composition = read(cwd, "src/composition.ts") ?? "";
-  const schema = read(cwd, "prisma/schema.prisma") ?? "";
-  const migrations = join(cwd, "prisma/migrations");
+  const composition = read(dir, "src/composition.ts") ?? "";
+  const schema = read(dir, "prisma/schema.prisma") ?? "";
+  const migrations = join(dir, "prisma/migrations");
   const migrationSql = existsSync(migrations)
-    ? subdirectories(cwd, "prisma/migrations")
-        .map((dir) => read(cwd, `prisma/migrations/${dir}/migration.sql`) ?? "")
+    ? subdirectories(dir, "prisma/migrations")
+        .map((name) => read(dir, `prisma/migrations/${name}/migration.sql`) ?? "")
         .join("\n")
     : "";
   for (const name of listed.filter((item) => !layout.base.includes(item))) {
@@ -162,7 +170,7 @@ export function diagnose(cwd: string): Finding[] {
   for (const problem of checkPatterns(patterns, { architecture, type })) error(problem);
   for (const id of patterns) {
     for (const check of PATTERNS[id as keyof typeof PATTERNS].checks(architecture)) {
-      const content = read(cwd, check.path);
+      const content = read(dir, check.path);
       if (content === undefined || !content.includes(check.includes)) {
         error(`${id}: ${check.message} (${check.path}).`);
       }
@@ -173,7 +181,7 @@ export function diagnose(cwd: string): Finding[] {
   const auth = app["auth"] as { strategy?: unknown } | undefined;
   if (auth?.strategy === "firebase") {
     for (const check of firebaseChecks(architecture)) {
-      const content = read(cwd, check.path);
+      const content = read(dir, check.path);
       if (content === undefined || !content.includes(check.includes)) {
         error(`auth (firebase): ${check.message} (${check.path}).`);
       }

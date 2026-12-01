@@ -1,4 +1,5 @@
 import { UserError } from "./errors.ts";
+import type { Frontend } from "./frontend.ts";
 import type { PatternId } from "./patterns/pattern.ts";
 import { type Architecture, type Step, STEPS, stepById } from "./registry.ts";
 
@@ -8,7 +9,7 @@ export interface ProjectOptions {
   architecture: Architecture;
   language: "node";
   auth: "jwt" | "firebase";
-  frontend: "none";
+  frontend: Frontend;
   packageManager: "npm";
   docker: boolean;
   git: boolean;

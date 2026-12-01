@@ -58,6 +58,29 @@ Si hay Docker, el asistente puede levantar Postgres (primer puerto libre desde 5
 migraciones y crear el superadministrador. La contraseña se pasa al proyecto por variable de entorno
 (`ADMIN_EMAIL` y `ADMIN_PASSWORD` si usas `-y`), nunca como argumento.
 
+### Frontend (React + Vite)
+
+`--frontend react-vite` (o el paso "Frontend" del asistente) genera un monorepo: la API en `backend/` y una
+aplicación React + Vite + TypeScript en `frontend/` (sale de la maqueta `front-mockup/`). Sin la opción, el
+proyecto sigue siendo plano como siempre.
+
+```bash
+start-stack create tienda --frontend react-vite
+```
+
+- En la raíz del repositorio generado: `.scaffold.json` (manifiesto; `apps[0]` es el backend con `path: "backend"` y
+  `apps[1]` el frontend), `docker-compose.yml`, los hooks de git (`.husky/`, que entran en cada carpeta), la CI y
+  Dependabot (`.github/`, con `working-directory` y `/backend` y `/frontend`) y un `README` que explica la
+  estructura. Cada carpeta es un proyecto de npm independiente, con su `package-lock.json` y su `npm run verify`.
+- `add module`, `add pattern` y `doctor` se ejecutan **desde la raíz**: leen el manifiesto de allí y trabajan en la
+  carpeta de `apps[0].path` (dentro de `backend/` avisan de que hay que subir un nivel).
+- Por defecto: el backend admite el origen `http://localhost:5173` (`CORS_ORIGINS`), el frontend llama a
+  `VITE_API_URL` (`http://localhost:3000`) y Vite puede hacer de proxy de `/api` hacia `localhost:3000`.
+- **Cookies:** el refresh token usa `SameSite=Strict` y `Path=/auth`. En producción el frontend y la API deben
+  compartir sitio (mismo dominio registrable), y el proxy de Vite (`/api`) no lleva esa cookie.
+- **Limitación temporal:** `--auth firebase` con `--frontend react-vite` falla con un mensaje claro; el login de
+  Firebase en el frontend aún no está implementado.
+
 ### Autenticación con Firebase
 
 Con `--auth firebase` (o el paso "Authentication" del asistente) la identidad la gestiona Firebase y los
@@ -68,8 +91,9 @@ roles y permisos siguen en la base de datos, que es la autoridad. Se elige **al 
 start-stack create tienda --auth firebase
 ```
 
-- Endpoints: `POST /auth/register` (con el ID token y el perfil), `GET /auth/me` y `POST /auth/users`
-  (permiso `users:manage`, devuelve un enlace de reset solo a quien crea la cuenta). No hay `login`,
+- Endpoints: `POST /auth/register` (con el ID token y el perfil), `GET /auth/me`, `PATCH /auth/me` y `POST /users`
+  (permiso `users:manage`; genera y devuelve un enlace de reset solo si quien da el alta es superadministrador, y
+  borra la cuenta de Firebase si falla el guardado local; sustituye al antiguo `POST /auth/users`). No hay `login`,
   `refresh`, `logout` ni recuperación de contraseña: los hace el front con el SDK de Firebase.
 - Variables (en tu `.env`, nunca en el repositorio; `.env.example` va vacío): `FIREBASE_PROJECT_ID`,
   `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`. Obligatorias en producción. Opcionales y apagadas:
@@ -275,5 +299,5 @@ npm run verify                 # lint + formato + tipos + pruebas unitarias
 npm run test:e2e               # genera cada arquitectura, añade un módulo con migración, ejecuta `doctor` y su verify (Docker, ~4 min)
 ```
 
-Cada maqueta (`hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup`) es la plantilla de su arquitectura: lo que se
-cambia ahí es lo que el CLI genera. Se prueban desde su carpeta con `npm run verify`.
+Cada maqueta (`hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup` y, para `--frontend react-vite`, `front-mockup`)
+es la plantilla de su arquitectura (o del frontend): lo que se cambia ahí es lo que el CLI genera. Se prueban desde su carpeta con `npm run verify`.

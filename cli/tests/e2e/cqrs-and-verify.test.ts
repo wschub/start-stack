@@ -6,6 +6,7 @@ import { main } from "../../src/cli.ts";
 import { findFreePort } from "../../src/ports.ts";
 import { processRunner } from "../../src/runner.ts";
 import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
+import { runVerify } from "./verify.ts";
 
 /**
  * El patrón cqrs, de las dos maneras: elegido al crear el proyecto (y el outbox que requiere, solo) y añadido
@@ -35,7 +36,7 @@ async function verifyProject(project: string): Promise<void> {
   const doctor = await main(["doctor"], deps(project, doctorUi));
   expect(doctor, doctorUi.lines.join("\n")).toBe(0);
 
-  const verify = await processRunner.run("npm", ["run", "verify"], { cwd: project });
+  const verify = await runVerify(project);
   expect(verify.code, verify.output.split("\n").slice(-60).join("\n")).toBe(0);
   expect(verify.output).toMatch(/Tests\s+\d+ passed/);
 }

@@ -7,6 +7,7 @@ import { findFreePort } from "../../src/ports.ts";
 import { processRunner } from "../../src/runner.ts";
 import { ARCHITECTURES } from "../../src/registry.ts";
 import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
+import { runVerify } from "./verify.ts";
 
 /**
  * Genera cada arquitectura con el CLI de verdad, instala las dependencias y ejecuta el `verify` del
@@ -38,7 +39,7 @@ describe.each(ARCHITECTURES)("proyecto generado: %s", (architecture) => {
     expect(code, ui.lines.join("\n")).toBe(0);
 
     const project = join(workspace, name);
-    const verify = await processRunner.run("npm", ["run", "verify"], { cwd: project });
+    const verify = await runVerify(project);
 
     expect(verify.code, verify.output.split("\n").slice(-40).join("\n")).toBe(0);
     expect(verify.output).toMatch(/Tests\s+\d+ passed/);

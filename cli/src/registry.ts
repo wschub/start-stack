@@ -140,7 +140,12 @@ export const STEPS: readonly Step[] = [
     choices: [
       { value: "none", label: "None (API only)", supported: true },
       { value: "next", label: "Next.js", supported: false },
-      { value: "react-vite", label: "React + Vite", supported: false },
+      {
+        value: "react-vite",
+        label: "React + Vite",
+        supported: true,
+        hint: "backend/ + frontend/ in one repository (not available with Firebase yet)",
+      },
       { value: "angular", label: "Angular", supported: false },
     ],
   },

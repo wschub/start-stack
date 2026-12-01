@@ -34,6 +34,7 @@ start-stack create <name> [options]
 
   --architecture <hexagonal|ddd|clean|mvc>   (default: hexagonal)
   --auth <jwt|firebase>                      (default: jwt)
+  --frontend <none|react-vite>               (default: none)
   --no-docker       leave out the Dockerfile and the API container
   --no-git          do not initialise a git repository
   --no-install      do not install dependencies
@@ -43,11 +44,30 @@ start-stack create <name> [options]
 ```
 
 Without options it asks for everything. Choices that do not exist yet (microservices, other languages,
-patterns, frontends…) are shown as "coming soon" and cannot be selected.
+patterns, other frontends…) are shown as "coming soon" and cannot be selected.
 
 After generating, the CLI can: initialise git (first commit before installing, so no hooks run), install
 the dependencies, start Postgres with Docker, apply the migrations and create the super administrator
 (the password is passed to the project through the environment, never as an argument).
+
+## Frontend
+
+`--frontend react-vite` (or the "Frontend" step) generates a monorepo: the API in `backend/` and a React + Vite
+
+- TypeScript app in `frontend/` (from the `front-mockup` reference). Without it the project stays flat, as before.
+
+* Root of the generated repository: `.scaffold.json` (the manifest: `apps[0]` is the backend with `path: "backend"`,
+  `apps[1]` the frontend), `docker-compose.yml`, the git hooks (`.husky/`, which enter each folder), the CI and
+  Dependabot (`.github/`, with `working-directory` and `/backend` and `/frontend`) and a `README` that explains
+  the layout. Each folder is an independent npm project with its own `package-lock.json` and `npm run verify`.
+* `start-stack add module`, `add pattern` and `doctor` are run **from the root**: they read the manifest there
+  and work inside the folder in `apps[0].path` (inside `backend/` they tell you to go up one level).
+* Defaults: the backend allows the origin `http://localhost:5173` (`CORS_ORIGINS`), the frontend calls
+  `VITE_API_URL` (`http://localhost:3000`) and Vite can proxy `/api` to `localhost:3000`.
+* **Cookies:** the refresh token uses `SameSite=Strict` and `Path=/auth`. In production the frontend and the API
+  must share a site (same registrable domain), and the Vite proxy (`/api`) does not carry that cookie.
+* **Temporary limitation:** `--auth firebase` with `--frontend react-vite` fails with a clear message; the
+  Firebase login of the frontend is not implemented yet.
 
 ## Authentication
 
@@ -58,8 +78,9 @@ created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
   recovery, dynamic roles and permissions.
 - **`firebase`**: Firebase Authentication is the identity; **roles and permissions stay in the database**
   and are the only authority (nothing is authorised from the token). The API verifies Firebase ID tokens, has
-  `POST /auth/register` (token + profile), `GET /auth/me` and `POST /auth/users` (permission `users:manage`:
-  creates the Firebase account and the local user and returns a password-reset link only to the caller); it
+  `POST /auth/register` (token + profile), `GET /auth/me`, `PATCH /auth/me` and `POST /users` (permission `users:manage`:
+  creates the Firebase account and the local user; it generates and returns a password-reset link only when
+  the caller is a super administrator, and deletes the Firebase account if saving locally fails); it
   has **no** login, refresh, logout or password recovery (the front end does those with the Firebase SDK).
   Role names travel as custom claims `{ userId, roles }` as a hint for the front end. Deactivating a user
   disables the Firebase account. Variables: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`,

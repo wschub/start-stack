@@ -7,6 +7,7 @@ import { findFreePort } from "../../src/ports.ts";
 import { ARCHITECTURES } from "../../src/registry.ts";
 import { processRunner } from "../../src/runner.ts";
 import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
+import { runVerify } from "./verify.ts";
 
 /**
  * Genera cada arquitectura, le añade un módulo con los cuatro tipos de campo y ejecuta el `verify`
@@ -75,7 +76,7 @@ describe.each(ARCHITECTURES)("add module: %s", (architecture) => {
       expect(await main(["doctor"], deps(project, doctorUi)), doctorUi.lines.join("\n")).toBe(0);
       expect(doctorUi.has("Everything is in place.")).toBe(true);
 
-      const verify = await processRunner.run("npm", ["run", "verify"], { cwd: project });
+      const verify = await runVerify(project);
       expect(verify.code, verify.output.split("\n").slice(-60).join("\n")).toBe(0);
       expect(verify.output).toMatch(/Tests\s+\d+ passed/);
     } finally {

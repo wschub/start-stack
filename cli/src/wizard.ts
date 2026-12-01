@@ -53,6 +53,10 @@ function unavailableReason(
   chosen: Record<string, string>,
   env: WizardEnvironment,
 ): string | undefined {
+  // Temporal: la variante firebase aún no tiene frontend (el login del front usaría el SDK de Firebase).
+  if (step.id === "frontend" && value !== "none" && chosen.auth === "firebase") {
+    return "The React + Vite frontend is not available with Firebase authentication yet (temporary limitation: use --auth jwt, or leave out --frontend)";
+  }
   if (step.id !== "auth" || value !== "firebase") return undefined;
   const architecture = chosen.architecture as Architecture;
   const available = env.hasFirebaseLayer ?? defaultHasFirebaseLayer;

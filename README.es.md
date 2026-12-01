@@ -46,6 +46,7 @@ La referencia completa está en [`cli/README.md`](cli/README.md) (en inglés).
 | `ddd-mockup/`         | proyecto de referencia DDD                                      |
 | `clean-mockup/`       | proyecto de referencia Clean Architecture                       |
 | `mvc-mockup/`         | proyecto de referencia de capas simples (MVC)                   |
+| `front-mockup/`       | frontend de referencia, React + Vite (`--frontend react-vite`)  |
 
 Los proyectos de referencia son aplicaciones completas y probadas. El CLI genera a partir de ellos y una
 prueba de oro comprueba que lo generado coincide con ellos.

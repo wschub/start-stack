@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+import {
+  BACKEND_FOLDER,
+  composeMonorepo,
+  FRONTEND_INFO,
+  readFrontendTemplate,
+  renderFrontend,
+} from "../../src/frontend.ts";
+import { renderProject } from "../../src/generate.ts";
+import { readTemplate, type Tree } from "../../src/template.ts";
+import { ARCHITECTURES } from "../../src/registry.ts";
+
+const text = (tree: Tree, path: string): string => {
+  const content = tree.get(path);
+  if (!content) throw new Error(`${path} is missing`);
+  return content.toString("utf8");
+};
+
+const info = FRONTEND_INFO["react-vite"];
+const web = (name = "shop-web") =>
+  renderFrontend(readFrontendTemplate("react-vite"), { name, mockup: info.mockup });
+const api = (architecture: (typeof ARCHITECTURES)[number], docker = true) =>
+  renderProject(readTemplate(architecture), {
+    name: "shop",
+    architecture,
+    docker,
+    dbPort: 55440,
+    cliVersion: "1.2.3",
+    jwtSecret: "s".repeat(64),
+  });
+const compose = (architecture: (typeof ARCHITECTURES)[number], docker = true) =>
+  composeMonorepo(api(architecture, docker), web(), {
+    name: "shop",
+    frontend: "react-vite",
+    docker,
+  });
+
+describe("plantilla del frontend (front-mockup)", () => {
+  const original = readTemplate("hexagonal") && readFrontendTemplate("react-vite");
+
+  it("trae el proyecto de Vite con su lockfile, sus pruebas y sus hooks", () => {
+    for (const path of [
+      "package.json",
+      "package-lock.json",
+      "index.html",
+      "vite.config.ts",
+      "src/main.tsx",
+      "tests/App.test.tsx",
+      ".husky/pre-commit",
+      ".env.example",
+    ]) {
+      expect(original.has(path), path).toBe(true);
+    }
+  });
+
+  /**
+   * Prueba de oro del frontend: generar con el nombre de la maqueta debe dar la maqueta, salvo lo que cambia
+   * a propósito para que el proyecto sea una carpeta del repositorio generado (hooks y script `prepare`) y el
+   * `.env` listo para desarrollar.
+   */
+  it("generar con el nombre de la maqueta reproduce la maqueta, salvo lo previsto", () => {
+    const tree = renderFrontend(original, { name: info.mockup, mockup: info.mockup });
+
+    const different = [...original.keys()].filter(
+      (path) => !tree.get(path)?.equals(original.get(path) ?? Buffer.alloc(0)),
+    );
+    const added = [...tree.keys()].filter((path) => !original.has(path));
+
+    expect(different.sort()).toEqual([".husky/pre-commit", ".husky/pre-push", "package.json"]);
+    expect(added).toEqual([".env"]);
+  });
+
+  it("renombra el paquete y el lockfile y no deja rastro de la maqueta", () => {
+    const tree = web("shop-web");
+
+    expect(JSON.parse(text(tree, "package.json")).name).toBe("shop-web");
+    expect(JSON.parse(text(tree, "package-lock.json")).name).toBe("shop-web");
+    const leftovers = [...tree.entries()].filter(
+      ([path, content]) => path !== "package-lock.json" && content.includes("front-mockup"),
+    );
+    expect(leftovers.map(([path]) => path)).toEqual([]);
+  });
+});
+
+describe.each(ARCHITECTURES)("proyecto con frontend: %s", (architecture) => {
+  const tree = compose(architecture);
+
+  it("el backend va a backend/ y el frontend a frontend/; en la raíz, lo que es de todo el repositorio", () => {
+    const roots = [...tree.keys()].filter((path) => !path.includes("/")).sort();
+    expect(roots).toEqual([
+      ".gitignore",
+      ".scaffold.json",
+      "README.en.md",
+      "README.md",
+      "docker-compose.yml",
+    ]);
+    expect([...tree.keys()].filter((path) => path.startsWith(".github/")).sort()).toEqual([
+      ".github/dependabot.yml",
+      ".github/workflows/ci.yml",
+    ]);
+    expect(tree.has(".husky/pre-commit") && tree.has(".husky/pre-push")).toBe(true);
+    for (const path of [
+      "package.json",
+      "src/composition.ts",
+      "prisma/schema.prisma",
+      ".env",
+      "Dockerfile",
+    ]) {
+      expect(tree.has(`backend/${path}`), path).toBe(true);
+      expect(tree.has(path), path).toBe(false);
+    }
+    for (const path of ["package.json", "src/main.tsx", ".env", "vite.config.ts"]) {
+      expect(tree.has(`frontend/${path}`), path).toBe(true);
+    }
+    expect(tree.has("backend/.gitignore") && tree.has("frontend/.gitignore")).toBe(true);
+  });
+
+  it("el manifiesto de la raíz apunta al backend con apps[0].path y describe el frontend", () => {
+    const manifest = JSON.parse(text(tree, ".scaffold.json"));
+
+    expect(manifest.apps[0]).toMatchObject({
+      name: "api",
+      kind: "backend",
+      path: "backend",
+      architecture,
+    });
+    expect(manifest.apps[1]).toMatchObject({
+      name: "web",
+      kind: "frontend",
+      path: "frontend",
+      framework: "react-vite",
+    });
+  });
+
+  it("los hooks de la raíz entran en cada carpeta y los dos proyectos instalan husky desde la raíz", () => {
+    expect(text(tree, ".husky/pre-commit")).toMatch(/^cd backend\n.*\ncd \.\.\/frontend\n.*\n$/);
+    expect(text(tree, ".husky/pre-push")).toMatch(
+      /^cd backend\n.*\ncd \.\.\/frontend\nnpm run build\n$/,
+    );
+    for (const folder of ["backend", "frontend"]) {
+      expect(JSON.parse(text(tree, `${folder}/package.json`)).scripts.prepare).toBe(
+        "cd .. && husky",
+      );
+    }
+  });
+
+  it("la CI de la raíz usa working-directory para el backend y añade el trabajo del frontend", () => {
+    const ci = text(tree, ".github/workflows/ci.yml");
+
+    expect(ci).toContain("defaults:\n  run:\n    working-directory: backend");
+    expect(ci).toContain("node-version-file: backend/.nvmrc");
+    expect(ci).toContain("cache-dependency-path: backend/package-lock.json");
+    expect(ci).toMatch(/\n {2}frontend:\n/);
+    expect(ci).toContain("working-directory: frontend");
+    // Los pasos de Docker usan el compose de la raíz.
+    expect(ci).toMatch(/Construir las imágenes[^\n]*\n {8}working-directory: \.\n/);
+  });
+
+  it("Dependabot mira /backend y /frontend (y las acciones de GitHub, la raíz)", () => {
+    const bot = text(tree, ".github/dependabot.yml");
+
+    expect(bot.match(/directory: .*/g)).toEqual([
+      "directory: /backend",
+      "directory: /",
+      "directory: /backend",
+      "directory: /frontend",
+    ]);
+    expect(bot).toMatch(/package-ecosystem: github-actions\n {4}directory: \/\n/);
+  });
+
+  it("el compose de la raíz construye desde backend/", () => {
+    const yml = text(tree, "docker-compose.yml");
+
+    expect(yml).not.toContain("context: .\n");
+    expect(yml.match(/context: \.\/backend/g)).toHaveLength(2);
+  });
+
+  it("el CORS del backend admite el origen de Vite, y la raíz documenta la regla de las cookies", () => {
+    expect(text(tree, "backend/.env")).toContain("CORS_ORIGINS=http://localhost:5173");
+    expect(text(tree, "backend/.env.example")).toContain("CORS_ORIGINS=http://localhost:5173");
+    expect(text(tree, "frontend/.env.example")).toContain("VITE_API_URL=http://localhost:3000");
+    for (const readme of ["README.md", "README.en.md"]) {
+      const body = text(tree, readme);
+      expect(body).toContain("SameSite=Strict");
+      expect(body).toContain("Path=/auth");
+    }
+    expect(text(tree, "README.md")).toContain("deben compartir sitio");
+    expect(text(tree, "README.en.md")).toContain("must share a site");
+  });
+
+  it("sin Docker, ni el compose de la API ni la CI de imágenes sobreviven, y el frontend sigue", () => {
+    const noDocker = compose(architecture, false);
+
+    expect(noDocker.has("backend/Dockerfile")).toBe(false);
+    expect(text(noDocker, ".github/workflows/ci.yml")).not.toContain("docker compose");
+    expect(text(noDocker, ".github/workflows/ci.yml")).toContain("frontend:");
+    expect(text(noDocker, ".github/dependabot.yml")).not.toContain("package-ecosystem: docker");
+    expect(BACKEND_FOLDER).toBe("backend");
+  });
+});

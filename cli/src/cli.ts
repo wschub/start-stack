@@ -3,10 +3,17 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { addModule } from "./add/add.ts";
 import { addPattern } from "./add/add-pattern.ts";
+import type { ProjectOptions } from "./options.ts";
 import { applyPatternsToTree } from "./patterns/tree.ts";
 import { banner } from "./banner.ts";
 import { runDoctor } from "./doctor.ts";
 import { CancelError, UserError } from "./errors.ts";
+import {
+  composeMonorepo,
+  readFrontendTemplate,
+  renderFrontend,
+  FRONTEND_INFO,
+} from "./frontend.ts";
 import { generateJwtSecret, renderProject, writeTree } from "./generate.ts";
 import { type PostResult, runPostSteps } from "./post.ts";
 import { applyVariant } from "./variants/layer.ts";
@@ -39,8 +46,9 @@ Usage
 Options
   --architecture <hexagonal|ddd|clean|mvc>   architecture of the project (default: hexagonal)
   --auth <jwt|firebase>                  authentication (default: jwt)
-  --type, --language, --frontend, --package-manager
-                                         other choices; only the default is supported for now
+  --frontend <none|react-vite>           add a React + Vite app next to the API (backend/ + frontend/;
+                                         not available with --auth firebase yet)
+  --type, --language, --package-manager  other choices; only the default is supported for now
   --pattern <name>                       add a pattern (repeatable): outbox
   --no-docker                            leave out the Dockerfile and the API container
   --no-git                               do not initialise a git repository
@@ -105,15 +113,31 @@ function targetDirectory(cwd: string, name: string): string {
   return dir;
 }
 
-function nextSteps(name: string, guide: string, result: PostResult): string {
+function nextSteps(
+  name: string,
+  guide: string,
+  result: PostResult,
+  frontend: ProjectOptions["frontend"],
+): string {
   const lines = [`cd ${name}`];
   if (result.manual.length > 0) lines.push(...result.manual);
-  lines.push(
-    "npm run dev",
-    "",
-    "Then open http://localhost:3000/health/ready",
-    `First entity: ${guide}`,
-  );
+  if (frontend === "none") {
+    lines.push(
+      "npm run dev",
+      "",
+      "Then open http://localhost:3000/health/ready",
+      `First entity: ${guide}`,
+    );
+  } else {
+    const web = FRONTEND_INFO[frontend];
+    lines.push(
+      "(cd backend && npm run dev)",
+      `(cd ${web.folder} && npm run dev)   # in another terminal`,
+      "",
+      "Then open http://localhost:3000/health/ready and http://localhost:" + web.port,
+      `First entity: backend/${guide}`,
+    );
+  }
   return lines.join("\n");
 }
 
@@ -159,7 +183,7 @@ async function create(
   if (options.auth === "firebase")
     template = applyVariant(template, "firebase", options.architecture);
   await applyPatternsToTree(template, options.patterns, options.architecture, new Date());
-  const tree = renderProject(template, {
+  let tree = renderProject(template, {
     name: options.name,
     architecture: options.architecture,
     docker: options.docker,
@@ -167,6 +191,18 @@ async function create(
     cliVersion: deps.cliVersion,
     jwtSecret: generateJwtSecret(),
   });
+  if (options.frontend !== "none") {
+    const front = FRONTEND_INFO[options.frontend];
+    const web = renderFrontend(readFrontendTemplate(options.frontend), {
+      name: `${options.name}-web`,
+      mockup: front.mockup,
+    });
+    tree = composeMonorepo(tree, web, {
+      name: options.name,
+      frontend: options.frontend,
+      docker: options.docker,
+    });
+  }
 
   if (dryRun) {
     deps.ui.info(`Dry run: ${tree.size} files would be created in ${options.name}/`);
@@ -188,7 +224,7 @@ async function create(
     yes,
   });
 
-  deps.ui.note(nextSteps(options.name, info.guide, result), "Next steps");
+  deps.ui.note(nextSteps(options.name, info.guide, result, options.frontend), "Next steps");
   deps.ui.outro(`Done. Start with ${join(options.name, "README.md")}`);
 }
 

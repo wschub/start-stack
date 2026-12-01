@@ -38,14 +38,15 @@ The full reference is in [`cli/README.md`](cli/README.md).
 
 ## Repository layout
 
-| Folder                | What it is                                                |
-| --------------------- | --------------------------------------------------------- |
-| `cli/`                | the `start-stack` command                                 |
-| `create-start-stack/` | thin wrapper so `npm create start-stack` works            |
-| `hex-mockup/`         | reference project, hexagonal: the template the CLI copies |
-| `ddd-mockup/`         | reference project, DDD                                    |
-| `clean-mockup/`       | reference project, Clean Architecture                     |
-| `mvc-mockup/`         | reference project, simple layers (MVC)                    |
+| Folder                | What it is                                                 |
+| --------------------- | ---------------------------------------------------------- |
+| `cli/`                | the `start-stack` command                                  |
+| `create-start-stack/` | thin wrapper so `npm create start-stack` works             |
+| `hex-mockup/`         | reference project, hexagonal: the template the CLI copies  |
+| `ddd-mockup/`         | reference project, DDD                                     |
+| `clean-mockup/`       | reference project, Clean Architecture                      |
+| `mvc-mockup/`         | reference project, simple layers (MVC)                     |
+| `front-mockup/`       | reference frontend, React + Vite (`--frontend react-vite`) |
 
 The reference projects are complete, tested applications. The CLI generates from them, and a "golden"
 test checks that what it generates matches them.

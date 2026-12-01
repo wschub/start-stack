@@ -1,0 +1,159 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { main } from "../../src/cli.ts";
+import { findFreePort } from "../../src/ports.ts";
+import { type Architecture } from "../../src/registry.ts";
+import { processRunner } from "../../src/runner.ts";
+import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
+import { runVerify } from "./verify.ts";
+
+/**
+ * `create --frontend react-vite`: backend/ + frontend/ en un solo repositorio. Hexagonal y MVC se instalan y
+ * pasan el `verify` de las dos carpetas (con Postgres real en el backend); DDD y Clean comprueban la estructura
+ * generada y el `doctor`, sin instalar.
+ */
+const workspace = mkdtempSync(join(tmpdir(), "start-stack-e2e-front-"));
+
+afterAll(() => {
+  rmSync(workspace, { recursive: true, force: true });
+});
+
+function deps(cwd: string, ui: FakeUi) {
+  return {
+    prompter: new ScriptedPrompter([]),
+    ui,
+    runner: processRunner,
+    cwd,
+    cliVersion: "0.0.0-e2e",
+    findFreePort: () => findFreePort(),
+  };
+}
+
+async function doctor(project: string): Promise<void> {
+  const ui = new FakeUi();
+  expect(await main(["doctor"], deps(project, ui)), ui.lines.join("\n")).toBe(0);
+}
+
+describe.each(["hexagonal", "mvc"] as Architecture[])(
+  "con frontend, completo: %s",
+  (architecture) => {
+    it("se genera, se instala y pasan el verify el backend y el frontend", async () => {
+      const ui = new FakeUi();
+      const name = `e2e-front-${architecture}`;
+
+      const code = await main(
+        [
+          "create",
+          name,
+          "--yes",
+          "--architecture",
+          architecture,
+          "--frontend",
+          "react-vite",
+          "--no-database",
+        ],
+        deps(workspace, ui),
+      );
+      expect(code, ui.lines.join("\n")).toBe(0);
+      const project = join(workspace, name);
+
+      await doctor(project);
+
+      const backend = await runVerify(join(project, "backend"));
+      expect(backend.code, backend.output.split("\n").slice(-40).join("\n")).toBe(0);
+      expect(backend.output).toMatch(/Tests\s+\d+ passed/);
+      const frontend = await runVerify(join(project, "frontend"));
+      expect(frontend.code, frontend.output.split("\n").slice(-40).join("\n")).toBe(0);
+      expect(frontend.output).toMatch(/Tests\s+\d+ passed/);
+      expect(frontend.output).toContain("built in");
+
+      // Los hooks de git quedaron en la raíz del repositorio, y nada generado se versiona.
+      const hooks = await processRunner.run("git", ["config", "core.hooksPath"], { cwd: project });
+      expect(hooks.output.trim()).toBe(".husky/_");
+      const status = await processRunner.run("git", ["status", "--short"], { cwd: project });
+      expect(status.output.trim()).toBe("");
+    });
+
+    if (architecture === "hexagonal") {
+      it("add module desde la raíz trabaja en backend/ y el backend sigue pasando su verify", async () => {
+        const project = join(workspace, `e2e-front-${architecture}`);
+        const ui = new FakeUi();
+
+        const code = await main(
+          [
+            "add",
+            "module",
+            "orders",
+            "--field",
+            "title:string",
+            "--field",
+            "paid:boolean",
+            "--yes",
+          ],
+          deps(project, ui),
+        );
+        expect(code, ui.lines.join("\n")).toBe(0);
+        expect(existsSync(join(project, "backend/src/modules/orders"))).toBe(true);
+        expect(existsSync(join(project, "src"))).toBe(false);
+        expect(
+          JSON.parse(readFileSync(join(project, ".scaffold.json"), "utf8")).apps[0].modules,
+        ).toContain("orders");
+        await doctor(project);
+      });
+    }
+  },
+);
+
+describe.each(["ddd", "clean"] as Architecture[])(
+  "con frontend, estructura: %s",
+  (architecture) => {
+    it("--dry-run lista backend/ y frontend/; generado sin instalar, el doctor no ve problemas", async () => {
+      const name = `e2e-front-${architecture}`;
+      const dry = new FakeUi();
+      const dryCode = await main(
+        [
+          "create",
+          name,
+          "-y",
+          "--architecture",
+          architecture,
+          "--frontend",
+          "react-vite",
+          "--dry-run",
+        ],
+        deps(workspace, dry),
+      );
+      expect(dryCode, dry.lines.join("\n")).toBe(0);
+      expect(dry.has("backend/package.json") && dry.has("frontend/package.json")).toBe(true);
+
+      const ui = new FakeUi();
+      const code = await main(
+        [
+          "create",
+          name,
+          "-y",
+          "--architecture",
+          architecture,
+          "--frontend",
+          "react-vite",
+          "--no-install",
+          "--no-database",
+        ],
+        deps(workspace, ui),
+      );
+      expect(code, ui.lines.join("\n")).toBe(0);
+      const project = join(workspace, name);
+      for (const path of [
+        ".husky/pre-commit",
+        ".github/workflows/ci.yml",
+        "backend/package.json",
+        "frontend/package.json",
+      ]) {
+        expect(existsSync(join(project, path)), path).toBe(true);
+      }
+      await doctor(project);
+    });
+  },
+);

@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { BACKEND_FOLDER, FRONTEND_INFO } from "./frontend.ts";
 import type { ProjectOptions } from "./options.ts";
 import type { Runner } from "./runner.ts";
 import type { Prompter, Ui } from "./ui.ts";
@@ -34,12 +36,13 @@ async function step(
   command: string,
   args: string[],
   env?: Record<string, string>,
+  cwd: string = ctx.dir,
 ): Promise<boolean> {
   const failure = { output: "" };
   try {
     await ctx.ui.task(title, async () => {
       const result = await ctx.runner.run(command, args, {
-        cwd: ctx.dir,
+        cwd,
         ...(env ? { env } : {}),
       });
       if (result.code !== 0) {
@@ -64,6 +67,16 @@ async function initGit(ctx: PostContext): Promise<boolean> {
     "-m",
     "chore: initial commit from start-stack",
   ]);
+}
+
+/** Carpeta del backend: la raíz si el proyecto es plano, `backend/` si lleva frontend. */
+function backendOf(ctx: PostContext): string {
+  return ctx.options.frontend === "none" ? ctx.dir : join(ctx.dir, BACKEND_FOLDER);
+}
+
+/** Cómo se escribe un comando para el usuario: con frontend, dentro de su carpeta. */
+function inFolder(ctx: PostContext, folder: string, command: string): string {
+  return ctx.options.frontend === "none" ? command : `(cd ${folder} && ${command})`;
 }
 
 async function createAdmin(ctx: PostContext): Promise<boolean> {
@@ -107,6 +120,7 @@ async function createAdmin(ctx: PostContext): Promise<boolean> {
       lastName.trim(),
     ],
     { ADMIN_PASSWORD: password },
+    backendOf(ctx),
   );
 }
 
@@ -126,13 +140,37 @@ export async function runPostSteps(ctx: PostContext): Promise<PostResult> {
     if (!result.gitInitialised) result.manual.push("git init -b main && git add -A && git commit");
   }
 
+  const back = backendOf(ctx);
+  const manualInstall = [
+    inFolder(ctx, BACKEND_FOLDER, "npm ci"),
+    inFolder(ctx, BACKEND_FOLDER, "npm run db:generate"),
+    ...(options.frontend === "none"
+      ? []
+      : [inFolder(ctx, FRONTEND_INFO[options.frontend].folder, "npm ci")]),
+  ];
   if (options.install) {
     result.installed =
-      (await step(ctx, "Installing dependencies", "npm", ["ci"])) &&
-      (await step(ctx, "Generating the Prisma client", "npm", ["run", "db:generate"]));
-    if (!result.installed) result.manual.push("npm ci", "npm run db:generate");
+      (await step(ctx, "Installing dependencies", "npm", ["ci"], undefined, back)) &&
+      (await step(
+        ctx,
+        "Generating the Prisma client",
+        "npm",
+        ["run", "db:generate"],
+        undefined,
+        back,
+      )) &&
+      (options.frontend === "none" ||
+        (await step(
+          ctx,
+          "Installing the frontend dependencies",
+          "npm",
+          ["ci"],
+          undefined,
+          join(ctx.dir, FRONTEND_INFO[options.frontend].folder),
+        )));
+    if (!result.installed) result.manual.push(...manualInstall);
   } else {
-    result.manual.push("npm ci", "npm run db:generate");
+    result.manual.push(...manualInstall);
   }
 
   if (options.database && result.installed) {
@@ -143,25 +181,33 @@ export async function runPostSteps(ctx: PostContext): Promise<PostResult> {
         "-d",
         "--wait",
         "postgres",
-      ])) && (await step(ctx, "Applying the migrations", "npm", ["run", "db:migrate"]));
+      ])) &&
+      (await step(ctx, "Applying the migrations", "npm", ["run", "db:migrate"], undefined, back));
 
     if (!result.databaseReady) {
-      result.manual.push("docker compose up -d --wait postgres", "npm run db:migrate");
+      result.manual.push(
+        "docker compose up -d --wait postgres",
+        inFolder(ctx, BACKEND_FOLDER, "npm run db:migrate"),
+      );
     } else if (options.auth === "firebase") {
       // Crear la cuenta exige las credenciales de Firebase, que solo tiene quien despliega.
       ctx.ui.info(
         "Fill in FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in .env, then create the super administrator.",
       );
-      result.manual.push("npm run admin:create");
+      result.manual.push(inFolder(ctx, BACKEND_FOLDER, "npm run admin:create"));
     } else if (ctx.yes) {
-      result.manual.push("npm run admin:create");
+      result.manual.push(inFolder(ctx, BACKEND_FOLDER, "npm run admin:create"));
     } else {
       result.adminCreated = await createAdmin(ctx);
-      if (!result.adminCreated) result.manual.push("npm run admin:create");
+      if (!result.adminCreated)
+        result.manual.push(inFolder(ctx, BACKEND_FOLDER, "npm run admin:create"));
     }
   } else {
-    result.manual.push("docker compose up -d --wait postgres", "npm run db:migrate");
-    result.manual.push("npm run admin:create");
+    result.manual.push(
+      "docker compose up -d --wait postgres",
+      inFolder(ctx, BACKEND_FOLDER, "npm run db:migrate"),
+    );
+    result.manual.push(inFolder(ctx, BACKEND_FOLDER, "npm run admin:create"));
   }
 
   return result;

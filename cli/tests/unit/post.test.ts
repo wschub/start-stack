@@ -192,4 +192,56 @@ describe("runPostSteps", () => {
     expect(result.installed).toBe(true);
     expect(ui.has("Please tell me who you are.")).toBe(true);
   });
+
+  describe("con frontend (backend/ + frontend/)", () => {
+    const withFrontend = { frontend: "react-vite" as const };
+
+    it("instala cada carpeta en la suya, la base de datos desde la raíz y el admin en backend/", async () => {
+      const { done, runner } = run(withFrontend);
+
+      const result = await done;
+
+      const at = (command: string) =>
+        runner.runs.find((entry) => [entry.command, ...entry.args].join(" ").startsWith(command))
+          ?.options.cwd;
+      expect(runner.commands().slice(3)).toEqual([
+        "npm ci",
+        "npm run db:generate",
+        "npm ci",
+        "docker compose up -d --wait postgres",
+        "npm run db:migrate",
+        "npm run admin:create -- --email admin@example.com --first-name Ana --last-name Gómez",
+      ]);
+      expect(
+        runner.runs
+          .filter((entry) => entry.command === "npm" && entry.args[0] === "ci")
+          .map((entry) => entry.options.cwd),
+      ).toEqual(["/tmp/shop-api/backend", "/tmp/shop-api/frontend"]);
+      expect(at("git init")).toBe("/tmp/shop-api");
+      expect(at("docker compose")).toBe("/tmp/shop-api");
+      expect(at("npm run db:migrate")).toBe("/tmp/shop-api/backend");
+      expect(at("npm run admin:create")).toBe("/tmp/shop-api/backend");
+      expect(result).toMatchObject({
+        installed: true,
+        databaseReady: true,
+        adminCreated: true,
+        manual: [],
+      });
+    });
+
+    it("sin instalar, los comandos pendientes dicen en qué carpeta ejecutarlos", async () => {
+      const { done } = run({ ...withFrontend, install: false });
+
+      const result = await done;
+
+      expect(result.manual).toEqual([
+        "(cd backend && npm ci)",
+        "(cd backend && npm run db:generate)",
+        "(cd frontend && npm ci)",
+        "docker compose up -d --wait postgres",
+        "(cd backend && npm run db:migrate)",
+        "(cd backend && npm run admin:create)",
+      ]);
+    });
+  });
 });

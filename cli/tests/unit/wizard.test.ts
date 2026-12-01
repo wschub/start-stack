@@ -191,6 +191,17 @@ describe("collectOptions", () => {
     ).rejects.toThrow('Unknown architecture "onion"');
   });
 
+  it("--frontend react-vite con jwt es válido y se recoge en las opciones", async () => {
+    const { env } = environment([]);
+
+    const options = await collectOptions(
+      { name: "shop-api", choices: { frontend: "react-vite" }, yes: true },
+      env,
+    );
+
+    expect(options).toMatchObject({ auth: "jwt", frontend: "react-vite" });
+  });
+
   describe("autenticación firebase", () => {
     const onlyHexagonal = (architecture: string) => architecture === "hexagonal";
 
@@ -279,6 +290,46 @@ describe("collectOptions", () => {
       );
 
       expect(options.auth).toBe("jwt");
+    });
+
+    it("con --auth firebase y --frontend react-vite falla con un mensaje claro (limitación temporal)", async () => {
+      const { env } = environment([]);
+
+      await expect(
+        collectOptions(
+          { name: "shop-api", choices: { auth: "firebase", frontend: "react-vite" }, yes: true },
+          { ...env, hasFirebaseLayer: onlyHexagonal },
+        ),
+      ).rejects.toThrow(
+        "The React + Vite frontend is not available with Firebase authentication yet (temporary limitation: use --auth jwt, or leave out --frontend).",
+      );
+    });
+
+    it("en el asistente, con firebase elegido, React + Vite avisa y vuelve a preguntar", async () => {
+      const answers = [
+        "shop-api",
+        "monolith",
+        "hexagonal",
+        "node",
+        "firebase",
+        "react-vite",
+        "none",
+        "npm",
+        [],
+        true,
+        true,
+        true,
+        true,
+      ];
+      const { env, prompter, ui } = environment(answers);
+
+      const options = await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
+
+      expect(options).toMatchObject({ auth: "firebase", frontend: "none" });
+      expect(ui.has("not available with Firebase authentication yet")).toBe(true);
+      expect(prompter.selectOptions.Frontend?.map((option) => option.label)).toContain(
+        "React + Vite (coming soon)",
+      );
     });
 
     it("sigue rechazando 'none' como no soportado", async () => {
