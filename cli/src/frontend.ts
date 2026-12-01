@@ -130,9 +130,7 @@ function backendCi(text: string): string {
     )
     .replace(
       "      - name: Construir las imágenes (migraciones y API)\n",
-      "      - name: Construir las imágenes (migraciones y API)\n        working-directory: .\n" +
-        // El compose exige el secreto aunque solo se construya; en el humo se genera uno de verdad.
-        '        env:\n          JWT_ACCESS_SECRET: "build-only-placeholder-not-a-secret-0000000000"\n',
+      "      - name: Construir las imágenes (migraciones y API)\n        working-directory: .\n",
     )
     .replace(
       "      - name: Humo del contenedor (migraciones, API, registro y login)\n",

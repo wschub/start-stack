@@ -192,12 +192,13 @@ describe.each(ARCHITECTURES)("proyecto con frontend: %s", (architecture) => {
     expect(ci).toMatch(/Construir las imágenes[^\n]*\n {8}working-directory: \.\n/);
   });
 
-  it("la CI construye las imágenes con un secreto de relleno (el compose lo exige aunque solo se construya)", () => {
+  it("la CI construye las imágenes en la raíz y con el secreto de relleno de la plantilla (una sola vez)", () => {
     const ci = text(tree, ".github/workflows/ci.yml");
 
     expect(ci).toMatch(
-      /Construir las imágenes[^\n]*\n {8}working-directory: \.\n {8}env:\n {10}JWT_ACCESS_SECRET: "build-only/,
+      /Construir las imágenes[^\n]*\n {8}working-directory: \.\n {8}env:\n(?: {10}#[^\n]*\n)? {10}JWT_ACCESS_SECRET: "build-only/,
     );
+    expect(ci.match(/build-only-placeholder/g)).toHaveLength(1);
   });
 
   it("Dependabot mira /backend y /frontend (y las acciones de GitHub, la raíz)", () => {

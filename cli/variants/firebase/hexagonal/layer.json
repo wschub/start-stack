@@ -3,7 +3,7 @@
   "architecture": "hexagonal",
   "replaced": {
     ".env.example": "afcc0e5250cb07b2c4abdabbab9a47e96313d4a2fe94996a3f74c7a71a6980ca",
-    ".github/workflows/ci.yml": "19dd29c47d21a027ac01390a199f84af35dc555eda876b583f15454be071c815",
+    ".github/workflows/ci.yml": "41075a0c0359f419486e877d39e42c0f63f53d40d0a8e20ba09403f2e3f0c1d6",
     ".scaffold.json": "4d9ca1e5742918a9830f83be3840e7130dd967e0f4da7e94f60163fa05204204",
     "docker-compose.yml": "c8e05367538ea0c11f663b64ea2cc8da1525869a08789dd3a5ee6c34dd2d0d9e",
     "docs/ADDING-A-MODULE.md": "397e8bf7102acab51e99fdd375145b34db2983f676af4a6a63a16f3d0a27cd0d",

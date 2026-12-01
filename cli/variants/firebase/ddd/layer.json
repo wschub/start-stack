@@ -3,7 +3,7 @@
   "architecture": "ddd",
   "replaced": {
     ".env.example": "47a861733220ab85620ac9181b61eaea7b06e5e6f545a1a26346e5a751acb490",
-    ".github/workflows/ci.yml": "19dd29c47d21a027ac01390a199f84af35dc555eda876b583f15454be071c815",
+    ".github/workflows/ci.yml": "41075a0c0359f419486e877d39e42c0f63f53d40d0a8e20ba09403f2e3f0c1d6",
     ".scaffold.json": "034f429545ca2ffbed69eae6b2b6a31a2df42910e5c8ced74c41aec814d7f479",
     "docker-compose.yml": "6a84a296962b9d4d3c9879cc9c298610ee70e0e649d813c9f4a9b5165ad3a2c3",
     "docs/ADDING-A-CONTEXT.md": "46229b3aced5efed6d4ac8252981498d6ad97a0a1d7145cf14594c2db4091dca",

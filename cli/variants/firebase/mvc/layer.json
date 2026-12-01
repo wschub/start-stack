@@ -3,7 +3,7 @@
   "architecture": "mvc",
   "replaced": {
     ".env.example": "8146b6b22d6e040e25a0b20a7289f8da8fc976eeb9c06759398b5bb0b1f55a41",
-    ".github/workflows/ci.yml": "19dd29c47d21a027ac01390a199f84af35dc555eda876b583f15454be071c815",
+    ".github/workflows/ci.yml": "41075a0c0359f419486e877d39e42c0f63f53d40d0a8e20ba09403f2e3f0c1d6",
     ".scaffold.json": "0c5ac6615e4398d90fdfad7a9f9eacbc048eaeb02eace30a62eff2c983ff49d2",
     "docker-compose.yml": "b12d563e93dfd77de2004a2884e9bf8623d192b7d9115de52d5bb9698ff6a1eb",
     "docs/ADDING-A-RESOURCE.md": "f647afdae519ebb886b505c327b07a1fb0be860b7b081cb0bcda02f845bc3429",

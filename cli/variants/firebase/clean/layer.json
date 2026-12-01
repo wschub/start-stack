@@ -3,7 +3,7 @@
   "architecture": "clean",
   "replaced": {
     ".env.example": "ece65dd7d0a41dbd3e658841e4a9102216c838ce1d72bb90b9170289caad94dd",
-    ".github/workflows/ci.yml": "19dd29c47d21a027ac01390a199f84af35dc555eda876b583f15454be071c815",
+    ".github/workflows/ci.yml": "41075a0c0359f419486e877d39e42c0f63f53d40d0a8e20ba09403f2e3f0c1d6",
     ".scaffold.json": "272d2d1e2bb5df5d3e988e085833a357de4d309c5a8f9dc4599fbde75b4daf15",
     "docker-compose.yml": "bdcce3f9444770dc37c48d20f433013e3719c87c0f5970b1d2391f5baabeb40e",
     "docs/ADDING-A-FEATURE.md": "479672576b9f3c732cdfe658bda901acea1a41773ad93a2b19ff7511fa5470c6",

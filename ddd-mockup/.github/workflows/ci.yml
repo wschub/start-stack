@@ -68,6 +68,9 @@ jobs:
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
       - name: Construir las imágenes (migraciones y API)
+        env:
+          # El compose exige el secreto aunque solo se construya; en el humo se genera uno de verdad.
+          JWT_ACCESS_SECRET: "build-only-placeholder-not-a-secret-0000000000"
         run: docker compose --profile app build
       - name: Humo del contenedor (migraciones, API, registro y login)
         env:
