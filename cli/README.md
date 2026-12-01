@@ -17,7 +17,8 @@ No global install is needed. If you prefer a short command: `npm i -g start-stac
 A Node.js + TypeScript API (Express, Prisma, PostgreSQL) with health checks, e-mail and password sign-in,
 rotating refresh tokens, password recovery, dynamic roles and permissions, translated errors (es/en), rate
 limits, Docker, CI, Dependabot and a test suite (unit, acceptance and integration) that passes out of the
-box. Each project includes a step-by-step guide to add your first entity.
+box. Each project includes a step-by-step guide to add your first entity. Authentication can instead be
+delegated to Firebase (see [Authentication](#authentication)).
 
 | Architecture | Organisation                                                                             |
 | ------------ | ---------------------------------------------------------------------------------------- |
@@ -32,6 +33,7 @@ box. Each project includes a step-by-step guide to add your first entity.
 start-stack create <name> [options]
 
   --architecture <hexagonal|ddd|clean|mvc>   (default: hexagonal)
+  --auth <jwt|firebase>                      (default: jwt; firebase: hexagonal only for now)
   --no-docker       leave out the Dockerfile and the API container
   --no-git          do not initialise a git repository
   --no-install      do not install dependencies
@@ -46,6 +48,39 @@ patterns, frontends…) are shown as "coming soon" and cannot be selected.
 After generating, the CLI can: initialise git (first commit before installing, so no hooks run), install
 the dependencies, start Postgres with Docker, apply the migrations and create the super administrator
 (the password is passed to the project through the environment, never as an argument).
+
+## Authentication
+
+The "Authentication" step (or `--auth`) picks how users are identified. It is chosen **when the project is
+created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
+
+- **`jwt`** (default): e-mail and password, rotating refresh tokens in an `HttpOnly` cookie, password
+  recovery, dynamic roles and permissions.
+- **`firebase`**: Firebase Authentication is the identity; **roles and permissions stay in the database**
+  and are the only authority (nothing is authorised from the token). The API verifies Firebase ID tokens, has
+  `POST /auth/register` (token + profile), `GET /auth/me` and `POST /auth/users` (permission `users:manage`:
+  creates the Firebase account and the local user and returns a password-reset link only to the caller); it
+  has **no** login, refresh, logout or password recovery (the front end does those with the Firebase SDK).
+  Role names travel as custom claims `{ userId, roles }` as a hint for the front end. Deactivating a user
+  disables the Firebase account. Variables: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`,
+  `FIREBASE_PRIVATE_KEY` (required in production; `.env.example` ships them empty — you fill in `.env`),
+  `FIREBASE_CHECK_REVOKED` and `FIREBASE_REQUIRE_EMAIL_VERIFIED` (both off by default). Tests use an
+  in-memory identity provider that issues tokens: no emulator needed. `npm run admin:create` creates (or
+  links, by email) the Firebase account and the local super administrator; `create` leaves that step for you,
+  because it needs your credentials.
+
+The manifest records it as `auth.strategy: "firebase"` (with `rbac` and `customClaims`). `add module`, the
+patterns (`outbox`, `cqrs`) and `doctor` work on both variants.
+
+Internally the variant is a **layer** over the architecture's template (`variants/firebase/<architecture>/`):
+replaced, added and deleted files, derived from a generated test project by difference with the `jwt` one:
+
+```bash
+npm run derive-variant -- --from /path/to/generated-project --architecture hexagonal
+```
+
+Each replaced file stores the hash of the template it came from, and a unit test fails (naming the files)
+when a reference project changes without deriving its layer again.
 
 ## Choosing an architecture
 
@@ -134,5 +169,7 @@ In the repository the templates are read straight from the mockups; the publishe
 in `templates/`.
 
 ## Not yet
+
+The `firebase` authentication variant exists for `hexagonal` only so far (DDD, Clean and MVC are pending).
 
 `add` only supports `module` (create and list; no read-by-id, update or delete, and in DDD no `--context` to extend an existing context). Publishing to npm is pending.

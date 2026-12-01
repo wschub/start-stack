@@ -35,15 +35,16 @@ Sin opciones abre el asistente y pregunta todo (tipo, arquitectura, lenguaje, au
 gestor de paquetes, patrones, Docker, git, instalación y base de datos). Las opciones que aún no existen aparecen
 como "coming soon" y no se pueden elegir.
 
-| Opción                                        | Efecto                                                       |
-| --------------------------------------------- | ------------------------------------------------------------ |
-| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)          |
-| `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                       |
-| `--no-git`                                    | No inicializa git                                            |
-| `--no-install`                                | No instala dependencias                                      |
-| `--no-database`                               | No levanta Postgres ni crea el superadministrador            |
-| `-y`, `--yes`                                 | Sin preguntas: usa los valores por defecto de lo no indicado |
-| `--dry-run`                                   | Lista lo que crearía y no escribe nada                       |
+| Opción                                        | Efecto                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------- |
+| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)                       |
+| `--auth <jwt\|firebase>`                      | Autenticación (por defecto `jwt`); `firebase` solo en hexagonal por ahora |
+| `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                                    |
+| `--no-git`                                    | No inicializa git                                                         |
+| `--no-install`                                | No instala dependencias                                                   |
+| `--no-database`                               | No levanta Postgres ni crea el superadministrador                         |
+| `-y`, `--yes`                                 | Sin preguntas: usa los valores por defecto de lo no indicado              |
+| `--dry-run`                                   | Lista lo que crearía y no escribe nada                                    |
 
 Ejemplos:
 
@@ -56,6 +57,32 @@ start-stack create tienda-productos --dry-run                # solo ver qué cre
 Si hay Docker, el asistente puede levantar Postgres (primer puerto libre desde 55432), aplicar las
 migraciones y crear el superadministrador. La contraseña se pasa al proyecto por variable de entorno
 (`ADMIN_EMAIL` y `ADMIN_PASSWORD` si usas `-y`), nunca como argumento.
+
+### Autenticación con Firebase
+
+Con `--auth firebase` (o el paso "Authentication" del asistente) la identidad la gestiona Firebase y los
+roles y permisos siguen en la base de datos, que es la autoridad. Se elige **al crear**: no hay `add auth`.
+`-y` sigue usando `jwt`.
+
+```bash
+start-stack create tienda --auth firebase
+```
+
+- Endpoints: `POST /auth/register` (con el ID token y el perfil), `GET /auth/me` y `POST /auth/users`
+  (permiso `users:manage`, devuelve un enlace de reset solo a quien crea la cuenta). No hay `login`,
+  `refresh`, `logout` ni recuperación de contraseña: los hace el front con el SDK de Firebase.
+- Variables (en tu `.env`, nunca en el repositorio; `.env.example` va vacío): `FIREBASE_PROJECT_ID`,
+  `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`. Obligatorias en producción. Opcionales y apagadas:
+  `FIREBASE_CHECK_REVOKED`, `FIREBASE_REQUIRE_EMAIL_VERIFIED`. Desaparecen `JWT_*`, la cookie, SameSite y CSRF.
+- El asistente no crea el superadministrador (hacen falta tus credenciales): rellena el `.env` y ejecuta
+  `npm run admin:create`. Si el correo ya existe en Firebase, se enlaza esa cuenta.
+- Para el front: login y registro con el SDK de Firebase; recuperar contraseña con
+  `sendPasswordResetEmail`; tras un cambio de roles, `getIdToken(true)` para renovar los claims
+  `{ userId, roles }` (la API autoriza contra la base y no los necesita).
+- Por ahora solo en `hexagonal`; DDD, Clean y MVC llegan después. `doctor`, `add module` y los patrones
+  funcionan igual.
+- Para quien desarrolla el CLI: la variante es una capa sobre la plantilla (`cli/variants/firebase/<arquitectura>`),
+  derivada de un proyecto generado con `npm run derive-variant`; una prueba falla si la maqueta cambia sin volver a derivarla.
 
 ## 3. Arrancar el proyecto
 
