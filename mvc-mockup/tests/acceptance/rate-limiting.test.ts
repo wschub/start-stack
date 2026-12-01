@@ -23,6 +23,7 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
     loginPerAccount: OPEN,
     register: OPEN,
     refresh: OPEN,
+    changePassword: OPEN,
     ...limits,
   };
   const w = wire({

@@ -31,6 +31,8 @@ export interface WireOptions {
   allowedOrigins?: readonly string[];
   rateLimits?: Partial<AuthRateLimits>;
   passwordRateLimits?: Partial<PasswordRateLimits>;
+  /** Reloj del servicio de autenticación (sesiones y cambio de contraseña). */
+  now?: () => Date;
 }
 
 /**
@@ -62,6 +64,7 @@ export function wire(options: WireOptions = {}) {
     hasher,
     accessTokens,
     refreshTtlSeconds: REFRESH_TTL,
+    ...(options.now ? { now: options.now } : {}),
   });
   const password = createPasswordService({
     users,

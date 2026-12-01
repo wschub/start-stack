@@ -158,6 +158,50 @@ describe("flujo de autenticación completo (Postgres real, Argon2 real)", () => 
     expect(user.passwordHash).toMatch(/^\$argon2id\$/);
   });
 
+  it("un reset y un cambio de contraseña invalidan los access tokens anteriores (con la sesión nueva del cambio válida)", async () => {
+    const email = "tokens@example.com";
+    const login = (password: string) => request(app).post("/auth/login").send({ email, password });
+    const me = (accessToken: string) =>
+      request(app).get("/auth/me").set("Authorization", `Bearer ${accessToken}`);
+    // Los tokens llevan `iat` en segundos: se espera a que cambie el segundo entre emitirlos y cambiar la clave.
+    const nextSecond = () => new Promise((resolve) => setTimeout(resolve, 1100));
+    await request(app)
+      .post("/auth/register")
+      .send({ email, password: PASSWORD, firstName: "To", lastName: "Kens" });
+
+    // Cambio desde la sesión: el token viejo (otro dispositivo) cae; el nuevo del cambio vale.
+    const otherDevice = (await login(PASSWORD)).body.accessToken as string;
+    const here = (await login(PASSWORD)).body.accessToken as string;
+    expect((await me(otherDevice)).status).toBe(200);
+    await nextSecond();
+    const changed = await request(app)
+      .post("/auth/password/change")
+      .set("Authorization", `Bearer ${here}`)
+      .send({ currentPassword: PASSWORD, newPassword: "clave-por-cambio-0001" });
+    expect(changed.status).toBe(200);
+    const stale = await me(otherDevice);
+    expect(stale.status).toBe(401);
+    expect(stale.body.code).toBe("PASSWORD_CHANGED");
+    expect((await me(here)).status).toBe(401);
+    expect((await me(changed.body.accessToken as string)).status).toBe(200);
+    const stored = await db.prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(stored.passwordChangedAt).toBeInstanceOf(Date);
+
+    // Reset por enlace: los tokens previos caen.
+    const beforeReset = (await login("clave-por-cambio-0001")).body.accessToken as string;
+    expect((await me(beforeReset)).status).toBe(200);
+    await nextSecond();
+    await request(app).post("/auth/password/forgot").send({ email });
+    const reset = await request(app)
+      .post("/auth/password/reset")
+      .send({ token: notifier.last().secret, password: "clave-por-reset-00001" });
+    expect(reset.status).toBe(204);
+    expect((await me(beforeReset)).status).toBe(401);
+    expect(
+      (await me((await login("clave-por-reset-00001")).body.accessToken as string)).status,
+    ).toBe(200);
+  });
+
   it("RBAC: el superadministrador crea un rol, lo asigna y el permiso se aplica al instante", async () => {
     const admin = { email: "root@example.com", password: PASSWORD };
     const created = await createSuperAdmin({
@@ -315,7 +359,20 @@ describe("flujo de autenticación completo (Postgres real, Argon2 real)", () => 
     const memberLogin = await request(app)
       .post("/auth/login")
       .send({ email: "nuevo.contable@example.com", password: PASSWORD });
-    const member = `Bearer ${memberLogin.body.accessToken as string}`;
+    // El alta por un administrador deja la contraseña inicial «caducada»: hay que cambiarla antes de seguir.
+    expect(memberLogin.body.user.mustChangePassword).toBe(true);
+    const blocked = await request(app)
+      .patch("/auth/me")
+      .set("Authorization", `Bearer ${memberLogin.body.accessToken as string}`)
+      .send({ lastName: "Mayor" });
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe("PASSWORD_CHANGE_REQUIRED");
+    const changed = await request(app)
+      .post("/auth/password/change")
+      .set("Authorization", `Bearer ${memberLogin.body.accessToken as string}`)
+      .send({ currentPassword: PASSWORD, newPassword: "otra-clave-bastante-larga" });
+    expect(changed.status).toBe(200);
+    const member = `Bearer ${changed.body.accessToken as string}`;
     const me = await request(app)
       .patch("/auth/me")
       .set("Authorization", member)

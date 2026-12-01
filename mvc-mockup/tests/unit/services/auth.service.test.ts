@@ -63,6 +63,8 @@ describe("authService.register", () => {
     });
     expect(created).toMatchObject({ email: "ana@example.com", status: "ACTIVE" });
     expect(created).not.toHaveProperty("passwordHash");
+    // El registro público no obliga a cambiar la contraseña: la eligió la propia persona.
+    expect(created.mustChangePassword).toBe(false);
     expect((await users.findByEmail("ana@example.com"))?.passwordHash).toBe(`hashed:${PASSWORD}`);
   });
 });
@@ -175,6 +177,7 @@ describe("authService.createSuperAdmin", () => {
       lastName: "A",
     });
     expect(first.created).toBe(true);
+    expect(first.user.mustChangePassword).toBe(false);
     const root = await users.findByEmail("root@example.com");
     expect((await roles.findByUser(root!.publicId)).map((role) => role.publicId)).toContain(
       SUPER_ADMIN_ID,

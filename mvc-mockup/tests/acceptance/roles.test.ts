@@ -202,6 +202,35 @@ describe("roles", () => {
     );
   });
 
+  it("GET /roles y GET /roles/:id incluyen userCount, que sube al asignar el rol", async () => {
+    const { app, root, userWith } = await build();
+    const created = await request(app)
+      .post("/roles")
+      .set("Authorization", root.auth)
+      .send({ name: "Soporte" });
+    const target = await userWith("luis@example.com", []);
+    expect(created.body.role.userCount).toBe(0);
+
+    await request(app)
+      .put(`/users/${target.user.publicId}/roles`)
+      .set("Authorization", root.auth)
+      .send({ roleIds: [created.body.role.publicId] });
+    const list = await request(app).get("/roles").set("Authorization", root.auth);
+    const detail = await request(app)
+      .get(`/roles/${created.body.role.publicId}`)
+      .set("Authorization", root.auth);
+
+    const row = (list.body.data as { name: string; userCount: number }[]).find(
+      (role) => role.name === "Soporte",
+    );
+    expect(row?.userCount).toBe(1);
+    expect(detail.body.role.userCount).toBe(1);
+    expect((list.body.data as { name: string; userCount: number }[])[0]).toMatchObject({
+      name: "SUPER_ADMIN",
+      userCount: 1,
+    });
+  });
+
   it("POST /roles crea un rol y GET /roles/:id lo devuelve", async () => {
     const { app, root } = await build();
 

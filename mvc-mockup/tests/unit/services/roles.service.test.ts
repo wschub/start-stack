@@ -18,6 +18,33 @@ function setup() {
   return { service, roles, users, make };
 }
 
+describe("rolesService: userCount", () => {
+  it("cuenta los usuarios de cada rol (activos o no) en la lista, el detalle, al crear y al editar", async () => {
+    const { service, roles, make } = setup();
+    const support = await service.create({ name: "Soporte" });
+    expect(support.userCount).toBe(0);
+    const ana = await make("ana@x.com");
+    const luis = await make("luis@x.com");
+    await roles.setUserRoles(ana.publicId, [support.publicId, SUPER_ADMIN_ID]);
+    await roles.setUserRoles(luis.publicId, [support.publicId]);
+
+    const listed = (
+      await service.list({
+        page: 1,
+        pageSize: 20,
+        sort: [{ field: "name", direction: "asc" }],
+        q: undefined,
+        filters: {},
+      })
+    ).data;
+
+    expect(listed.find((role) => role.name === "Soporte")?.userCount).toBe(2);
+    expect(listed.find((role) => role.name === "SUPER_ADMIN")?.userCount).toBe(1);
+    expect((await service.get(support.publicId)).userCount).toBe(2);
+    expect((await service.update(support.publicId, { description: "Nivel 1" })).userCount).toBe(2);
+  });
+});
+
 describe("rolesService: roles", () => {
   it("no crea un rol con permisos que no existen", async () => {
     const { service } = setup();

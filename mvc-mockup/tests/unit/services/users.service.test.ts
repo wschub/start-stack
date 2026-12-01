@@ -116,6 +116,17 @@ describe("usersService.create", () => {
     expect((await roles.findByUser(result.publicId)).map((role) => role.name)).toEqual(["Soporte"]);
   });
 
+  it("el alta por un administrador obliga a cambiar la contraseña inicial al entrar", async () => {
+    const { service, make, users, roles } = setup();
+    const root = await make("root@x.com");
+    await roles.setUserRoles(root.publicId, [SUPER_ADMIN_ID]);
+
+    const result = await service.create({ ...input, actorPublicId: root.publicId });
+
+    expect(result.mustChangePassword).toBe(true);
+    expect((await users.findByEmail("nuevo@example.com"))?.mustChangePassword).toBe(true);
+  });
+
   it("rechaza contraseña débil, correo repetido, rol desconocido y SUPER_ADMIN sin serlo, sin crear nada", async () => {
     const { service, make, users, roles } = setup();
     const plain = await make("plain@x.com");

@@ -5,5 +5,6 @@ export interface AccessToken {
 
 export interface AccessTokenService {
   issue(subject: string): Promise<AccessToken>;
-  verify(token: string): Promise<{ subject: string }>;
+  /** `issuedAt` en segundos desde la época: sirve para descartar tokens anteriores a un cambio de contraseña. */
+  verify(token: string): Promise<{ subject: string; issuedAt: number }>;
 }

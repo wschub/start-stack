@@ -6,6 +6,8 @@ export interface AuthRateLimits {
   loginPerAccount: RateLimitRule;
   register: RateLimitRule;
   refresh: RateLimitRule;
+  /** Solo cuenta los intentos fallidos (contraseña actual incorrecta). */
+  changePassword: RateLimitRule;
 }
 
 const minutes = (count: number) => count * 60_000;
@@ -15,6 +17,7 @@ export const DEFAULT_AUTH_RATE_LIMITS: AuthRateLimits = {
   loginPerAccount: { windowMs: minutes(15), max: 5 },
   register: { windowMs: minutes(60), max: 10 },
   refresh: { windowMs: minutes(15), max: 60 },
+  changePassword: { windowMs: minutes(15), max: 10 },
 };
 
 /** Email normalizado del cuerpo, o undefined si la petición no trae uno utilizable. */

@@ -153,6 +153,23 @@ describe("passwordService.resetPassword", () => {
     ).rejects.toMatchObject({ code: "INVALID_RESET_CODE" });
   });
 
+  it("al restablecer anota passwordChangedAt y quita la marca de cambio obligatorio", async () => {
+    const { password, ana, users, notifier } = setup();
+    const user = await ana();
+    await users.update(User.restore({ ...user.toProps(), mustChangePassword: true }));
+    await password.requestReset({ email: "ana@example.com", method: "link" });
+
+    await password.resetPassword({
+      method: "link",
+      token: notifier.sent[0]!.secret,
+      password: NEW,
+    });
+
+    const stored = await users.findByEmail("ana@example.com");
+    expect(stored?.passwordChangedAt).toEqual(T0);
+    expect(stored?.mustChangePassword).toBe(false);
+  });
+
   it("al cambiar la contraseña se cierran todas las sesiones abiertas", async () => {
     const { password, auth, ana, notifier } = setup();
     const user = await ana();

@@ -9,7 +9,6 @@ import {
 } from "../lib/http/rate-limits.ts";
 
 export interface AuthRouterDeps extends AuthControllerDeps {
-  publicRegistration: boolean;
   rateLimits?: AuthRateLimits;
 }
 
@@ -32,15 +31,23 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     createRateLimiter(limits.loginPerAccount, { onlyFailures: true, key: accountKey }),
     controller.login,
   );
-  router.get(
-    "/auth/me",
-    requireAuth({ authenticate: deps.auth.authenticateAccessToken }),
-    controller.me,
+  router.get("/auth/config", controller.config);
+  // Quien debe cambiar su contraseña solo puede ver su perfil y cambiarla (ver requireAuth).
+  const allowPending = requireAuth(
+    { authenticate: deps.auth.authenticateAccessToken },
+    { allowPasswordChangePending: true },
   );
+  router.get("/auth/me", allowPending, controller.me);
   router.patch(
     "/auth/me",
     requireAuth({ authenticate: deps.auth.authenticateAccessToken }),
     controller.updateMe,
+  );
+  router.post(
+    "/auth/password/change",
+    allowPending,
+    createRateLimiter(limits.changePassword, { onlyFailures: true }),
+    controller.changePassword,
   );
 
   return router;

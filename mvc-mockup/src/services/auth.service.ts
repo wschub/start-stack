@@ -52,6 +52,11 @@ const invalidToken = () => new AppError("unauthenticated", { code: "INVALID_REFR
 const reusedToken = () => new AppError("unauthenticated", { code: "REFRESH_TOKEN_REUSED" });
 const DEFAULT_RETENTION_SECONDS = 24 * 3600;
 
+/** Un error de validación asignable a un campo del formulario (`errors[{ field, code }]`). */
+function fieldError(field: string, code: string): AppError {
+  return new AppError("validation", { code, details: { issues: [{ field, code }] } });
+}
+
 /**
  * Autenticación y sesiones: registro, login, tokens de acceso y refresco, cierre de sesión y el
  * arranque del superadministrador. Las reglas de la contraseña y de las sesiones viven aquí; los
@@ -127,11 +132,48 @@ export function createAuthService(deps: AuthServiceDeps) {
 
     /** Identifica a quien presenta un token de acceso. Lo usa el middleware de autenticación. */
     async authenticateAccessToken(token: string): Promise<PublicUser> {
-      const { subject } = await deps.accessTokens.verify(token);
+      const { subject, issuedAt } = await deps.accessTokens.verify(token);
       const user = await deps.users.findByPublicId(subject);
       if (!user) throw new AppError("unauthenticated", { code: "INVALID_TOKEN" });
       if (!user.isActive()) throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
+      // Un cambio de contraseña invalida los access tokens anteriores. Se compara en segundos para que la sesión
+      // emitida en el propio cambio no se rechace a sí misma.
+      if (
+        user.passwordChangedAt &&
+        issuedAt < Math.floor(user.passwordChangedAt.getTime() / 1000)
+      ) {
+        throw new AppError("unauthenticated", { code: "PASSWORD_CHANGED" });
+      }
       return toPublicUser(user);
+    },
+
+    /**
+     * La propia persona cambia su contraseña (`POST /auth/password/change`): hace falta la actual, la nueva cumple
+     * la política y es distinta. Cierra todas las sesiones (los refresh tokens); quien llama emite después una sesión
+     * nueva para este dispositivo. Quita la marca «debe cambiar la contraseña».
+     */
+    async changePassword(input: {
+      userPublicId: string;
+      currentPassword: string;
+      newPassword: string;
+    }): Promise<void> {
+      const user = await deps.users.findByPublicId(input.userPublicId);
+      if (!user) throw new AppError("unauthenticated", { code: "INVALID_TOKEN" });
+
+      // La política antes de gastar tiempo en el hash: una contraseña inválida no necesita más.
+      assertPasswordPolicy(input.newPassword);
+      if (!(await deps.hasher.verify(user.passwordHash, input.currentPassword))) {
+        throw fieldError("currentPassword", "INVALID_CURRENT_PASSWORD");
+      }
+      if (await deps.hasher.verify(user.passwordHash, input.newPassword)) {
+        throw fieldError("newPassword", "SAME_PASSWORD");
+      }
+
+      const at = now();
+      await deps.users.update(
+        user.changePassword(await deps.hasher.hash(input.newPassword), () => at),
+      );
+      await deps.refreshTokens.revokeAllForUser(user.publicId, at);
     },
 
     /**

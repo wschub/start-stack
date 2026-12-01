@@ -6,13 +6,20 @@ import type { AuthService } from "../services/auth.service.ts";
 import type { UsersService } from "../services/users.service.ts";
 import type { RolesService } from "../services/roles.service.ts";
 import { toPublicUser } from "../services/public-user.ts";
-import { loginSchema, registerSchema, updateMeSchema } from "../schemas/auth.schemas.ts";
+import {
+  changePasswordSchema,
+  loginSchema,
+  registerSchema,
+  updateMeSchema,
+} from "../schemas/auth.schemas.ts";
 
 export interface AuthControllerDeps {
   auth: AuthService;
   roles: RolesService;
   users: UsersService;
   refreshCookie: RefreshCookieConfig;
+  /** Si `POST /auth/register` está montado (`PUBLIC_REGISTRATION`). */
+  publicRegistration: boolean;
 }
 
 export function createAuthController(deps: AuthControllerDeps) {
@@ -55,5 +62,33 @@ export function createAuthController(deps: AuthControllerDeps) {
     res.json({ user });
   };
 
-  return { register, login, me, updateMe };
+  /** Qué admite este backend, para que el frontend sepa qué pantallas mostrar. Es público. */
+  const config: RequestHandler = (_req, res) => {
+    res.json({
+      authProvider: "jwt",
+      publicRegistration: deps.publicRegistration,
+      passwordReset: true,
+      passwordChange: true,
+    });
+  };
+
+  /**
+   * Cambia la contraseña de quien llama. Cierra todas sus sesiones y abre una nueva para este dispositivo
+   * (la respuesta es la de `refresh`): el resto de dispositivos tendrá que volver a entrar.
+   */
+  const changePassword: RequestHandler = async (req, res) => {
+    const { currentPassword, newPassword } = parseBody(changePasswordSchema, req.body);
+    const user = authenticatedUser<ReturnType<typeof toPublicUser>>(res);
+    await deps.auth.changePassword({ userPublicId: user.publicId, currentPassword, newPassword });
+    const session = await deps.auth.issueSession(user.publicId);
+
+    setRefreshCookie(res, deps.refreshCookie, session.refreshToken, session.refreshTokenExpiresAt);
+    res.json({
+      accessToken: session.accessToken,
+      tokenType: "Bearer",
+      expiresIn: session.accessTokenExpiresIn,
+    });
+  };
+
+  return { register, login, me, updateMe, config, changePassword };
 }
