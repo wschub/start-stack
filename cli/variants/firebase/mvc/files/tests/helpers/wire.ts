@@ -70,8 +70,8 @@ export function wire(options: WireOptions = {}) {
       createAuthRouter({
         auth,
         roles: rolesService,
+        users: usersService,
         authenticate,
-        authorize,
         publicRegistration: options.publicRegistration ?? true,
         rateLimits: limits,
       }),
@@ -79,6 +79,7 @@ export function wire(options: WireOptions = {}) {
     usersRouter: () =>
       createUsersRouter({
         users: usersService,
+        auth,
         authenticate,
         authorize,
         currentUserId: (res) => (res.locals["user"] as { publicId: string }).publicId,

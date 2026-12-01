@@ -9,7 +9,7 @@ const OPEN = { windowMs: 60_000, max: 1000 };
 const profile = { firstName: "Ana", lastName: "Gómez" };
 
 function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
-  const w = wire({ rateLimits: { register: OPEN, createUser: OPEN, ...limits } });
+  const w = wire({ rateLimits: { register: OPEN, ...limits } });
   return {
     app: createApp({ routers: [w.authRouter()], trustProxy }),
     identity: w.identity as FakeIdentityProvider,
@@ -60,17 +60,6 @@ describe("límite de registros por IP", () => {
 
     expect(es.body.detail).toBe("Demasiados intentos. Inténtalo de nuevo más tarde.");
     expect(en.body.detail).toBe("Too many attempts. Please try again later.");
-  });
-});
-
-describe("límite del alta de usuarios por IP", () => {
-  it("bloquea con 429 el endpoint de superadministrador antes de mirar el token", async () => {
-    const { app } = build({ createUser: { windowMs: 60_000, max: 2 } });
-    const attempt = () => request(app).post("/auth/users").send({});
-
-    expect([(await attempt()).status, (await attempt()).status, (await attempt()).status]).toEqual([
-      401, 401, 429,
-    ]);
   });
 });
 

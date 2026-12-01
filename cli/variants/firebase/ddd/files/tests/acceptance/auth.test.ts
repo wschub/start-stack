@@ -1,14 +1,12 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.ts";
-import { CreateUserAsAdmin } from "../../src/contexts/identity/application/commands/create-user-as-admin.command.ts";
 import { GetUserAccess } from "../../src/contexts/identity/application/queries/get-user-access.query.ts";
 import { RegisterUser } from "../../src/contexts/identity/application/commands/register-user.command.ts";
-import { SyncRoleClaims } from "../../src/contexts/identity/application/services/sync-role-claims.ts";
 import { Role } from "../../src/contexts/identity/domain/aggregates/role.ts";
-import { createPermissionGuard } from "../../src/contexts/identity/presentation/middlewares/require-permission.ts";
 import type { AuthRateLimits } from "../../src/contexts/identity/presentation/rate-limits.ts";
 import { createAuthRouter } from "../../src/contexts/identity/presentation/routes/auth.routes.ts";
+import { UpdateUserProfile } from "../../src/contexts/identity/application/commands/update-user-profile.command.ts";
 import { User } from "../../src/contexts/identity/domain/aggregates/user.ts";
 import type { UserRepository } from "../../src/contexts/identity/domain/repositories/user.repository.ts";
 import { InMemoryUserRepository } from "../helpers/fakes.ts";
@@ -30,19 +28,17 @@ function build(
   const identity = new FakeIdentityProvider();
   const registry = testRegistry();
   const getUserAccess = new GetUserAccess({ roles, registry });
-  const claims = new SyncRoleClaims({ users, roles, identity, onError: () => undefined });
   const router = createAuthRouter({
     registerUser: new RegisterUser({
       users,
       requireEmailVerified: options.requireEmailVerified ?? false,
     }),
-    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
     getUserAccess,
     accessTokens: identity,
     users,
-    authorize: createPermissionGuard({ registry, getUserAccess }),
+    updateUserProfile: new UpdateUserProfile({ users }),
     publicRegistration: options.publicRegistration ?? true,
-    rateLimits: { register: OPEN, createUser: OPEN, ...options.rateLimits },
+    rateLimits: { register: OPEN, ...options.rateLimits },
   });
   return { app: createApp({ routers: [router] }), users, roles, identity };
 }
@@ -311,85 +307,69 @@ describe("GET /auth/me", () => {
   });
 });
 
-describe("POST /auth/users (superadministrador)", () => {
-  const body = { email: "Nuevo@Example.com", firstName: "Nuevo", lastName: "Usuario" };
-
-  async function superAdmin(ctx: ReturnType<typeof build>) {
-    const { user, auth } = await seedUser(ctx, { email: "root@example.com" });
-    await ctx.roles.setUserRoles(user.publicId, [SUPER_ADMIN_ID]);
-    return auth;
+describe("PATCH /auth/me", () => {
+  async function signedIn(inactive = false) {
+    const ctx = build();
+    const { user, auth } = await seedUser(ctx, { inactive });
+    return { ...ctx, user, auth };
   }
 
-  it("crea el usuario, devuelve el enlace de reset y escribe los claims", async () => {
-    const ctx = build();
-    const auth = await superAdmin(ctx);
-    const role = Role.create({ name: "Soporte" });
-    await ctx.roles.add(role);
+  it("edita el perfil de quien hace la petición y devuelve el usuario", async () => {
+    const { app, auth, user, users } = await signedIn();
 
-    const res = await request(ctx.app)
-      .post("/auth/users")
+    const res = await request(app)
+      .patch("/auth/me")
       .set("Authorization", auth)
-      .send({ ...body, roleIds: [role.publicId] });
+      .send({ firstName: "Anita", countryDefault: "co", locale: "en" });
 
-    expect(res.status).toBe(201);
-    expect(res.headers["cache-control"]).toBe("no-store");
-    expect(res.body.user).toMatchObject({ email: "nuevo@example.com" });
-    expect(res.body.passwordResetLink).toContain("nuevo%40example.com");
-    const created = await ctx.users.findByEmail("nuevo@example.com");
-    expect(ctx.identity.accounts.get(created?.firebaseUid ?? "")?.claims).toEqual({
-      userId: res.body.user.publicId,
-      roles: ["Soporte"],
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({
+      publicId: user.publicId,
+      email: "ana@example.com",
+      firstName: "Anita",
+      countryDefault: "CO",
+      locale: "en",
     });
+    expect((await users.findByPublicId(user.publicId))?.firstName).toBe("Anita");
+    expect(JSON.stringify(res.body)).not.toMatch(/hash/i);
   });
 
-  it("responde 401 sin token y 403 sin el permiso users:manage", async () => {
-    const ctx = build();
-    const { auth } = await seedUser(ctx);
+  it("responde 401 sin token y 403 si la cuenta está inactiva", async () => {
+    const anonymous = await request(build().app).patch("/auth/me").send({ firstName: "X" });
+    const { app, auth } = await signedIn(true);
 
-    const anonymous = await request(ctx.app).post("/auth/users").send(body);
-    const forbidden = await request(ctx.app)
-      .post("/auth/users")
+    const inactive = await request(app)
+      .patch("/auth/me")
       .set("Authorization", auth)
-      .send(body);
+      .send({ firstName: "X" });
 
     expect(anonymous.status).toBe(401);
-    expect([forbidden.status, forbidden.body.code]).toEqual([403, "PERMISSION_DENIED"]);
-    expect(ctx.identity.accounts.size).toBe(1);
+    expect([inactive.status, inactive.body.code]).toEqual([403, "ACCOUNT_INACTIVE"]);
   });
 
-  it("un email que ya existe en el proveedor responde 409 IDENTITY_EMAIL_ALREADY_EXISTS", async () => {
-    const ctx = build();
-    const auth = await superAdmin(ctx);
-    ctx.identity.addAccount("uid-viejo", "nuevo@example.com");
+  it.each([
+    [{ email: "otro@example.com" }],
+    [{ status: "INACTIVE" }],
+    [{ password: "una-clave-bastante-larga" }],
+    [{ publicId: "x" }],
+    [{}],
+  ])("rechaza %j con 400 y no cambia nada", async (payload) => {
+    const { app, auth, user, users } = await signedIn();
 
-    const res = await request(ctx.app).post("/auth/users").set("Authorization", auth).send(body);
+    const res = await request(app).patch("/auth/me").set("Authorization", auth).send(payload);
 
-    expect([res.status, res.body.code]).toEqual([409, "IDENTITY_EMAIL_ALREADY_EXISTS"]);
+    expect([res.status, res.body.code]).toEqual([400, "VALIDATION_ERROR"]);
+    expect((await users.findByPublicId(user.publicId))?.firstName).toBe("Ana");
   });
 
-  it("rechaza campos desconocidos (no se puede fijar la contraseña ni el uid)", async () => {
-    const ctx = build();
-    const auth = await superAdmin(ctx);
+  it("un valor inválido da su código", async () => {
+    const { app, auth } = await signedIn();
 
-    const res = await request(ctx.app)
-      .post("/auth/users")
+    const res = await request(app)
+      .patch("/auth/me")
       .set("Authorization", auth)
-      .send({ ...body, password: "secreta-larga-123", firebaseUid: "uid-x" });
+      .send({ locale: "fr" });
 
-    expect(res.status).toBe(400);
-    expect(ctx.identity.accounts.size).toBe(1);
-  });
-
-  it("limita los intentos por IP", async () => {
-    const ctx = build({ rateLimits: { createUser: { windowMs: 60_000, max: 1 } } });
-    const auth = await superAdmin(ctx);
-
-    const first = await request(ctx.app).post("/auth/users").set("Authorization", auth).send(body);
-    const second = await request(ctx.app)
-      .post("/auth/users")
-      .set("Authorization", auth)
-      .send({ ...body, email: "otro@example.com" });
-
-    expect([first.status, second.status]).toEqual([201, 429]);
+    expect([res.status, res.body.code]).toEqual([400, "INVALID_LOCALE"]);
   });
 });

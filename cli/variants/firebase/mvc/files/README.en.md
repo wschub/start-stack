@@ -95,11 +95,11 @@ start and names it. `.env.example` documents all of them and a test checks that 
 
 ### Authentication
 
-| Method and path       | Description                                                                                         |
-| --------------------- | --------------------------------------------------------------------------------------------------- |
-| `POST /auth/register` | Creates the local user of an existing Firebase account. Only exists when `PUBLIC_REGISTRATION=true` |
-| `GET /auth/me`        | Profile of the authenticated user, with roles and permissions                                       |
-| `POST /auth/users`    | Needs `users:manage`. Creates the account in Firebase and the local user; returns a sign-in link    |
+| Method and path       | Description                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/register` | Creates the local user of an existing Firebase account. Only exists when `PUBLIC_REGISTRATION=true`                                |
+| `GET /auth/me`        | Profile of the authenticated user, with roles and permissions                                                                      |
+| `PATCH /auth/me`      | Edits their own profile (first and last name, country, phone, language). The email cannot be changed; Firebase Auth is not touched |
 
 Protected routes expect `Authorization: Bearer <Firebase ID token>`. Sign-in, token renewal and password
 recovery are done by the front end with the Firebase SDK: this API has no `login`, `refresh`, `logout` or
@@ -110,7 +110,7 @@ password recovery endpoints.
 | Method and path        | Permission     | Description                                            |
 | ---------------------- | -------------- | ------------------------------------------------------ |
 | `GET /permissions`     | `roles:read`   | Permission catalogue grouped by module                 |
-| `GET /roles`           | `roles:read`   | List of roles                                          |
+| `GET /roles`           | `roles:read`   | List of roles (see [Lists](#lists))                    |
 | `POST /roles`          | `roles:manage` | Creates a role: `{ name, description?, permissions? }` |
 | `GET /roles/:id`       | `roles:read`   | Role details                                           |
 | `PATCH /roles/:id`     | `roles:manage` | Edits name, description or permissions                 |
@@ -120,11 +120,35 @@ password recovery endpoints.
 
 ### Users
 
-| Method and path           | Permission     | Description                                                    |
-| ------------------------- | -------------- | -------------------------------------------------------------- |
-| `GET /users`              | `users:read`   | Paginated list: `?page=1&pageSize=20&search=text`              |
-| `GET /users/:id`          | `users:read`   | User details                                                   |
-| `PATCH /users/:id/status` | `users:update` | Activates or deactivates: `{ status: "ACTIVE" \| "INACTIVE" }` |
+| Method and path           | Permission     | Description                                                                                                          |
+| ------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `GET /users`              | `users:read`   | List of users with their roles (see [Lists](#lists))                                                                 |
+| `POST /users`             | `users:manage` | Creates the Firebase account and the local user, with roles if given; the sign-in link only for super administrators |
+| `GET /users/:id`          | `users:read`   | User details                                                                                                         |
+| `PATCH /users/:id`        | `users:update` | Edits the profile. Email, status and credentials are rejected (400)                                                  |
+| `PATCH /users/:id/status` | `users:update` | Activates or deactivates: `{ status: "ACTIVE" \| "INACTIVE" }`                                                       |
+
+### Lists
+
+`GET /users` and `GET /roles` share one contract:
+
+```text
+GET /users?page=1&pageSize=20&sort=createdAt:desc&q=ana
+          &filter[status]=ACTIVE&filter[role]=Support
+          &filter[createdAt][from]=2026-01-01&filter[createdAt][to]=2026-01-31
+→ { "data": [...], "meta": { "page": 1, "pageSize": 20, "total": 42, "totalPages": 3 } }
+```
+
+- `page` ≥ 1 (otherwise 400); a page past the end answers 200 with `data: []` and the correct `meta`. `pageSize`
+  from 1 to 100 (20 by default).
+- `sort` takes up to three `field:asc|desc` criteria separated by commas; ties are broken stably.
+- `q` is a case-insensitive search (`%` and `_` are plain text).
+- Allow-lists live in `src/schemas`: users sortable by `createdAt`, `updatedAt`, `email`, `firstName`,
+  `lastName`, `status`; filterable by `status`, `role` (name) and `createdAt` (range; a `to` date without a time
+  covers that whole day). Roles sortable by `name`, `createdAt`, `updatedAt`, `isSystem`; filterable by `isSystem`.
+  Any other parameter, field or value is a 400 with `errors: [{ field, code }]`.
+- Express 5 does not parse brackets: `parseListQuery` (`src/lib/http/list-query.ts`) reads them from the flat keys.
+- Full contract reference (also for `GET /users/summaries` and `add module`): [`docs/list-contract.md`](./docs/list-contract.md).
 
 ## Firebase
 
@@ -145,9 +169,11 @@ authority: every request is authorised against the database, never against the t
    and provider (`password`, `google.com`…) come from the token, not the body. The user starts with no roles.
    If a user with that email and a different `uid` already exists it answers 409 (accounts are not linked
    automatically).
-4. **Creation by a super administrator.** `POST /auth/users` (`users:manage`) creates the Firebase account,
-   saves the local user, assigns the requested roles (`roleIds`) and returns, **only to the caller**, a
-   Firebase `passwordResetLink` so the person can set a password (until e-mail delivery exists). If Firebase
+4. **Creation by an administrator.** `POST /users` (`users:manage`; it replaces the old `POST /auth/users`)
+   creates the Firebase account, saves the local user, assigns the requested roles (`roleIds`) and writes the
+   claims. Only when the caller is a **super administrator** does it generate and return a Firebase
+   `passwordResetLink` (with `Cache-Control: no-store`) so the person can set a password (until e-mail delivery
+   exists); for anyone else the link is not generated. Only a super administrator can grant `SUPER_ADMIN`. If Firebase
    already has that email it answers 409 `IDENTITY_EMAIL_ALREADY_EXISTS`; if saving to the database fails,
    the Firebase account just created is deleted.
 5. **Claims.** Roles also travel in the token as custom claims, `{ userId, roles }` (`userId` is the user's

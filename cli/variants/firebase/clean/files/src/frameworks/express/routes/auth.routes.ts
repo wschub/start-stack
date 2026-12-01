@@ -3,11 +3,9 @@ import {
   type AuthControllerDeps,
   createAuthController,
 } from "../../../interface-adapters/controllers/auth.controller.ts";
-import { USERS_PERMISSION } from "../../../use-cases/users/permissions.ts";
 import { adapt } from "../adapt.ts";
 import { type AuthRateLimits, DEFAULT_AUTH_RATE_LIMITS } from "../auth-rate-limits.ts";
 import { verifyIdentityOnly } from "../middlewares/require-auth.ts";
-import type { PermissionGuard } from "../middlewares/require-permission.ts";
 import { createRateLimiter } from "../rate-limit.ts";
 import type { UseCase } from "../../../use-cases/use-case.ts";
 import type { VerifiedIdentity } from "../../../use-cases/auth/ports/identity-provider.ts";
@@ -15,7 +13,6 @@ import type { VerifiedIdentity } from "../../../use-cases/auth/ports/identity-pr
 export interface AuthRouterDeps extends AuthControllerDeps {
   /** Middleware que identifica al usuario (requireAuth ya configurado). */
   authenticate: RequestHandler;
-  authorize: PermissionGuard;
   /** Verifica el ID token del registro (el usuario local aún no existe). */
   verifyIdentity: UseCase<string, VerifiedIdentity>;
   publicRegistration: boolean;
@@ -40,14 +37,8 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       adapt(controller.register),
     );
   }
-  router.post(
-    "/auth/users",
-    createRateLimiter(limits.createUser),
-    deps.authenticate,
-    deps.authorize(USERS_PERMISSION.manage),
-    adapt(controller.createUser),
-  );
   router.get("/auth/me", deps.authenticate, adapt(controller.me));
+  router.patch("/auth/me", deps.authenticate, adapt(controller.updateMe));
 
   return router;
 }

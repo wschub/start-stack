@@ -66,6 +66,29 @@ describe("CreateUserAsAdmin", () => {
     expect(JSON.stringify(result)).not.toContain("fake-uid-1");
   });
 
+  it("quien no es superadministrador crea el usuario, pero no se genera ni se devuelve el enlace", async () => {
+    const manager = User.create({
+      email: "gestor@example.com",
+      firebaseUid: "uid-gestor",
+      authProvider: "password",
+      firstName: "Ges",
+      lastName: "Tor",
+    });
+    await users.add(manager);
+    let generated = 0;
+    identity.generatePasswordResetLink = async () => {
+      generated += 1;
+      return "https://auth.example.test/reset";
+    };
+
+    const result = await create.execute({ ...input, actorPublicId: manager.publicId });
+
+    expect(result.user.email).toBe("nuevo@example.com");
+    expect(result).not.toHaveProperty("passwordResetLink");
+    expect(generated).toBe(0);
+    expect(await users.findByEmail("nuevo@example.com")).not.toBeNull();
+  });
+
   it("asigna los roles pedidos y escribe los claims después", async () => {
     const result = await create.execute({
       ...input,

@@ -4,13 +4,10 @@ import {
   type AuthControllerDeps,
   createAuthController,
 } from "../../../../src/interface-adapters/controllers/auth.controller.ts";
-import type {
-  CreateUserAsAdminInput,
-  CreateUserAsAdminResult,
-} from "../../../../src/use-cases/auth/create-user-as-admin.use-case.ts";
 import type { UserAccess } from "../../../../src/use-cases/auth/get-user-access.use-case.ts";
 import type { VerifiedIdentity } from "../../../../src/use-cases/auth/ports/identity-provider.ts";
 import type { RegisterUserInput } from "../../../../src/use-cases/auth/register-user.use-case.ts";
+import type { UpdateUserProfileInput } from "../../../../src/use-cases/users/update-user-profile.use-case.ts";
 import type { PublicUser } from "../../../../src/use-cases/users/public-user.ts";
 import { ANA, httpRequest } from "../../../helpers/http-request.ts";
 import { StubUseCase } from "../../../helpers/use-case-fakes.ts";
@@ -28,19 +25,18 @@ const ACCESS: UserAccess = {
   isSuperAdmin: false,
 };
 const profile = { firstName: "Ana", lastName: "Gómez" };
-const CREATED: CreateUserAsAdminResult = { user: ANA, passwordResetLink: "https://reset.test/x" };
 
 describe("controlador de autenticación", () => {
   let registerUser: StubUseCase<RegisterUserInput, PublicUser>;
-  let createUserAsAdmin: StubUseCase<CreateUserAsAdminInput, CreateUserAsAdminResult>;
   let getUserAccess: StubUseCase<string, UserAccess>;
+  let updateUserProfile: StubUseCase<UpdateUserProfileInput, PublicUser>;
   let deps: AuthControllerDeps;
 
   beforeEach(() => {
     registerUser = StubUseCase.returning(ANA);
-    createUserAsAdmin = StubUseCase.returning(CREATED);
     getUserAccess = StubUseCase.returning(ACCESS);
-    deps = { registerUser, createUserAsAdmin, getUserAccess };
+    updateUserProfile = StubUseCase.returning(ANA);
+    deps = { registerUser, getUserAccess, updateUserProfile };
   });
 
   describe("register", () => {
@@ -82,25 +78,34 @@ describe("controlador de autenticación", () => {
     });
   });
 
-  describe("createUser", () => {
-    const body = { email: "nuevo@example.com", ...profile, roleIds: ["r1"] };
+  describe("updateMe", () => {
+    it("edita el perfil de quien hace la petición y rechaza correo, estado, credenciales y cuerpo vacío", async () => {
+      const controller = createAuthController(deps);
 
-    it("llama al caso de uso con quien lo pide y responde 201 con el enlace", async () => {
-      const response = await createAuthController(deps).createUser(
-        httpRequest({ body, user: ANA }),
+      const response = await controller.updateMe(
+        httpRequest({ user: ANA, body: { firstName: "Anita", locale: "en" } }),
       );
 
-      expect(createUserAsAdmin.calls).toEqual([{ ...body, actorPublicId: ANA.publicId }]);
-      expect(response).toEqual({ status: 201, body: CREATED });
+      expect(updateUserProfile.calls).toEqual([
+        { userPublicId: ANA.publicId, changes: { firstName: "Anita", locale: "en" } },
+      ]);
+      expect(response).toEqual({ status: 200, body: { user: ANA } });
+      for (const body of [
+        { email: "x@example.com" },
+        { status: "INACTIVE" },
+        { password: "x" },
+        {},
+      ]) {
+        await expect(controller.updateMe(httpRequest({ user: ANA, body }))).rejects.toMatchObject({
+          kind: "validation",
+        });
+      }
     });
 
-    it("no admite contraseña ni uid en el cuerpo", async () => {
-      const result = createAuthController(deps).createUser(
-        httpRequest({ body: { ...body, password: "x", firebaseUid: "u" }, user: ANA }),
-      );
-
-      await expect(result).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
-      expect(createUserAsAdmin.calls).toEqual([]);
+    it("sin usuario autenticado es un 401", async () => {
+      await expect(
+        createAuthController(deps).updateMe(httpRequest({ body: { firstName: "X" } })),
+      ).rejects.toMatchObject({ kind: "unauthenticated" });
     });
   });
 

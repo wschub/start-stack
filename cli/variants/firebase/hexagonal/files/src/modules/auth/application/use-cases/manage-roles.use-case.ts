@@ -1,3 +1,4 @@
+import { buildPage, type ListQuery, type Page } from "../../../../shared/pagination.ts";
 import { AppError } from "../../../../shared/errors/app-error.ts";
 import type { PermissionRegistry } from "../../../../shared/permissions/permission.ts";
 import { Role } from "../../domain/entities/role.ts";
@@ -36,9 +37,13 @@ export class ManageRoles {
     this.claims = deps.claims;
   }
 
-  async list(): Promise<RoleView[]> {
-    const roles = await this.roles.list();
-    return roles.map((role) => toRoleView(role, this.registry));
+  async list(query: ListQuery): Promise<Page<RoleView>> {
+    const { items, total } = await this.roles.search(query);
+    return buildPage(
+      items.map((role) => toRoleView(role, this.registry)),
+      query,
+      total,
+    );
   }
 
   async get(publicId: string): Promise<RoleView> {

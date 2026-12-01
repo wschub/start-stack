@@ -15,10 +15,14 @@ const profileFields = {
 export const registerSchema = z.object(profileFields).strict();
 
 /** Alta por un administrador: sin contraseña, el acceso se fija con el enlace de reset. */
-export const createUserSchema = z
+/** Perfil propio editable: nunca el correo, el estado ni las credenciales. Sin campos, no hay nada que cambiar. */
+export const updateMeSchema = z
   .object({
-    email: z.string().max(320),
-    ...profileFields,
-    roleIds: z.array(z.string().max(64)).max(50).optional(),
+    firstName: z.string().max(200).optional(),
+    lastName: z.string().max(200).optional(),
+    countryDefault: z.string().max(10).nullable().optional(),
+    mobilePhone: z.string().max(30).nullable().optional(),
+    locale: z.string().max(10).optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: "no_changes" });

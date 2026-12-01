@@ -4,6 +4,7 @@ import { ProtectSuperAdmins } from "../../../../src/modules/auth/application/use
 import { ChangeUserStatus } from "../../../../src/modules/users/application/use-cases/change-user-status.use-case.ts";
 import { GetUser } from "../../../../src/modules/users/application/use-cases/get-user.use-case.ts";
 import { ListUsers } from "../../../../src/modules/users/application/use-cases/list-users.use-case.ts";
+import type { ListQuery } from "../../../../src/shared/pagination.ts";
 import { User } from "../../../../src/modules/users/domain/entities/user.entity.ts";
 import { AppError } from "../../../../src/shared/errors/app-error.ts";
 import { InMemoryUserRepository } from "../../../helpers/fakes.ts";
@@ -45,42 +46,75 @@ describe("administración de usuarios", () => {
   });
 
   describe("ListUsers", () => {
+    const query = (overrides: Partial<ListQuery> = {}): ListQuery => ({
+      page: 1,
+      pageSize: 20,
+      sort: [{ field: "email", direction: "asc" }],
+      q: undefined,
+      filters: {},
+      ...overrides,
+    });
+    const emails = (page: { data: { email: string }[] }) => page.data.map((user) => user.email);
+
     beforeEach(async () => {
       await add("carla@example.com", "Carla", "Ruiz");
       await add("ana@example.com", "Ana", "Gómez");
       await add("beto@example.com", "Beto", "Anaya");
     });
 
-    it("devuelve la primera página ordenada por correo, sin datos privados", async () => {
-      const page = await new ListUsers({ users }).execute();
+    it("devuelve el sobre { data, meta } con la primera página, sin datos privados", async () => {
+      const page = await new ListUsers({ users }).execute(query());
 
-      expect(page).toMatchObject({ page: 1, pageSize: 20, total: 3 });
-      expect(page.items.map((user) => user.email)).toEqual([
-        "ana@example.com",
-        "beto@example.com",
-        "carla@example.com",
-      ]);
+      expect(page.meta).toEqual({ page: 1, pageSize: 20, total: 3, totalPages: 1 });
+      expect(emails(page)).toEqual(["ana@example.com", "beto@example.com", "carla@example.com"]);
+      expect(JSON.stringify(page)).not.toMatch(/uid-|firebaseUid|passwordHash/);
+    });
+
+    it("cada elemento lleva sus roles (nombres)", async () => {
+      const page = await new ListUsers({ users }).execute(query());
+
+      expect(page.data.every((user) => Array.isArray(user.roles))).toBe(true);
       expect(JSON.stringify(page)).not.toMatch(/uid-|firebaseUid|passwordHash/);
     });
 
     it("pagina y conserva el total", async () => {
-      const page = await new ListUsers({ users }).execute({ page: 2, pageSize: 2 });
+      const page = await new ListUsers({ users }).execute(query({ page: 2, pageSize: 2 }));
 
-      expect(page.items.map((user) => user.email)).toEqual(["carla@example.com"]);
-      expect(page).toMatchObject({ page: 2, pageSize: 2, total: 3 });
+      expect(emails(page)).toEqual(["carla@example.com"]);
+      expect(page.meta).toEqual({ page: 2, pageSize: 2, total: 3, totalPages: 2 });
     });
 
-    it("busca en correo, nombre y apellido sin distinguir mayúsculas", async () => {
-      const page = await new ListUsers({ users }).execute({ search: " ANA " });
+    it("una página más allá del final es válida: data vacío y meta correcto", async () => {
+      const page = await new ListUsers({ users }).execute(query({ page: 9, pageSize: 2 }));
 
-      expect(page.items.map((user) => user.email)).toEqual(["ana@example.com", "beto@example.com"]);
-      expect(page.total).toBe(2);
+      expect(page.data).toEqual([]);
+      expect(page.meta).toEqual({ page: 9, pageSize: 2, total: 3, totalPages: 2 });
     });
 
-    it("corrige páginas y tamaños fuera de rango", async () => {
-      const page = await new ListUsers({ users }).execute({ page: 0, pageSize: 5000 });
+    it("busca con q en correo, nombre y apellido sin distinguir mayúsculas", async () => {
+      const page = await new ListUsers({ users }).execute(query({ q: "ANA" }));
 
-      expect(page).toMatchObject({ page: 1, pageSize: 100 });
+      expect(emails(page)).toEqual(["ana@example.com", "beto@example.com"]);
+      expect(page.meta.total).toBe(2);
+    });
+
+    it("ordena por el criterio pedido", async () => {
+      const page = await new ListUsers({ users }).execute(
+        query({ sort: [{ field: "firstName", direction: "desc" }] }),
+      );
+
+      expect(emails(page)).toEqual(["carla@example.com", "beto@example.com", "ana@example.com"]);
+    });
+
+    it("filtra por estado", async () => {
+      const [ana] = (await users.list(query({ q: "ana@" }))).items;
+      if (ana) await users.update(ana.user.deactivate());
+
+      const inactive = await new ListUsers({ users }).execute(
+        query({ filters: { status: "INACTIVE" } }),
+      );
+
+      expect(emails(inactive)).toEqual(["ana@example.com"]);
     });
   });
 

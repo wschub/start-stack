@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ChangeUserStatus } from "../../../../../../src/contexts/identity/application/commands/change-user-status.command.ts";
+import { UpdateUserProfile } from "../../../../../../src/contexts/identity/application/commands/update-user-profile.command.ts";
 import { RegisterUser } from "../../../../../../src/contexts/identity/application/commands/register-user.command.ts";
 import { RecordingEventBus } from "../../../../../helpers/event-fakes.ts";
 import { InMemoryUserRepository } from "../../../../../helpers/fakes.ts";
@@ -74,6 +75,33 @@ describe("eventos de dominio que publican los comandos", () => {
         firstName: user.firstName,
         lastName: user.lastName,
         status: "INACTIVE",
+      },
+    ]);
+  });
+
+  it("UpdateUserProfile publica user.profile_updated con el estado completo, y nada si el usuario no existe", async () => {
+    const user = await register.execute(input);
+    const update = new UpdateUserProfile({ users, now: () => NOW });
+    events.published.length = 0;
+
+    await expect(
+      update.execute({
+        userPublicId: "00000000-0000-4000-8000-00000000dead",
+        changes: { firstName: "X" },
+      }),
+    ).rejects.toMatchObject({ code: "USER_NOT_FOUND" });
+    expect(events.published).toEqual([]);
+
+    await update.execute({ userPublicId: user.publicId, changes: { firstName: "Anita" } });
+    expect(events.published).toEqual([
+      {
+        name: "user.profile_updated",
+        occurredAt: NOW,
+        userId: user.publicId,
+        email: "ana@example.com",
+        firstName: "Anita",
+        lastName: "Gómez",
+        status: "ACTIVE",
       },
     ]);
   });

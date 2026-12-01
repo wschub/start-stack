@@ -172,6 +172,29 @@ describe("authService.createUserAsAdmin", () => {
     });
   });
 
+  it("quien no es superadministrador crea el usuario, pero no se genera ni se devuelve el enlace", async () => {
+    const manager = User.create({
+      email: "gestor@example.com",
+      firebaseUid: "uid-gestor",
+      authProvider: "password",
+      firstName: "Ges",
+      lastName: "Tor",
+    });
+    await ctx.users.add(manager);
+    let generated = 0;
+    ctx.identity.generatePasswordResetLink = async () => {
+      generated += 1;
+      return "https://auth.example.test/reset";
+    };
+
+    const result = await ctx.auth.createUserAsAdmin({ ...input, actorPublicId: manager.publicId });
+
+    expect(result.user.email).toBe("nuevo@example.com");
+    expect(result).not.toHaveProperty("passwordResetLink");
+    expect(generated).toBe(0);
+    expect(await ctx.users.findByEmail("nuevo@example.com")).not.toBeNull();
+  });
+
   it("rechaza roles desconocidos o SUPER_ADMIN sin serlo, sin tocar el proveedor", async () => {
     expect(
       await codeOf(

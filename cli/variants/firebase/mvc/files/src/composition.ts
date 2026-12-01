@@ -90,8 +90,8 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const authRouter = createAuthRouter({
     auth,
     roles: rolesService,
+    users: usersService,
     authenticate,
-    authorize,
     publicRegistration: env.PUBLIC_REGISTRATION,
   });
   const rolesRouter = createRolesRouter({
@@ -101,6 +101,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   });
   const usersRouter = createUsersRouter({
     users: usersService,
+    auth,
     authenticate,
     authorize,
     currentUserId: (res) => authenticatedUser(res).publicId,

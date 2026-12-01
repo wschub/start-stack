@@ -3,13 +3,12 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../../src/frameworks/express/app.ts";
 import type { AuthRateLimits } from "../../src/frameworks/express/auth-rate-limits.ts";
 import { createAuthRouter } from "../../src/frameworks/express/routes/auth.routes.ts";
-import { CreateUserAsAdmin } from "../../src/use-cases/auth/create-user-as-admin.use-case.ts";
 import { GetUserAccess } from "../../src/use-cases/auth/get-user-access.use-case.ts";
 import { RegisterUser } from "../../src/use-cases/auth/register-user.use-case.ts";
-import { SyncRoleClaims } from "../../src/use-cases/auth/sync-role-claims.ts";
 import { VerifyIdentity } from "../../src/use-cases/auth/verify-identity.use-case.ts";
+import { UpdateUserProfile } from "../../src/use-cases/users/update-user-profile.use-case.ts";
 import { InMemoryUserRepository } from "../helpers/fakes.ts";
-import { testAuthenticate, testAuthorize } from "../helpers/http-fakes.ts";
+import { testAuthenticate } from "../helpers/http-fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
 import { FakeIdentityProvider } from "../helpers/session-fakes.ts";
 
@@ -22,16 +21,14 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
   const identity = new FakeIdentityProvider();
   const registry = testRegistry();
   const getUserAccess = new GetUserAccess({ roles, registry });
-  const claims = new SyncRoleClaims({ users, roles, identity, onError: () => undefined });
   const router = createAuthRouter({
+    updateUserProfile: new UpdateUserProfile({ users }),
     registerUser: new RegisterUser({ users, requireEmailVerified: false }),
-    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
     getUserAccess,
     authenticate: testAuthenticate(users, identity),
-    authorize: testAuthorize(registry, getUserAccess),
     verifyIdentity: new VerifyIdentity({ accessTokens: identity }),
     publicRegistration: true,
-    rateLimits: { register: OPEN, createUser: OPEN, ...limits },
+    rateLimits: { register: OPEN, ...limits },
   });
   return { app: createApp({ routers: [router], trustProxy }), users, roles, identity };
 }
@@ -80,17 +77,6 @@ describe("límite de registros por IP", () => {
 
     expect(es.body.detail).toBe("Demasiados intentos. Inténtalo de nuevo más tarde.");
     expect(en.body.detail).toBe("Too many attempts. Please try again later.");
-  });
-});
-
-describe("límite del alta de usuarios por IP", () => {
-  it("bloquea con 429 el endpoint de superadministrador antes de mirar el token", async () => {
-    const { app } = build({ createUser: { windowMs: 60_000, max: 2 } });
-    const attempt = () => request(app).post("/auth/users").send({});
-
-    expect([(await attempt()).status, (await attempt()).status, (await attempt()).status]).toEqual([
-      401, 401, 429,
-    ]);
   });
 });
 

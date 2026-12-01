@@ -31,6 +31,7 @@ import {
 import { createPermissionGuard } from "./contexts/identity/presentation/middlewares/require-permission.ts";
 import { createRolesRouter } from "./contexts/identity/presentation/routes/roles.routes.ts";
 import { USERS_PERMISSIONS } from "./contexts/identity/application/users-permissions.ts";
+import { UpdateUserProfile } from "./contexts/identity/application/commands/update-user-profile.command.ts";
 import { ChangeUserStatus } from "./contexts/identity/application/commands/change-user-status.command.ts";
 import { GetUser } from "./contexts/identity/application/queries/get-user.query.ts";
 import { ListUsers } from "./contexts/identity/application/queries/list-users.query.ts";
@@ -90,16 +91,16 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   // El estado de la cuenta (activa o inactiva) se refleja en Firebase al reaccionar a `user.status_changed`.
   subscribeIdentityEventHandlers(events, { users, identity, onError: logSyncFailure });
 
+  const updateUserProfile = new UpdateUserProfile({ users });
   const authRouter = createAuthRouter({
     registerUser: new RegisterUser({
       users,
       requireEmailVerified: env.FIREBASE_REQUIRE_EMAIL_VERIFIED,
     }),
-    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
     getUserAccess,
     accessTokens: identity,
     users,
-    authorize,
+    updateUserProfile,
     publicRegistration: env.PUBLIC_REGISTRATION,
   });
 
@@ -123,6 +124,8 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     listUsers: new ListUsers({ users }),
     getUser: new GetUser({ users }),
     changeUserStatus: new ChangeUserStatus({ users, roles }),
+    updateUserProfile,
+    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
   });
 
   // start-stack:wiring

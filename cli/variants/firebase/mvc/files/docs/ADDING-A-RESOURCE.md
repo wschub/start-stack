@@ -30,6 +30,8 @@ Después, la migración: `npx prisma migrate dev --name add_products` (con la ba
 El contrato que usan los servicios, en `src/data/repositories/product.repository.ts`:
 
 ```ts
+import type { ListQuery } from "../../lib/pagination.ts";
+
 /** Un producto tal como lo ve la aplicación: sin ids internos de la base de datos. */
 export interface Product {
   publicId: string;
@@ -40,7 +42,8 @@ export interface Product {
 
 export interface ProductRepository {
   add(product: Omit<Product, "createdAt"> & { createdAt?: Date }): Promise<Product>;
-  list(): Promise<Product[]>;
+  /** Una página según la consulta ya validada y cuántos hay en total (sin paginar). */
+  list(query: ListQuery): Promise<{ items: Product[]; total: number }>;
 }
 ```
 
@@ -48,7 +51,8 @@ La implementación con Prisma, en `src/data/prisma-product.repository.ts`. Es el
 tabla `products`:
 
 ```ts
-import type { PrismaClient } from "../generated/prisma/client.ts";
+import type { Prisma, PrismaClient } from "../generated/prisma/client.ts";
+import type { ListQuery } from "../lib/pagination.ts";
 import type { Product, ProductRepository } from "./repositories/product.repository.ts";
 
 /** Único sitio que conoce la tabla `products`. */
@@ -67,14 +71,27 @@ export class PrismaProductRepository implements ProductRepository {
     };
   }
 
-  async list(): Promise<Product[]> {
-    const rows = await this.prisma.product.findMany({ orderBy: { name: "asc" } });
-    return rows.map((row) => ({
+  async list(query: ListQuery): Promise<{ items: Product[]; total: number }> {
+    const where = toWhere(query); // q con escapeLike y filtros: ver "Listado" más abajo
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where,
+        orderBy: [
+          ...query.sort.map(({ field, direction }) => ({ [field]: direction })),
+          { id: "asc" },
+        ],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    const items = rows.map((row) => ({
       publicId: row.publicId,
       name: row.name,
       priceCents: row.priceCents,
       createdAt: row.createdAt,
     }));
+    return { items, total };
   }
 }
 ```
@@ -87,6 +104,7 @@ Aquí viven las reglas de negocio. Recibe el repositorio por parámetro y nunca 
 ```ts
 import { randomUUID } from "node:crypto";
 import type { Product, ProductRepository } from "../data/repositories/product.repository.ts";
+import { buildPage, type ListQuery, type Page } from "../lib/pagination.ts";
 
 export interface CreateProductInput {
   name: string;
@@ -103,8 +121,9 @@ export function createProductsService(deps: { products: ProductRepository }) {
         priceCents: input.priceCents,
       });
     },
-    async list(): Promise<Product[]> {
-      return deps.products.list();
+    async list(query: ListQuery): Promise<Page<Product>> {
+      const { items, total } = await deps.products.list(query);
+      return buildPage(items, query, total);
     },
   };
 }
@@ -118,6 +137,7 @@ export type ProductsService = ReturnType<typeof createProductsService>;
 
 ```ts
 import { z } from "zod";
+import type { ListSpec } from "../lib/http/list-query.ts";
 
 export const createProductSchema = z
   .object({
@@ -152,17 +172,18 @@ Lee la petición, valida, llama al servicio y responde. No contiene reglas de ne
 
 ```ts
 import type { RequestHandler } from "express";
+import { parseListQuery } from "../lib/http/list-query.ts";
 import { parseBody } from "../lib/http/validate.ts";
 import type { ProductsService } from "../services/products.service.ts";
-import { createProductSchema } from "../schemas/product.schemas.ts";
+import { createProductSchema, productListSpec } from "../schemas/product.schemas.ts";
 
 export interface ProductsControllerDeps {
   products: ProductsService;
 }
 
 export function createProductsController(deps: ProductsControllerDeps) {
-  const list: RequestHandler = async (_req, res) => {
-    res.json({ products: await deps.products.list() });
+  const list: RequestHandler = async (req, res) => {
+    res.json(await deps.products.list(parseListQuery(req.query, productListSpec)));
   };
 
   const create: RequestHandler = async (req, res) => {
@@ -261,6 +282,25 @@ const registry = new PermissionRegistry([
 
 **Integración** (opcional, con Postgres real): el repositorio contra la tabla. Mira
 `tests/integration/auth/prisma-role-repository.test.ts` como modelo.
+
+## Listado
+
+`GET /products` usa el contrato común de listados (`page`, `pageSize`, `sort`, `q`, `filter[...]` y la respuesta
+`{ data, meta }`; ver [`list-contract.md`](./list-contract.md)). El recurso solo declara su **lista blanca**, junto al
+esquema de entrada (`src/schemas/product.schemas.ts`):
+
+```ts
+export const productListSpec: ListSpec = {
+  sortable: ["createdAt", "name", "priceCents"], // createdAt y todos los campos
+  defaultSort: [{ field: "createdAt", direction: "asc" }],
+  filters: { createdAt: { type: "date-range" } }, // más cada boolean y cada datetime del módulo
+};
+```
+
+`add` la deriva de los campos: se ordena por `createdAt` y por cada campo; `q` busca en los campos `string` (y si no
+hay ninguno, `searchable: false` y `q` es un 400); se filtra por `createdAt`, los `datetime` (rango) y los `boolean`.
+Los `int` se ordenan pero no se filtran. Cualquier otra cosa es un 400. El repositorio traduce `q` con `escapeLike`
+(los `%` y `_` son texto) y desempata siempre por `id`. El controlador solo hace `parseListQuery(req.query, productListSpec)`.
 
 ## 10. Comprobar
 

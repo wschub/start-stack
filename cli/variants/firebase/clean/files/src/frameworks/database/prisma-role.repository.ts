@@ -1,7 +1,9 @@
 import { Prisma, type PrismaClient } from "../../generated/prisma/client.ts";
 import { AppError } from "../../entities/errors/app-error.ts";
 import { Role, roleNameKey } from "../../entities/role.ts";
+import type { ListQuery } from "../../use-cases/pagination/pagination.ts";
 import type { RoleRepository } from "../../use-cases/auth/ports/role.repository.ts";
+import { escapeLike } from "./escape-like.ts";
 
 interface RoleRow {
   publicId: string;
@@ -120,6 +122,36 @@ export class PrismaRoleRepository implements RoleRepository {
       orderBy: [...ORDER],
     });
     return rows.map(toDomain);
+  }
+
+  async search(query: ListQuery): Promise<{ items: Role[]; total: number }> {
+    const conditions: Prisma.RoleWhereInput[] = [];
+    if (query.q) {
+      const contains = { contains: escapeLike(query.q), mode: "insensitive" } as const;
+      conditions.push({ OR: [{ name: contains }, { description: contains }] });
+    }
+    if (typeof query.filters.isSystem === "boolean") {
+      conditions.push({ isSystem: query.filters.isSystem });
+    }
+    const where: Prisma.RoleWhereInput = conditions.length > 0 ? { AND: conditions } : {};
+    const sortable = ["name", "createdAt", "updatedAt", "isSystem"];
+    const orderBy: Prisma.RoleOrderByWithRelationInput[] = [
+      ...query.sort
+        .filter((criterion) => sortable.includes(criterion.field))
+        .map((criterion) => ({ [criterion.field]: criterion.direction })),
+      { id: "asc" },
+    ];
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.role.findMany({
+        where,
+        orderBy,
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: WITH_PERMISSIONS,
+      }),
+      this.prisma.role.count({ where }),
+    ]);
+    return { items: rows.map(toDomain), total };
   }
 
   async findByUser(userPublicId: string): Promise<Role[]> {

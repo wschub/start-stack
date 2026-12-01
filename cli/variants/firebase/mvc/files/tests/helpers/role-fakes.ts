@@ -1,3 +1,4 @@
+import type { ListQuery } from "../../src/lib/pagination.ts";
 import { Role, roleNameKey } from "../../src/data/models/role.ts";
 import type { RoleRepository } from "../../src/data/repositories/role.repository.ts";
 import { AUTH_PERMISSIONS } from "../../src/permissions/auth.ts";
@@ -20,6 +21,10 @@ export class InMemoryRoleRepository implements RoleRepository {
 
   constructor(users?: InMemoryUserRepository) {
     this.users = users;
+    if (users) {
+      users.roleNamesOf = (userPublicId) =>
+        (this.userRoles.get(userPublicId) ?? []).flatMap((id) => this.items.get(id)?.name ?? []);
+    }
     const epoch = new Date("2026-01-01T00:00:00Z");
     this.items.set(
       SUPER_ADMIN_ID,
@@ -77,6 +82,36 @@ export class InMemoryRoleRepository implements RoleRepository {
     return [...this.items.values()].sort(
       (a, b) => Number(b.isSystem) - Number(a.isSystem) || a.name.localeCompare(b.name),
     );
+  }
+
+  async search(query: ListQuery): Promise<{ items: Role[]; total: number }> {
+    const needle = query.q?.toLowerCase();
+    const system = query.filters.isSystem;
+    const matches = [...this.items.values()]
+      .filter(
+        (role) =>
+          (!needle ||
+            role.name.toLowerCase().includes(needle) ||
+            (role.description ?? "").toLowerCase().includes(needle)) &&
+          (system === undefined || role.isSystem === system),
+      )
+      .sort((a, b) => {
+        for (const { field, direction } of query.sort) {
+          const key = field as "name" | "createdAt" | "updatedAt" | "isSystem";
+          const left = a[key];
+          const right = b[key];
+          const order =
+            typeof left === "boolean"
+              ? Number(left) - Number(right)
+              : left instanceof Date && right instanceof Date
+                ? left.getTime() - right.getTime()
+                : String(left).localeCompare(String(right));
+          if (order !== 0) return direction === "asc" ? order : -order;
+        }
+        return a.publicId.localeCompare(b.publicId);
+      });
+    const start = (query.page - 1) * query.pageSize;
+    return { items: matches.slice(start, start + query.pageSize), total: matches.length };
   }
 
   async findByUser(userPublicId: string): Promise<Role[]> {

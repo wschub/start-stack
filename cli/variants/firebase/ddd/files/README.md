@@ -108,11 +108,11 @@ cuál. `.env.example` las documenta todas y una prueba comprueba que no se desin
 
 ### Autenticación
 
-| Método y ruta         | Descripción                                                                                          |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `POST /auth/register` | Crea el usuario local de una cuenta de Firebase ya creada. Solo existe si `PUBLIC_REGISTRATION=true` |
-| `GET /auth/me`        | Perfil del usuario autenticado, con sus roles y permisos                                             |
-| `POST /auth/users`    | Permiso `users:manage`. Crea la cuenta en Firebase y el usuario local; devuelve un enlace de acceso  |
+| Método y ruta         | Descripción                                                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/register` | Crea el usuario local de una cuenta de Firebase ya creada. Solo existe si `PUBLIC_REGISTRATION=true`                    |
+| `GET /auth/me`        | Perfil del usuario autenticado, con sus roles y permisos                                                                |
+| `PATCH /auth/me`      | Edita su propio perfil (nombre, apellido, país, teléfono, idioma). El correo no se puede cambiar; no toca Firebase Auth |
 
 Las rutas protegidas esperan `Authorization: Bearer <ID token de Firebase>`. El inicio de sesión, la
 renovación del token y la recuperación de contraseña los hace el front con el SDK de Firebase: esta API no
@@ -123,7 +123,7 @@ tiene `login`, `refresh`, `logout` ni recuperación de contraseña.
 | Método y ruta          | Permiso        | Descripción                                          |
 | ---------------------- | -------------- | ---------------------------------------------------- |
 | `GET /permissions`     | `roles:read`   | Catálogo de permisos agrupado por módulo             |
-| `GET /roles`           | `roles:read`   | Lista de roles                                       |
+| `GET /roles`           | `roles:read`   | Lista de roles (ver [Listados](#listados))           |
 | `POST /roles`          | `roles:manage` | Crea un rol: `{ name, description?, permissions? }`  |
 | `GET /roles/:id`       | `roles:read`   | Detalle de un rol                                    |
 | `PATCH /roles/:id`     | `roles:manage` | Edita nombre, descripción o permisos                 |
@@ -133,11 +133,35 @@ tiene `login`, `refresh`, `logout` ni recuperación de contraseña.
 
 ### Usuarios
 
-| Método y ruta             | Permiso        | Descripción                                              |
-| ------------------------- | -------------- | -------------------------------------------------------- |
-| `GET /users`              | `users:read`   | Lista paginada: `?page=1&pageSize=20&search=texto`       |
-| `GET /users/:id`          | `users:read`   | Detalle de un usuario                                    |
-| `PATCH /users/:id/status` | `users:update` | Activa o desactiva: `{ status: "ACTIVE" \| "INACTIVE" }` |
+| Método y ruta             | Permiso        | Descripción                                                                                                              |
+| ------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `GET /users`              | `users:read`   | Lista de usuarios con sus roles (ver [Listados](#listados))                                                              |
+| `POST /users`             | `users:manage` | Crea la cuenta en Firebase y el usuario local, con roles si se piden; el enlace de acceso solo para superadministradores |
+| `GET /users/:id`          | `users:read`   | Detalle de un usuario                                                                                                    |
+| `PATCH /users/:id`        | `users:update` | Edita su perfil. Correo, estado y credenciales no (400)                                                                  |
+| `PATCH /users/:id/status` | `users:update` | Activa o desactiva: `{ status: "ACTIVE" \| "INACTIVE" }`                                                                 |
+
+### Listados
+
+`GET /users` y `GET /roles` comparten un contrato:
+
+```text
+GET /users?page=1&pageSize=20&sort=createdAt:desc&q=ana
+          &filter[status]=ACTIVE&filter[role]=Soporte
+          &filter[createdAt][from]=2026-01-01&filter[createdAt][to]=2026-01-31
+→ { "data": [...], "meta": { "page": 1, "pageSize": 20, "total": 42, "totalPages": 3 } }
+```
+
+- `page` ≥ 1 (si no, 400); una página más allá del final responde 200 con `data: []` y el `meta` correcto.
+  `pageSize` de 1 a 100 (20 por defecto).
+- `sort` admite hasta tres criterios `campo:asc|desc` separados por comas; el empate se resuelve de forma estable.
+- `q` busca sin distinguir mayúsculas (los `%` y `_` se toman como texto).
+- Las listas blancas se declaran en `presentation/schemas`: usuarios ordenables por `createdAt`, `updatedAt`,
+  `email`, `firstName`, `lastName`, `status`; filtrables por `status`, `role` (nombre) y `createdAt` (rango; una fecha
+  `to` sin hora incluye todo ese día). Roles ordenables por `name`, `createdAt`, `updatedAt`, `isSystem`; filtrable por
+  `isSystem`. Cualquier otro parámetro, campo o valor es un 400 con `errors: [{ field, code }]`.
+- Express 5 no entiende los corchetes: `parseListQuery` (`src/shared/http/list-query.ts`) los lee de las claves planas.
+- Referencia completa del contrato (también para `GET /users/summaries` y `add module`): [`docs/list-contract.md`](./docs/list-contract.md).
 
 ## Firebase
 
@@ -158,10 +182,11 @@ autoridad: cada petición se autoriza contra la base, nunca contra el token.
    `POST /auth/register` con el ID token y el perfil `{ firstName, lastName, … }`. El correo, el `uid` y el
    proveedor (`password`, `google.com`…) salen del token, no del cuerpo. El usuario nace sin roles. Si ya
    existe un usuario con ese correo y otro `uid` responde 409 (no se enlazan cuentas solas).
-4. **Alta por un superadministrador.** `POST /auth/users` (permiso `users:manage`) crea la cuenta en
-   Firebase, guarda el usuario local, asigna los roles pedidos (`roleIds`) y devuelve **solo a quien la crea**
-   un `passwordResetLink` de Firebase para que la persona fije su contraseña (hasta que exista el envío por
-   correo). Si Firebase ya tiene ese correo responde 409 `IDENTITY_EMAIL_ALREADY_EXISTS`; si falla el guardado
+4. **Alta por un administrador.** `POST /users` (permiso `users:manage`; sustituye al antiguo `POST /auth/users`)
+   crea la cuenta en Firebase, guarda el usuario local, asigna los roles pedidos (`roleIds`) y escribe los claims.
+   Solo si quien la crea es **superadministrador** genera y devuelve un `passwordResetLink` de Firebase (con
+   `Cache-Control: no-store`) para que la persona fije su contraseña (hasta que exista el envío por correo); para
+   cualquier otro, el enlace no se genera. Solo un superadministrador puede conceder `SUPER_ADMIN`. Si Firebase ya tiene ese correo responde 409 `IDENTITY_EMAIL_ALREADY_EXISTS`; si falla el guardado
    en la base, la cuenta recién creada en Firebase se borra.
 5. **Claims.** Los roles viajan en el token como custom claims, `{ userId, roles }` (`userId` es el `publicId`
    del usuario; `roles`, solo nombres de rol, nunca permisos). Son una **pista** para el front y otros

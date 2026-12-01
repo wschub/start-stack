@@ -29,6 +29,7 @@ import {
 import { createPermissionGuard } from "./modules/auth/presentation/middlewares/require-permission.ts";
 import { createRolesRouter } from "./modules/auth/presentation/routes/roles.routes.ts";
 import { USERS_PERMISSIONS } from "./modules/users/application/permissions.ts";
+import { UpdateUserProfile } from "./modules/users/application/use-cases/update-user-profile.use-case.ts";
 import { ChangeUserStatus } from "./modules/users/application/use-cases/change-user-status.use-case.ts";
 import { GetUser } from "./modules/users/application/use-cases/get-user.use-case.ts";
 import { ListUsers } from "./modules/users/application/use-cases/list-users.use-case.ts";
@@ -80,16 +81,16 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const claims = new SyncRoleClaims({ users, roles, identity, onError: logSyncFailure });
   const authorize = createPermissionGuard({ registry: permissions, getUserAccess });
 
+  const updateUserProfile = new UpdateUserProfile({ users });
   const authRouter = createAuthRouter({
     registerUser: new RegisterUser({
       users,
       requireEmailVerified: env.FIREBASE_REQUIRE_EMAIL_VERIFIED,
     }),
-    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
     getUserAccess,
     accessTokens: identity,
     users,
-    authorize,
+    updateUserProfile,
     publicRegistration: env.PUBLIC_REGISTRATION,
   });
 
@@ -113,6 +114,8 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
       guard: new ProtectSuperAdmins({ getUserAccess }),
       accounts: new SyncAccountStatus({ identity, onError: logSyncFailure }),
     }),
+    updateUserProfile,
+    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
   });
 
   // start-stack:wiring

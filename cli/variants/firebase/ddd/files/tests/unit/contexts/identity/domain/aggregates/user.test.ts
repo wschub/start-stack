@@ -188,4 +188,67 @@ describe("User", () => {
       expect(user.pullEvents()).toEqual([]);
     });
   });
+
+  describe("updateProfile", () => {
+    const user = () =>
+      User.restore(User.create(base, { generateId: fixedId, now: january }).toProps());
+
+    it("cambia solo los campos indicados, valida y deja intactos el correo y el estado", () => {
+      const original = user();
+
+      const changed = original.updateProfile(
+        { firstName: "  Anita ", countryDefault: "co", mobilePhone: "+573001234567", locale: "en" },
+        february,
+      );
+
+      expect(changed).toMatchObject({
+        firstName: "Anita",
+        lastName: "Gómez",
+        countryDefault: "CO",
+        mobilePhone: "+573001234567",
+        locale: "en",
+        email: "ana@example.com",
+        status: "ACTIVE",
+        publicId: original.publicId,
+      });
+      expect(changed.updatedAt).toEqual(february());
+      expect(changed.createdAt).toEqual(january());
+      expect(original.firstName).toBe("Ana");
+    });
+
+    it("null borra el país y el teléfono; undefined no los toca", () => {
+      const withData = user().updateProfile({ countryDefault: "CO", mobilePhone: "+573001234567" });
+
+      const cleared = withData.updateProfile({ mobilePhone: null });
+
+      expect(cleared.mobilePhone).toBeNull();
+      expect(cleared.countryDefault).toBe("CO");
+    });
+
+    it.each([
+      [{ firstName: "  " }, "INVALID_NAME"],
+      [{ lastName: "" }, "INVALID_NAME"],
+      [{ countryDefault: "COL" }, "INVALID_COUNTRY"],
+      [{ mobilePhone: "3001234567" }, "INVALID_PHONE"],
+      [{ locale: "fr" }, "INVALID_LOCALE"],
+    ])("rechaza %j con %s", (changes, code) => {
+      expect(codeOf(() => user().updateProfile(changes))).toBe(code);
+    });
+
+    it("anota user.profile_updated con el estado completo para quien lo consuma", () => {
+      const changed = user().updateProfile({ firstName: "Anita" }, february);
+
+      expect(changed.pullEvents()).toEqual([
+        {
+          name: "user.profile_updated",
+          occurredAt: february(),
+          userId: changed.publicId,
+          email: "ana@example.com",
+          firstName: "Anita",
+          lastName: "Gómez",
+          status: "ACTIVE",
+        },
+      ]);
+    });
+  });
 });

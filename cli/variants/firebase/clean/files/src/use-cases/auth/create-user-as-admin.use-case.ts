@@ -24,16 +24,16 @@ export interface CreateUserAsAdminInput {
 export interface CreateUserAsAdminResult {
   user: PublicUser;
   /**
-   * Enlace de Firebase para que la persona fije su contraseña. Se entrega solo a quien creó la
-   * cuenta, hasta que exista el envío por correo.
+   * Enlace de Firebase para que la persona fije su contraseña. Solo se genera y se devuelve cuando quien
+   * da el alta es superadministrador, hasta que exista el envío por correo.
    */
-  passwordResetLink: string;
+  passwordResetLink?: string;
 }
 
 /**
  * Alta de un usuario por un administrador: crea la cuenta en el proveedor de identidad, guarda el
  * usuario local, le asigna roles y escribe sus claims. Si el guardado local falla, la cuenta del
- * proveedor se borra para no dejarla huérfana. Los claims se escriben al final: un fallo ahí se
+ * proveedor se borra para no dejarla huérfana (también si falla la generación del enlace). Los claims se escriben al final: un fallo ahí se
  * registra y no revierte nada.
  */
 export class CreateUserAsAdmin implements UseCase<CreateUserAsAdminInput, CreateUserAsAdminResult> {
@@ -59,14 +59,15 @@ export class CreateUserAsAdmin implements UseCase<CreateUserAsAdminInput, Create
 
   async execute(input: CreateUserAsAdminInput): Promise<CreateUserAsAdminResult> {
     const roleIds = [...new Set(input.roleIds ?? [])];
-    await this.assertRolesGrantable(input.actorPublicId, roleIds);
+    const actor = await this.getUserAccess.execute(input.actorPublicId);
+    await this.assertRolesGrantable(actor.isSuperAdmin, roleIds);
     if (await this.users.findByEmail(input.email)) {
       throw new AppError("conflict", { code: "EMAIL_ALREADY_EXISTS" });
     }
 
     const created = await this.createIdentity(input);
     let user: User;
-    let passwordResetLink: string;
+    let passwordResetLink: string | undefined;
     try {
       user = User.create({
         email: input.email,
@@ -78,7 +79,9 @@ export class CreateUserAsAdmin implements UseCase<CreateUserAsAdminInput, Create
         mobilePhone: input.mobilePhone,
         locale: input.locale,
       });
-      passwordResetLink = await this.identity.generatePasswordResetLink(user.email);
+      if (actor.isSuperAdmin) {
+        passwordResetLink = await this.identity.generatePasswordResetLink(user.email);
+      }
       await this.users.add(user);
     } catch (error) {
       await this.identity.deleteUser(created.uid).catch(() => undefined);
@@ -88,7 +91,10 @@ export class CreateUserAsAdmin implements UseCase<CreateUserAsAdminInput, Create
     // Desde aquí el usuario local existe: lo que falle ya no deshace el alta.
     if (roleIds.length > 0) await this.roles.setUserRoles(user.publicId, roleIds);
     await this.claims.syncUser(user.publicId);
-    return { user: toPublicUser(user), passwordResetLink };
+    return {
+      user: toPublicUser(user),
+      ...(passwordResetLink === undefined ? {} : { passwordResetLink }),
+    };
   }
 
   private async createIdentity(input: CreateUserAsAdminInput) {
@@ -105,15 +111,14 @@ export class CreateUserAsAdmin implements UseCase<CreateUserAsAdminInput, Create
     }
   }
 
-  private async assertRolesGrantable(actorPublicId: string, roleIds: readonly string[]) {
+  private async assertRolesGrantable(actorIsSuperAdmin: boolean, roleIds: readonly string[]) {
     const requested = await Promise.all(roleIds.map((id) => this.roles.findByPublicId(id)));
     if (requested.some((role) => role === null)) {
       throw new AppError("validation", { code: "UNKNOWN_ROLE", details: { field: "roleIds" } });
     }
     const grantsSuperAdmin = requested.some((role: Role | null) => role?.isSuperAdmin());
-    if (grantsSuperAdmin) {
-      const actor = await this.getUserAccess.execute(actorPublicId);
-      if (!actor.isSuperAdmin) throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
+    if (grantsSuperAdmin && !actorIsSuperAdmin) {
+      throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
     }
   }
 }

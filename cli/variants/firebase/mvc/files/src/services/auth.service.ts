@@ -88,14 +88,13 @@ export function createAuthService(deps: AuthServiceDeps) {
     }
   }
 
-  async function assertRolesGrantable(actorPublicId: string, roleIds: readonly string[]) {
+  async function assertRolesGrantable(actorIsSuperAdmin: boolean, roleIds: readonly string[]) {
     const requested = await Promise.all(roleIds.map((id) => deps.roles.findByPublicId(id)));
     if (requested.some((role) => role === null)) {
       throw new AppError("validation", { code: "UNKNOWN_ROLE", details: { field: "roleIds" } });
     }
-    if (requested.some((role: Role | null) => role?.isSuperAdmin())) {
-      const actor = await deps.access(actorPublicId);
-      if (!actor.isSuperAdmin) throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
+    if (requested.some((role: Role | null) => role?.isSuperAdmin()) && !actorIsSuperAdmin) {
+      throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
     }
   }
 
@@ -153,21 +152,22 @@ export function createAuthService(deps: AuthServiceDeps) {
 
     /**
      * Alta por un administrador: crea la cuenta en el proveedor, guarda el usuario local, le asigna roles y
-     * escribe sus claims. Si el guardado local falla, la cuenta del proveedor se borra. Devuelve un enlace
-     * para que la persona fije su contraseña, solo a quien la crea.
+     * escribe sus claims. Si el guardado local falla (o la generación del enlace), la cuenta del proveedor se borra.
+     * Devuelve un enlace para que la persona fije su contraseña solo si quien da el alta es superadministrador.
      */
     async createUserAsAdmin(
       input: CreateUserAsAdminInput,
-    ): Promise<{ user: PublicUser; passwordResetLink: string }> {
+    ): Promise<{ user: PublicUser; passwordResetLink?: string }> {
       const roleIds = [...new Set(input.roleIds ?? [])];
-      await assertRolesGrantable(input.actorPublicId, roleIds);
+      const actor = await deps.access(input.actorPublicId);
+      await assertRolesGrantable(actor.isSuperAdmin, roleIds);
       if (await deps.users.findByEmail(input.email)) {
         throw new AppError("conflict", { code: "EMAIL_ALREADY_EXISTS" });
       }
 
       const created = await createIdentity(input);
       let user: User;
-      let passwordResetLink: string;
+      let passwordResetLink: string | undefined;
       try {
         user = User.create({
           email: input.email,
@@ -179,7 +179,9 @@ export function createAuthService(deps: AuthServiceDeps) {
           mobilePhone: input.mobilePhone,
           locale: input.locale,
         });
-        passwordResetLink = await deps.identity.generatePasswordResetLink(user.email);
+        if (actor.isSuperAdmin) {
+          passwordResetLink = await deps.identity.generatePasswordResetLink(user.email);
+        }
         await deps.users.add(user);
       } catch (error) {
         await deps.identity.deleteUser(created.uid).catch(() => undefined);
@@ -189,7 +191,10 @@ export function createAuthService(deps: AuthServiceDeps) {
       // Desde aquí el usuario local existe: lo que falle ya no deshace el alta.
       if (roleIds.length > 0) await deps.roles.setUserRoles(user.publicId, roleIds);
       await deps.sync.syncUser(user.publicId);
-      return { user: toPublicUser(user), passwordResetLink };
+      return {
+        user: toPublicUser(user),
+        ...(passwordResetLink === undefined ? {} : { passwordResetLink }),
+      };
     },
 
     /**

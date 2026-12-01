@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from "../../generated/prisma/client.ts";
 import { AppError } from "../../entities/errors/app-error.ts";
 import { DEFAULT_LOCALE, type Locale, SUPPORTED_LOCALES } from "../../entities/locale.ts";
 import { User, type UserStatus } from "../../entities/user.ts";
+import { toUserOrderBy, toUserWhere } from "./user-list-query.ts";
 import type {
   UserListQuery,
   UserPage,
@@ -92,21 +93,24 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   async list(query: UserListQuery): Promise<UserPage> {
-    const search = query.search?.trim();
-    const contains = { contains: search ?? "", mode: "insensitive" } as const;
-    const where = search
-      ? { OR: [{ email: contains }, { firstName: contains }, { lastName: contains }] }
-      : {};
+    const where = toUserWhere(query);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({
         where,
-        orderBy: { email: "asc" },
+        orderBy: toUserOrderBy(query),
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
+        include: { roles: { select: { role: { select: { name: true } } } } },
       }),
       this.prisma.user.count({ where }),
     ]);
-    return { items: rows.map(toDomain), total };
+    return {
+      items: rows.map((row) => ({
+        user: toDomain(row),
+        roles: row.roles.map((item) => item.role.name).sort((a, b) => a.localeCompare(b)),
+      })),
+      total,
+    };
   }
 
   async update(user: User): Promise<void> {

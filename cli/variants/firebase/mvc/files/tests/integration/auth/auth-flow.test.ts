@@ -103,7 +103,7 @@ describe("flujo de autenticación completo (Postgres real, identidad falsa)", ()
     expect(role.status).toBe(201);
     const roleId: string = role.body.role.publicId;
     const member = await request(app)
-      .post("/auth/users")
+      .post("/users")
       .set("Authorization", rootAuth)
       .send({
         email: "soporte@example.com",
@@ -122,9 +122,7 @@ describe("flujo de autenticación completo (Postgres real, identidad falsa)", ()
 
     // El permiso se aplica contra la base, no contra el token.
     const memberAuth = bearer(memberRow.firebaseUid);
-    const allowed = await request(app)
-      .get("/users?search=soporte")
-      .set("Authorization", memberAuth);
+    const allowed = await request(app).get("/users?q=soporte").set("Authorization", memberAuth);
     expect(allowed.status).toBe(200);
     expect(
       (
@@ -170,6 +168,78 @@ describe("flujo de autenticación completo (Postgres real, identidad falsa)", ()
     expect([last.status, last.body.code]).toEqual([409, "LAST_SUPER_ADMIN"]);
   });
 
+  it("contrato de listados y de usuarios (Postgres real, identidad falsa): alta, rol, orden, filtros, perfil y correo repetido", async () => {
+    const rootUid = (
+      await db.prisma.user.findUniqueOrThrow({ where: { email: "root@example.com" } })
+    ).firebaseUid;
+    const admin = bearer(rootUid);
+    const role = await request(app)
+      .post("/roles")
+      .set("Authorization", admin)
+      .send({ name: "Contabilidad", permissions: ["users:read"] });
+    const roleId: string = role.body.role.publicId;
+
+    const created = await request(app)
+      .post("/users")
+      .set("Authorization", admin)
+      .send({
+        email: "Nuevo.Contable@Example.com",
+        firstName: "Nuevo",
+        lastName: "Contable",
+        roleIds: [roleId],
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.passwordResetLink).toContain("nuevo.contable%40example.com");
+    const id: string = created.body.user.publicId;
+    const duplicate = await request(app)
+      .post("/users")
+      .set("Authorization", admin)
+      .send({ email: "nuevo.contable@example.com", firstName: "A", lastName: "B" });
+    expect([duplicate.status, duplicate.body.code]).toEqual([409, "EMAIL_ALREADY_EXISTS"]);
+
+    const byRole = await request(app)
+      .get("/users?filter[role]=contabilidad&sort=createdAt:desc&pageSize=5")
+      .set("Authorization", admin);
+    expect(byRole.body.meta).toEqual({ page: 1, pageSize: 5, total: 1, totalPages: 1 });
+    expect(byRole.body.data[0]).toMatchObject({
+      email: "nuevo.contable@example.com",
+      roles: ["Contabilidad"],
+    });
+    expect(
+      (await request(app).get("/users?q=%25").set("Authorization", admin)).body.meta.total,
+    ).toBe(0);
+
+    // Editar el perfil no toca Firebase Auth: ni cuentas nuevas, ni revocaciones, ni deshabilitados.
+    const accountsBefore = JSON.stringify([...identity.accounts.entries()]);
+    const patched = await request(app)
+      .patch(`/users/${id}`)
+      .set("Authorization", admin)
+      .send({ firstName: "Nuevecito", mobilePhone: "+573001234567" });
+    expect(patched.body.user).toMatchObject({
+      firstName: "Nuevecito",
+      email: "nuevo.contable@example.com",
+    });
+    const immutable = await request(app)
+      .patch(`/users/${id}`)
+      .set("Authorization", admin)
+      .send({ email: "otro@example.com" });
+    expect(immutable.status).toBe(400);
+
+    const memberUid = (await db.prisma.user.findUniqueOrThrow({ where: { publicId: id } }))
+      .firebaseUid;
+    const me = await request(app)
+      .patch("/auth/me")
+      .set("Authorization", bearer(memberUid))
+      .send({ lastName: "Mayor" });
+    expect(me.body.user.lastName).toBe("Mayor");
+    expect(JSON.stringify([...identity.accounts.entries()])).toBe(accountsBefore);
+
+    const roles = await request(app)
+      .get("/roles?filter[isSystem]=false&q=conta")
+      .set("Authorization", admin);
+    expect(roles.body.data.map((item: { name: string }) => item.name)).toEqual(["Contabilidad"]);
+  });
+
   it("un email repetido en la base se rechaza antes de crear nada en la identidad", async () => {
     const rootUid = (
       await db.prisma.user.findUniqueOrThrow({ where: { email: "root@example.com" } })
@@ -178,7 +248,7 @@ describe("flujo de autenticación completo (Postgres real, identidad falsa)", ()
     const before = identity.accounts.size;
 
     const res = await request(app)
-      .post("/auth/users")
+      .post("/users")
       .set("Authorization", bearer(rootUid))
       .send({ email: "e2e@example.com", firstName: "X", lastName: "Y" });
 

@@ -1,3 +1,4 @@
+import type { ListQuery } from "../../../../src/use-cases/pagination/pagination.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Role } from "../../../../src/entities/role.ts";
 import { PrismaRoleRepository } from "../../../../src/frameworks/database/prisma-role.repository.ts";
@@ -182,5 +183,68 @@ describe("PrismaRoleRepository (Postgres real)", () => {
 
     expect(await db.prisma.userRole.count()).toBe(0);
     expect(await roles.findByName("SUPER_ADMIN")).not.toBeNull();
+  });
+
+  describe("search", () => {
+    const query = (overrides: Partial<ListQuery> = {}): ListQuery => ({
+      page: 1,
+      pageSize: 20,
+      sort: [
+        { field: "isSystem", direction: "desc" },
+        { field: "name", direction: "asc" },
+      ],
+      q: undefined,
+      filters: {},
+      ...overrides,
+    });
+    const names = (page: { items: Role[] }) => page.items.map((role) => role.name);
+
+    it("va primero el rol de sistema y luego los demás por nombre, con el total", async () => {
+      await roles.add(newRole("Ventas"));
+      await roles.add(newRole("Atención"));
+
+      const page = await roles.search(query());
+
+      expect(names(page)).toEqual(["SUPER_ADMIN", "Atención", "Ventas"]);
+      expect(page.total).toBe(3);
+    });
+
+    it("pagina y una página más allá del final queda vacía con el total correcto", async () => {
+      await roles.add(newRole("Ventas"));
+      await roles.add(newRole("Atención"));
+
+      expect(names(await roles.search(query({ page: 2, pageSize: 2 })))).toEqual(["Ventas"]);
+      const beyond = await roles.search(query({ page: 9, pageSize: 2 }));
+      expect([beyond.items, beyond.total]).toEqual([[], 3]);
+    });
+
+    it("busca en nombre y descripción, trata % y _ como texto y filtra por isSystem", async () => {
+      await roles.add(
+        Role.create({ name: "Ventas", description: "Equipo 100%" }, { now: () => T0 }),
+      );
+      await roles.add(newRole("Atención"));
+
+      expect(names(await roles.search(query({ q: "aten" })))).toEqual(["Atención"]);
+      expect(names(await roles.search(query({ q: "100%" })))).toEqual(["Ventas"]);
+      expect(names(await roles.search(query({ q: "%" })))).toEqual(["Ventas"]);
+      // "_" es un guion bajo literal: solo lo tiene SUPER_ADMIN (como comodín coincidiría con todos).
+      expect(names(await roles.search(query({ q: "_" })))).toEqual(["SUPER_ADMIN"]);
+      expect(names(await roles.search(query({ filters: { isSystem: true } })))).toEqual([
+        "SUPER_ADMIN",
+      ]);
+      expect(names(await roles.search(query({ filters: { isSystem: false } })))).toEqual([
+        "Atención",
+        "Ventas",
+      ]);
+    });
+
+    it("ordena por varios criterios con desempate estable", async () => {
+      await roles.add(newRole("Ventas"));
+      await roles.add(newRole("Atención"));
+
+      const page = await roles.search(query({ sort: [{ field: "name", direction: "desc" }] }));
+
+      expect(names(page)).toEqual(["Ventas", "SUPER_ADMIN", "Atención"]);
+    });
   });
 });

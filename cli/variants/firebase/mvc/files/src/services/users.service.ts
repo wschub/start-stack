@@ -1,25 +1,15 @@
 import { AppError } from "../lib/errors/app-error.ts";
-import type { UserStatus } from "../data/models/user.entity.ts";
+import type { ProfileChanges, UserStatus } from "../data/models/user.entity.ts";
+import { buildPage, type ListQuery, type Page } from "../lib/pagination.ts";
 import type { UserRepository } from "../data/repositories/user.repository.ts";
 import type { IdentitySync } from "./identity-sync.service.ts";
 import { type PublicUser, toPublicUser } from "./public-user.ts";
 import type { RolesService } from "./roles.service.ts";
 
-export interface ListUsersInput {
-  page?: number | undefined;
-  pageSize?: number | undefined;
-  search?: string | undefined;
+/** Un usuario del listado: sus datos públicos y los nombres de sus roles. */
+export interface UserListEntry extends PublicUser {
+  roles: string[];
 }
-
-export interface PublicUserPage {
-  items: PublicUser[];
-  page: number;
-  pageSize: number;
-  total: number;
-}
-
-export const DEFAULT_PAGE_SIZE = 20;
-export const MAX_PAGE_SIZE = 100;
 
 export interface UsersServiceDeps {
   users: UserRepository;
@@ -35,15 +25,25 @@ export function createUsersService(deps: UsersServiceDeps) {
   const now = deps.now ?? (() => new Date());
 
   return {
-    async list(input: ListUsersInput = {}): Promise<PublicUserPage> {
-      const page = Math.max(1, Math.trunc(input.page ?? 1));
-      const pageSize = Math.min(
-        MAX_PAGE_SIZE,
-        Math.max(1, Math.trunc(input.pageSize ?? DEFAULT_PAGE_SIZE)),
+    async list(query: ListQuery): Promise<Page<UserListEntry>> {
+      const { items, total } = await deps.users.list(query);
+      return buildPage(
+        items.map(({ user, roles }) => ({ ...toPublicUser(user), roles })),
+        query,
+        total,
       );
-      const search = input.search?.trim() || undefined;
-      const { items, total } = await deps.users.list({ page, pageSize, search });
-      return { items: items.map(toPublicUser), page, pageSize, total };
+    },
+
+    /** Edita el perfil (el suyo o, con permiso, el de otro). No toca correo, estado ni credenciales. */
+    async updateProfile(input: {
+      userPublicId: string;
+      changes: ProfileChanges;
+    }): Promise<PublicUser> {
+      const user = await deps.users.findByPublicId(input.userPublicId);
+      if (!user) throw new AppError("not_found", { code: "USER_NOT_FOUND" });
+      const updated = user.updateProfile(input.changes, now);
+      await deps.users.update(updated);
+      return toPublicUser(updated);
     },
 
     async get(publicId: string): Promise<PublicUser> {

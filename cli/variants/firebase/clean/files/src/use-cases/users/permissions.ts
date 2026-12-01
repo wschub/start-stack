@@ -9,8 +9,8 @@ export const USERS_PERMISSION = {
 export const USERS_PERMISSIONS = definePermissions("users", {
   [USERS_PERMISSION.read]: { es: "Ver usuarios", en: "View users" },
   [USERS_PERMISSION.update]: {
-    es: "Activar y desactivar usuarios",
-    en: "Activate and deactivate users",
+    es: "Editar, activar y desactivar usuarios",
+    en: "Edit, activate and deactivate users",
   },
   [USERS_PERMISSION.manage]: {
     es: "Crear usuarios y generar su enlace de acceso",

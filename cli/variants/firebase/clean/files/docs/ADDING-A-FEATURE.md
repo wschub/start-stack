@@ -139,13 +139,15 @@ que vive junto a ellos; quien la implemente vendrá después.
 `src/use-cases/products/ports/product.repository.ts`
 
 ```ts
+import type { ListQuery } from "../../pagination/pagination.ts";
 import type { Product } from "../../../entities/product.ts";
 
 /** Lo que los casos de uso necesitan de la persistencia. No dice cómo ni dónde se guarda. */
 export interface ProductRepository {
   /** Lanza AppError conflict PRODUCT_NAME_TAKEN si ya existe un producto con ese nombre. */
   add(product: Product): Promise<void>;
-  list(): Promise<Product[]>;
+  /** Una página según la consulta ya validada y cuántos hay en total (sin paginar). */
+  list(query: ListQuery): Promise<{ items: Product[]; total: number }>;
 }
 ```
 
@@ -218,6 +220,7 @@ Listar solo lee:
 `src/use-cases/products/list-products.use-case.ts`
 
 ```ts
+import { buildPage, type ListQuery, type Page } from "../pagination/pagination.ts";
 import type { UseCase } from "../use-case.ts";
 import type { ProductRepository } from "./ports/product.repository.ts";
 import { type ProductView, toProductView } from "./product-view.ts";
@@ -229,8 +232,9 @@ export class ListProducts implements UseCase<void, ProductView[]> {
     this.products = deps.products;
   }
 
-  async execute(): Promise<ProductView[]> {
-    return (await this.products.list()).map(toProductView);
+  async execute(query: ListQuery): Promise<Page<ProductView>> {
+    const { items, total } = await this.products.list(query);
+    return buildPage(items.map(toProductView), query, total);
   }
 }
 ```
@@ -254,8 +258,8 @@ class InMemoryProductRepository implements ProductRepository {
     this.items.push(product);
   }
 
-  async list(): Promise<Product[]> {
-    return this.items;
+  async list(): Promise<{ items: Product[]; total: number }> {
+    return { items: [...this.items], total: this.items.length };
   }
 }
 
@@ -313,6 +317,7 @@ las reglas del negocio: que el precio no sea negativo lo decide la entidad, en u
 
 ```ts
 import { z } from "zod";
+import type { ListSpec } from "../http/list-query.ts";
 
 /** Solo la forma de la petición. Las reglas del negocio las comprueba la entidad. */
 export const createProductSchema = z
@@ -337,8 +342,9 @@ import type { CreateProductInput } from "../../use-cases/products/create-product
 import type { ProductView } from "../../use-cases/products/product-view.ts";
 import type { UseCase } from "../../use-cases/use-case.ts";
 import { type Controller, created, ok } from "../http/http.ts";
+import { parseListQuery } from "../http/list-query.ts";
 import { parseBody } from "../http/parse-body.ts";
-import { createProductSchema } from "../schemas/product.schemas.ts";
+import { createProductSchema, productListSpec } from "../schemas/product.schemas.ts";
 
 export interface ProductsControllerDeps {
   createProduct: UseCase<CreateProductInput, ProductView>;
@@ -351,7 +357,8 @@ export function createProductsController(deps: ProductsControllerDeps) {
     return created({ product });
   };
 
-  const list: Controller = async () => ok({ products: await deps.listProducts.execute() });
+  const list: Controller = async (request) =>
+    ok(await deps.listProducts.execute(parseListQuery(request.query, productListSpec)));
 
   return { create, list };
 }
@@ -447,6 +454,7 @@ datos, y su trabajo es convertir entre filas y entidades.
 import { AppError } from "../../entities/errors/app-error.ts";
 import { Product } from "../../entities/product.ts";
 import { Prisma, type PrismaClient } from "../../generated/prisma/client.ts";
+import type { ListQuery } from "../../use-cases/pagination/pagination.ts";
 import type { ProductRepository } from "../../use-cases/products/ports/product.repository.ts";
 
 export class PrismaProductRepository implements ProductRepository {
@@ -475,9 +483,21 @@ export class PrismaProductRepository implements ProductRepository {
     }
   }
 
-  async list(): Promise<Product[]> {
-    const rows = await this.prisma.product.findMany({ orderBy: { name: "asc" } });
-    return rows.map((row) =>
+  async list(query: ListQuery): Promise<{ items: Product[]; total: number }> {
+    const where = toWhere(query); // q con escapeLike y filtros: ver "Listado" más abajo
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where,
+        orderBy: [
+          ...query.sort.map(({ field, direction }) => ({ [field]: direction })),
+          { id: "asc" },
+        ],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    const items = rows.map((row) =>
       Product.restore({
         publicId: row.publicId,
         name: row.name,
@@ -485,6 +505,7 @@ export class PrismaProductRepository implements ProductRepository {
         createdAt: row.createdAt,
       }),
     );
+    return { items, total };
   }
 }
 ```
@@ -604,6 +625,25 @@ Termina con `npm run verify`. El test de arquitectura confirmará que cada archi
 Sobre **CQRS**: aquí se aplica solo la parte que no cuesta nada, separar los casos de uso que escriben de
 los que leen. No hay un modelo de lectura aparte ni otra base de datos. Si una consulta llegara a
 necesitarlos, se cambiaría ese caso de uso y su puerto sin tocar los de escritura.
+
+## Listado
+
+`GET /products` usa el contrato común de listados (`page`, `pageSize`, `sort`, `q`, `filter[...]` y la respuesta
+`{ data, meta }`; ver [`list-contract.md`](./list-contract.md)). La funcionalidad solo declara su **lista blanca**, junto al
+esquema de entrada (`src/interface-adapters/schemas/product.schemas.ts`):
+
+```ts
+export const productListSpec: ListSpec = {
+  sortable: ["createdAt", "name", "priceCents"], // createdAt y todos los campos
+  defaultSort: [{ field: "createdAt", direction: "asc" }],
+  filters: { createdAt: { type: "date-range" } }, // más cada boolean y cada datetime del módulo
+};
+```
+
+`add` la deriva de los campos: se ordena por `createdAt` y por cada campo; `q` busca en los campos `string` (y si no
+hay ninguno, `searchable: false` y `q` es un 400); se filtra por `createdAt`, los `datetime` (rango) y los `boolean`.
+Los `int` se ordenan pero no se filtran. Cualquier otra cosa es un 400. El repositorio traduce `q` con `escapeLike`
+(los `%` y `_` son texto) y desempata siempre por `id`. El controlador solo hace `ok(await deps.listProducts.execute(parseListQuery(request.query, productListSpec)))`.
 
 ## Lista de comprobación
 

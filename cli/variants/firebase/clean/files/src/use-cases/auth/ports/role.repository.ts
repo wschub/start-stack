@@ -1,3 +1,4 @@
+import type { ListQuery } from "../../pagination/pagination.ts";
 import type { Role } from "../../../entities/role.ts";
 
 export interface RoleRepository {
@@ -11,6 +12,11 @@ export interface RoleRepository {
   findByName(name: string): Promise<Role | null>;
   /** Todos los roles: primero los de sistema y después el resto por nombre. */
   list(): Promise<Role[]>;
+  /**
+   * Página de roles según la consulta. Filtros: `isSystem` (booleano); `q` busca en nombre y descripción.
+   * Ordenables: name, createdAt, updatedAt, isSystem.
+   */
+  search(query: ListQuery): Promise<{ items: Role[]; total: number }>;
   findByUser(userPublicId: string): Promise<Role[]>;
   /** Sustituye los roles del usuario por los indicados. */
   setUserRoles(userPublicId: string, rolePublicIds: readonly string[]): Promise<void>;

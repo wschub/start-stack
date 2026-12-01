@@ -34,6 +34,7 @@ import { requireAuth } from "./frameworks/express/middlewares/require-auth.ts";
 import { createPermissionGuard } from "./frameworks/express/middlewares/require-permission.ts";
 import { createRolesRouter } from "./frameworks/express/routes/roles.routes.ts";
 import { USERS_PERMISSIONS } from "./use-cases/users/permissions.ts";
+import { UpdateUserProfile } from "./use-cases/users/update-user-profile.use-case.ts";
 import { ChangeUserStatus } from "./use-cases/users/change-user-status.use-case.ts";
 import { GetUser } from "./use-cases/users/get-user.use-case.ts";
 import { ListUsers } from "./use-cases/users/list-users.use-case.ts";
@@ -95,15 +96,15 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     checkPermission: new CheckPermission({ registry: permissions, getUserAccess }),
   });
 
+  const updateUserProfile = new UpdateUserProfile({ users });
   const authRouter = createAuthRouter({
     registerUser: new RegisterUser({
       users,
       requireEmailVerified: env.FIREBASE_REQUIRE_EMAIL_VERIFIED,
     }),
-    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
     getUserAccess,
     authenticate,
-    authorize,
+    updateUserProfile,
     verifyIdentity: new VerifyIdentity({ accessTokens: identity }),
     publicRegistration: env.PUBLIC_REGISTRATION,
   });
@@ -131,6 +132,8 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
       guard: new ProtectSuperAdmins({ getUserAccess }),
       accounts: new SyncAccountStatus({ identity, onError: logSyncFailure }),
     }),
+    updateUserProfile,
+    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
   });
 
   // start-stack:wiring

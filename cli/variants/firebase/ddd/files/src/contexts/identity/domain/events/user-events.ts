@@ -23,3 +23,13 @@ export interface UserStatusChanged extends DomainEvent {
   readonly lastName: string;
   readonly status: "ACTIVE" | "INACTIVE";
 }
+
+/** Cambió el perfil (nombre, apellido, país, teléfono o idioma). Lleva el estado completo, como los demás. */
+export interface UserProfileUpdated extends DomainEvent {
+  readonly name: "user.profile_updated";
+  readonly userId: string;
+  readonly email: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly status: "ACTIVE" | "INACTIVE";
+}
