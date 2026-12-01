@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GroupToggle } from "./group-toggle";
 import type { PermissionGroup } from "@/lib/api/types";
 
 interface Props {
@@ -51,10 +52,10 @@ export function PermissionPicker({ groups, value, onChange, loading, disabled, u
           <fieldset key={group.module} className="flex flex-col gap-2">
             <legend className="mb-1 flex w-full items-center justify-between gap-2 text-sm font-medium">
               <label className="flex items-center gap-2">
-                <Checkbox
-                  checked={all ? true : count > 0 ? "indeterminate" : false}
+                <GroupToggle
+                  state={all ? true : count > 0 ? "mixed" : false}
                   disabled={disabled}
-                  onCheckedChange={(checked) => toggle(keys, checked === true)}
+                  onToggle={() => toggle(keys, !all)}
                   aria-label={t("roles.sheet.selectGroup", { module: moduleLabel(group.module) })}
                 />
                 {moduleLabel(group.module)}

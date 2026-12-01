@@ -164,6 +164,23 @@ deshabilitadas redirigen a `/login`. **Si la configuración no se puede leer, la
 - Los campos de contraseña llevan mostrar/ocultar y `autocomplete` correcto (`username`, `current-password`,
   `new-password`); todos los códigos de error se traducen (nunca se enseña el código en crudo).
 
+## Cambio obligatorio de contraseña
+
+Con jwt, el usuario que crea un administrador (`POST /users`) nace con `mustChangePassword: true`. Mientras la tenga, la API solo
+deja usar `GET /auth/me`, el cambio de contraseña, el refresh y cerrar sesión (el resto responde `403 PASSWORD_CHANGE_REQUIRED`).
+El frontend lo refleja así:
+
+- **Guard global:** si el usuario de la sesión tiene `mustChangePassword === true` (ausente = `false`, como en Firebase), toda
+  ruta protegida redirige a `/change-password`, una pantalla propia sin menú lateral que reutiliza el formulario de cambio del
+  perfil (la contraseña «actual» es la inicial que dio el administrador) y tiene siempre a la vista «Cerrar sesión». Al cambiarla,
+  el token nuevo sustituye al de memoria, la marca pasa a `false` en el store y se entra al panel. El login con la marca va directo.
+- **403 `PASSWORD_CHANGE_REQUIRED`** (p. ej. un administrador pone la marca con la sesión abierta): el 403 existente relee
+  `/auth/me` (permitido), el store recibe la marca y el guard entra en juego. No se trata como «perdí un permiso»: no hay
+  redirección a `/403` y la relectura es una sola (no hay bucle).
+- **Administración:** el Sheet de alta avisa (solo con `authProvider = jwt`) de que el usuario deberá cambiar su contraseña, y la
+  tabla tiene la columna oculta por defecto «Cambio de clave pendiente», que solo se ofrece si el listado trae el campo. Las
+  columnas de `DataTable` admiten `defaultHidden` y `availableWhen(rows)` en su `meta`.
+
 ## Roles y permisos
 
 `/roles` (permiso `roles:read`; crear, editar y borrar piden `roles:manage`) usa los mismos componentes que usuarios:

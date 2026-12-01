@@ -26,5 +26,11 @@ export function useRoles() {
     queryFn: ({ signal }) =>
       api.list<Role>("/roles", { page: 1, pageSize: 100, sort: [{ field: "name" }] }, signal),
   });
-  return { roles: query.data?.data ?? [], isLoading: allowed && query.isPending, allowed };
+  return {
+    roles: query.data?.data ?? [],
+    isLoading: allowed && query.isPending,
+    /** La lista no se pudo cargar: sin ella no se pueden traducir nombres de rol a ids. */
+    failed: allowed && query.isError,
+    allowed,
+  };
 }

@@ -59,6 +59,14 @@ export const routes: RouteObject[] = [
       {
         element: <RequireAuth />,
         children: [
+          // Cambio obligatorio: pantalla propia, sin menú lateral.
+          {
+            path: "change-password",
+            lazy: page(
+              () => import("@/features/auth/pages/change-password-page"),
+              "ChangePasswordPage",
+            ),
+          },
           {
             element: <AppLayout />,
             children: [

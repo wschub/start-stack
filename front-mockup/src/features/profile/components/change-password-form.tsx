@@ -26,7 +26,7 @@ interface Values {
 }
 
 /** Cambio de contraseña (solo si `/auth/config` dice `passwordChange`). Las demás sesiones se cierran. */
-export function ChangePasswordForm() {
+export function ChangePasswordForm({ onChanged }: { onChanged?: () => void }) {
   const { t } = useTranslation();
   const services = useServices();
   const [failure, setFailure] = useState<string | null>(null);
@@ -61,7 +61,12 @@ export function ChangePasswordForm() {
         newPassword: values.newPassword,
       });
       form.reset(empty);
+      // La marca de cambio obligatorio, si la había, ya no vale: el store lo sabe sin releer /auth/me.
+      const user = services.session.getState().user;
+      if (user?.mustChangePassword)
+        services.session.getState().setUser({ ...user, mustChangePassword: false });
       setDone(true);
+      onChanged?.();
     } catch (error) {
       setFailure(applyApiError(form, error));
     }

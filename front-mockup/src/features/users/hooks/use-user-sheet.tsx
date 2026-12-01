@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
+import { useAuthConfig } from "@/app/auth-config";
 import { useCan, useSession } from "@/app/hooks";
 import { useResourceSheet, type FieldFailure, type ResourceMode } from "@/components/data-table";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -49,8 +50,11 @@ const EMPTY: UserFormValues = {
 /** El único Sheet de la página de usuarios: crear (users:manage) y editar (users:update). */
 export function useUserSheet() {
   const { t } = useTranslation();
-  const { roles, allowed: canReadRoles, isLoading: rolesLoading } = useRoles();
+  const { roles, allowed: canReadRoles, isLoading: rolesLoading, failed: rolesFailed } = useRoles();
   const can = useCan();
+  const { config } = useAuthConfig();
+  // Con jwt el administrador da la contraseña inicial y el usuario deberá cambiarla al entrar.
+  const jwt = config.authProvider === "jwt";
   // Asignar roles pide los dos permisos: `roles:assign` para guardar y `roles:read` para listarlos.
   const canAssignRoles = canReadRoles && can("roles:assign");
   const self = useSession((state) => state.user);
@@ -138,18 +142,22 @@ export function useUserSheet() {
           status: values.active ? "ACTIVE" : "INACTIVE",
         });
       }
-      // Tercero y último: los roles, solo si cambió el conjunto (y la lista de roles ya cargó).
-      if (canAssignRoles && !rolesLoading) {
+      // Tercero y último: los roles, solo si cambió el conjunto. Sin la lista de roles (cargando, fallida o
+      // demasiado larga) no se pueden traducir nombres a ids: guardar así reemplazaría los roles del usuario
+      // por una lista incompleta, así que se bloquea con un aviso en vez de enviar nada.
+      if (canAssignRoles) {
         const before = new Set(row.roles);
         const after = new Set(values.roleNames);
         const changed = before.size !== after.size || [...after].some((name) => !before.has(name));
         if (changed) {
-          const roleIds = roles.filter((role) => after.has(role.name)).map((role) => role.publicId);
-          await setRoles.mutateAsync({
-            id: row.publicId,
-            roleIds,
-            roleNames: [...after],
+          const roleIds = [...after].flatMap((name) => {
+            const role = roles.find((candidate) => candidate.name === name);
+            return role ? [role.publicId] : [];
           });
+          if (rolesLoading || rolesFailed || roleIds.length !== after.size) {
+            throw new ApiError(0, "ROLES_NOT_LOADED", "The role list is not available");
+          }
+          await setRoles.mutateAsync({ id: row.publicId, roleIds, roleNames: [...after] });
         }
       }
     },
@@ -260,6 +268,11 @@ export function useUserSheet() {
                 </FormItem>
               )}
             />
+          ) : null}
+          {mode === "create" && jwt ? (
+            <p role="note" className="text-muted-foreground text-sm">
+              {t("users.sheet.mustChangeNote")}
+            </p>
           ) : null}
           {mode === "edit" && canAssignRoles ? (
             <FormField

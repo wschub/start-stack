@@ -165,6 +165,23 @@ hidden) and keeps working.
 - Password fields have show/hide and correct `autocomplete` (`username`, `current-password`, `new-password`); every
   error code is translated (the raw code is never shown).
 
+## Mandatory password change
+
+With jwt, a user created by an administrator (`POST /users`) is born with `mustChangePassword: true`. While set, the API only
+allows `GET /auth/me`, the password change, refresh and sign-out (everything else answers `403 PASSWORD_CHANGE_REQUIRED`). The
+frontend reflects it like this:
+
+- **Global guard:** if the session user has `mustChangePassword === true` (absent = `false`, as with Firebase), every protected
+  route redirects to `/change-password`, a screen of its own without the sidebar that reuses the profile's change form (the
+  "current" password is the initial one the administrator gave) and always shows "Sign out". On success the new token replaces
+  the in-memory one, the flag becomes `false` in the store and the dashboard opens. Signing in with the flag goes straight there.
+- **403 `PASSWORD_CHANGE_REQUIRED`** (e.g. an administrator sets the flag while the session is open): the existing 403 handler
+  re-reads `/auth/me` (allowed), the store receives the flag and the guard kicks in. It is not treated as "lost a permission":
+  no redirect to `/403`, and the re-read happens once (no loop).
+- **Administration:** the create Sheet warns (only with `authProvider = jwt`) that the user will have to change their password,
+  and the table has the "Password change pending" column, hidden by default and offered only if the list carries the field.
+  `DataTable` columns support `defaultHidden` and `availableWhen(rows)` in their `meta`.
+
 ## Roles and permissions
 
 `/roles` (permission `roles:read`; create, edit and delete need `roles:manage`) reuses the users building blocks: a

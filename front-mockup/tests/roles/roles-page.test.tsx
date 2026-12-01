@@ -105,9 +105,11 @@ describe("crear y editar (Sheet)", () => {
     await userEvent.click(within(dialog).getByRole("checkbox", { name: /Ver usuarios/ }));
     expect(within(dialog).getByText("2 de 6 permisos seleccionados")).toBeVisible();
     // Quitar uno deja el grupo en «indeterminado».
-    expect(
-      within(dialog).getByRole("checkbox", { name: "Seleccionar todo en Usuarios" }),
-    ).toHaveAttribute("aria-checked", "mixed");
+    const group = within(dialog).getByRole("checkbox", { name: "Seleccionar todo en Usuarios" });
+    expect(group).toHaveAttribute("aria-checked", "mixed");
+    // El estado mixto se dibuja con un guion, no con el check del estado completo.
+    expect(group.querySelector("svg.lucide-minus")).not.toBeNull();
+    expect(group.querySelector("svg.lucide-check")).toBeNull();
   });
 
   it("crea el rol con sus permisos, cierra el panel y la fila aparece", async () => {

@@ -12,13 +12,22 @@ function SessionLoading() {
   );
 }
 
+export const CHANGE_PASSWORD_PATH = "/change-password";
+
 /** Ruta que exige sesión: sin ella, al login (recordando a dónde iba). */
 export function RequireAuth() {
   const status = useSession((state) => state.status);
   const location = useLocation();
 
+  // `mustChangePassword` ausente = false (Firebase no tiene la marca).
+  const mustChange = useSession((state) => state.user?.mustChangePassword === true);
+
   if (status === "loading") return <SessionLoading />;
   if (status === "anonymous") return <Navigate to="/login" state={{ from: location }} replace />;
+  // Con la marca, TODA ruta protegida lleva a la pantalla de cambio (salvo ella misma).
+  if (mustChange && location.pathname !== CHANGE_PASSWORD_PATH) {
+    return <Navigate to={CHANGE_PASSWORD_PATH} replace />;
+  }
   return <Outlet />;
 }
 

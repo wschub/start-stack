@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { createColumns, type SelectOption } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
 import type { UserListItem } from "@/lib/api/types";
 import { USER_STATUSES, usersResource } from "../resource";
 import { useRoles } from "./use-user-queries";
@@ -61,6 +62,16 @@ export function useUserColumns() {
             label: t(`users.status.${status}`),
           })),
         },
+      }),
+      // Solo jwt: el campo no existe con Firebase, así que la columna solo se ofrece si la API lo trae.
+      col.custom("mustChangePassword", {
+        label: t("users.columns.mustChangePassword"),
+        defaultHidden: true,
+        availableWhen: (rows) => rows.some((user) => user.mustChangePassword !== undefined),
+        render: (user) =>
+          user.mustChangePassword ? (
+            <Badge variant="outline">{t("users.columns.mustChangePassword")}</Badge>
+          ) : null,
       }),
       col.date("createdAt", {
         label: t("users.columns.createdAt"),

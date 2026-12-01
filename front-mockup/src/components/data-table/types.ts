@@ -59,6 +59,10 @@ declare module "@tanstack/react-table" {
     filter?: FilterDeclaration;
     /** `false` para que no aparezca en el menú de columnas visibles. */
     hideable?: boolean;
+    /** Oculta hasta que la persona la active en el menú de columnas (si ya eligió, manda su elección). */
+    defaultHidden?: boolean;
+    /** Si devuelve `false` con las filas actuales, la columna ni se ofrece (p. ej. el campo no viene en la API). */
+    availableWhen?: (rows: TData[]) => boolean;
   }
 }
 

@@ -339,12 +339,19 @@ export function createBackend() {
     const email = bearer ? state.tokens.get(bearer) : undefined;
     return accounts.find((a) => a.email === email) ?? null;
   };
-  const guard = (request: Request, permission?: string) => {
+  const guard = (
+    request: Request,
+    permission?: string,
+    options: { allowPending?: boolean } = {},
+  ) => {
     state.languages.push(request.headers.get("accept-language"));
     const bearer = request.headers.get("authorization")?.replace(/^Bearer /, "");
     if (bearer && stale.has(bearer)) return { error: problem(401, "PASSWORD_CHANGED") };
     const account = accountOf(request);
     if (!account) return { error: problem(401, "UNAUTHENTICATED") };
+    // Con la marca de cambio obligatorio solo pasan /auth/me, el cambio de contraseña, refresh y logout.
+    if (account.me.user.mustChangePassword && !options.allowPending)
+      return { error: problem(403, "PASSWORD_CHANGE_REQUIRED") };
     if (permission && !account.me.permissions.includes(permission)) {
       return { error: problem(403, "FORBIDDEN") };
     }
@@ -389,7 +396,7 @@ export function createBackend() {
 
     http.get(`${API}/auth/me`, ({ request }) => {
       state.requests.push({ method: "GET", path: "/auth/me", search: "" });
-      const { account, error } = guard(request);
+      const { account, error } = guard(request, undefined, { allowPending: true });
       return error ?? HttpResponse.json(account!.me);
     }),
 
@@ -488,7 +495,7 @@ export function createBackend() {
     }),
 
     http.post(`${API}/auth/password/change`, async ({ request }) => {
-      const { account, error } = guard(request);
+      const { account, error } = guard(request, undefined, { allowPending: true });
       if (error) return error;
       const body = (await request.json()) as { currentPassword: string; newPassword: string };
       state.requests.push({ method: "POST", path: "/auth/password/change", search: "" });
@@ -501,6 +508,7 @@ export function createBackend() {
       if (body.newPassword.length < 12 || body.newPassword.length > 128)
         return problem(400, "VALIDATION_ERROR", [{ field: "newPassword", code: "WEAK_PASSWORD" }]);
       account!.password = body.newPassword;
+      account!.me = { ...account!.me, user: { ...account!.me.user, mustChangePassword: false } };
       // Los access tokens anteriores dejan de valer; el de esta sesión nueva sí.
       for (const [token, email] of state.tokens) if (email === account!.email) stale.add(token);
       return HttpResponse.json({
@@ -561,6 +569,8 @@ export function createBackend() {
         firstName: body.firstName,
         lastName: body.lastName,
         createdAt: new Date().toISOString(),
+        // El alta por un administrador deja la marca de cambio obligatorio (jwt).
+        mustChangePassword: true,
       };
       usersState.items.push(user);
       return HttpResponse.json({ user }, { status: 201 });
@@ -755,6 +765,10 @@ export function createBackend() {
   return {
     handlers,
     state,
+    /** El administrador pone (o quita) la marca de cambio obligatorio a esa cuenta, con su sesión abierta. */
+    requirePasswordChange(account: Account, on = true) {
+      account.me = { ...account.me, user: { ...account.me.user, mustChangePassword: on } };
+    },
     /** Deja la cookie de refresh como si esa cuenta ya hubiera entrado en una visita anterior. */
     signInCookie(account: Account) {
       state.cookie = account.email;

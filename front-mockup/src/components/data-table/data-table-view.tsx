@@ -121,9 +121,15 @@ export function DataTableView<Row>({
 }: DataTableViewProps<Row>) {
   const { t } = useTranslation();
   const visibilityKey = `table:${tableId}:columns`;
-  const [visibility, setVisibility] = useState<VisibilityState>(() =>
-    readVisibility(visibilityKey),
-  );
+  const [visibility, setVisibility] = useState<VisibilityState>(() => {
+    // Las columnas «ocultas por defecto» parten ocultas; lo que la persona ya eligió manda.
+    const defaults = Object.fromEntries(
+      columns.flatMap((column) =>
+        column.meta?.defaultHidden && column.id ? [[column.id, false] as const] : [],
+      ),
+    );
+    return { ...defaults, ...readVisibility(visibilityKey) };
+  });
   const [selection, setSelection] = useState<RowSelectionState>({});
 
   // La selección vale para la página que se ve: cambiar de página, orden o filtro la vacía.
@@ -170,8 +176,10 @@ export function DataTableView<Row>({
       header: () => <span className="sr-only">{t("table.actions")}</span>,
       cell: RowActionsCell,
     };
-    return [...(hasBulk ? [select] : []), ...columns, ...(hasRowActions ? [actions] : [])];
-  }, [columns, hasRowActions, hasBulk, t]);
+    // Una columna con `availableWhen` solo existe si las filas actuales lo permiten.
+    const offered = columns.filter((column) => column.meta?.availableWhen?.(rows) ?? true);
+    return [...(hasBulk ? [select] : []), ...offered, ...(hasRowActions ? [actions] : [])];
+  }, [columns, rows, hasRowActions, hasBulk, t]);
 
   // Aviso conocido de React Compiler con TanStack Table; la aplicación no usa el compilador.
   // eslint-disable-next-line react-hooks/incompatible-library

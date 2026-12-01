@@ -95,6 +95,8 @@ export const es: Shape<typeof en> = {
     saving: "Guardando…",
   },
   apiErrors: {
+    ROLES_NOT_LOADED:
+      "No se pudo cargar la lista de roles: los roles no se han guardado. Inténtalo de nuevo.",
     ROLE_NAME_TAKEN: "Ya existe un rol con ese nombre.",
     SYSTEM_ROLE_IMMUTABLE: "Los roles de sistema no se pueden editar ni eliminar.",
     UNKNOWN_PERMISSION: "Estos permisos no existen:",
@@ -130,6 +132,7 @@ export const es: Shape<typeof en> = {
   },
   users: {
     columns: {
+      mustChangePassword: "Cambio de clave pendiente",
       email: "Correo",
       name: "Nombre",
       roles: "Roles",
@@ -148,6 +151,7 @@ export const es: Shape<typeof en> = {
       cannotBulk: "No puedes desactivar tu propia cuenta ni la de un superadministrador",
     },
     sheet: {
+      mustChangeNote: "El usuario deberá cambiar su contraseña al iniciar sesión.",
       name: "usuario",
       email: "Correo electrónico",
       emailReadonly: "El correo no se puede cambiar.",
@@ -281,6 +285,12 @@ export const es: Shape<typeof en> = {
       new: "Contraseña nueva",
       submit: "Cambiar contraseña",
       changed: "Contraseña cambiada.",
+    },
+    forced: {
+      title: "Debes cambiar tu contraseña",
+      description:
+        "Un administrador creó tu cuenta con una contraseña inicial. Escríbela como contraseña actual y elige una nueva para continuar.",
+      logout: "Cerrar sesión",
     },
     noPermissions: {
       title: "Tu cuenta aún no tiene permisos",

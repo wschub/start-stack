@@ -124,14 +124,27 @@ export function createColumns<Row>() {
        */
       custom: (
         id: string,
-        options: { label: string; sortBy?: S; hideable?: boolean; render: (row: Row) => ReactNode },
+        options: {
+          label: string;
+          sortBy?: S;
+          hideable?: boolean;
+          defaultHidden?: boolean;
+          availableWhen?: (rows: Row[]) => boolean;
+          render: (row: Row) => ReactNode;
+        },
       ): ColumnDef<Row, unknown> => ({
         id,
         header: options.label,
         cell: ({ row }) => options.render(row.original),
         enableSorting: options.sortBy !== undefined,
         enableHiding: options.hideable !== false,
-        meta: { label: options.label, sortField: options.sortBy, hideable: options.hideable },
+        meta: {
+          label: options.label,
+          sortField: options.sortBy,
+          hideable: options.hideable,
+          defaultHidden: options.defaultHidden,
+          availableWhen: options.availableWhen,
+        },
       }),
 
       boolean: <K extends Key>(key: K, options: Opts<K>) =>

@@ -91,6 +91,7 @@ export const en = {
     saving: "Saving…",
   },
   apiErrors: {
+    ROLES_NOT_LOADED: "The role list could not be loaded: roles were not saved. Try again.",
     ROLE_NAME_TAKEN: "A role with that name already exists.",
     SYSTEM_ROLE_IMMUTABLE: "System roles cannot be edited or deleted.",
     UNKNOWN_PERMISSION: "These permissions do not exist:",
@@ -126,6 +127,7 @@ export const en = {
   },
   users: {
     columns: {
+      mustChangePassword: "Password change pending",
       email: "Email",
       name: "Name",
       roles: "Roles",
@@ -144,6 +146,7 @@ export const en = {
       cannotBulk: "You cannot deactivate your own account or a super administrator's",
     },
     sheet: {
+      mustChangeNote: "The user will have to change their password when signing in.",
       name: "user",
       email: "Email",
       emailReadonly: "The email cannot be changed.",
@@ -277,6 +280,12 @@ export const en = {
       new: "New password",
       submit: "Change password",
       changed: "Password changed.",
+    },
+    forced: {
+      title: "You must change your password",
+      description:
+        "An administrator created your account with an initial password. Enter it as the current password and choose a new one to continue.",
+      logout: "Sign out",
     },
     noPermissions: {
       title: "Your account has no permissions yet",
