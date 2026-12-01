@@ -16,4 +16,9 @@ export interface AuthProvider extends TokenSource {
   login(credentials: Credentials): Promise<LoginResponse>;
   /** Cierra la sesión (en el servidor y en memoria). Nunca falla: la sesión local se descarta siempre. */
   logout(): Promise<void>;
+  /**
+   * Sustituye el access token en memoria. Lo usa el cambio de contraseña: el servidor cierra las demás
+   * sesiones y devuelve una nueva para este dispositivo (la cookie de refresh la gestiona el navegador).
+   */
+  adoptAccessToken(accessToken: string): void;
 }

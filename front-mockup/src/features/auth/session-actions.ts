@@ -1,5 +1,6 @@
 import type { Services } from "@/app/services";
 import type { MeResponse } from "@/lib/api/types";
+import { applyProfileLanguage } from "@/i18n/profile-language";
 import type { Credentials } from "./auth-provider";
 
 /** Pide el perfil con roles y permisos y lo deja en el store. */
@@ -23,6 +24,8 @@ export async function restoreSession(services: Services): Promise<void> {
 export async function login(services: Services, credentials: Credentials): Promise<void> {
   await services.auth.login(credentials);
   await loadSession(services);
+  const user = services.session.getState().user;
+  if (user) applyProfileLanguage(user.locale);
 }
 
 export async function logout(services: Services): Promise<void> {

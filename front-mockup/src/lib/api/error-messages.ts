@@ -12,5 +12,9 @@ export function apiErrorText(code: string): string {
 }
 
 export function errorText(error: unknown): string {
-  return apiErrorText(error instanceof ApiError ? error.code : "UNKNOWN");
+  if (error instanceof ApiError) {
+    // Un límite de peticiones se dice igual venga con el código que venga (un proxy puede cambiarlo).
+    return apiErrorText(error.status === 429 ? "TOO_MANY_REQUESTS" : error.code);
+  }
+  return apiErrorText("UNKNOWN");
 }

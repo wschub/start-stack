@@ -3,7 +3,10 @@ import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
+import { Link } from "react-router";
+import { useAuthConfig } from "@/app/auth-config";
 import { useServices } from "@/app/hooks";
+import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -38,6 +41,7 @@ function messageKey(error: unknown): string {
 export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
   const { t } = useTranslation();
   const services = useServices();
+  const { config } = useAuthConfig();
   const [failure, setFailure] = useState<string | null>(null);
   // El esquema se crea con los textos del idioma actual: así los mensajes salen ya traducidos.
   const schema = useMemo(
@@ -100,7 +104,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
                 <FormItem>
                   <FormLabel>{t("auth.login.password")}</FormLabel>
                   <FormControl>
-                    <Input type="password" autoComplete="current-password" {...field} />
+                    <PasswordInput autoComplete="current-password" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -114,6 +118,19 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? t("common.loading") : t("auth.login.submit")}
             </Button>
+            {config.passwordReset ? (
+              <Link to="/forgot-password" className="text-center text-sm underline">
+                {t("account.login.forgot")}
+              </Link>
+            ) : null}
+            {config.publicRegistration ? (
+              <p className="text-muted-foreground text-center text-sm">
+                {t("account.login.noAccount")}{" "}
+                <Link to="/register" className="text-foreground underline">
+                  {t("account.login.register")}
+                </Link>
+              </p>
+            ) : null}
           </form>
         </Form>
       </CardContent>

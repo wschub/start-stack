@@ -9,6 +9,8 @@ export interface SessionState {
   roles: string[];
   permissions: string[];
   setSession(me: MeResponse): void;
+  /** Actualiza solo los datos del usuario (p. ej. tras editar el perfil); roles y permisos no cambian. */
+  setUser(user: User): void;
   clear(): void;
 }
 
@@ -26,6 +28,7 @@ export function createSessionStore(): StoreApi<SessionState> {
         roles: me.roles,
         permissions: me.permissions,
       }),
+    setUser: (user) => set({ user }),
     clear: () => set({ status: "anonymous", user: null, roles: [], permissions: [] }),
   }));
 }

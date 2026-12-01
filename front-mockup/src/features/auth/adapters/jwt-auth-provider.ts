@@ -59,6 +59,10 @@ export function createJwtAuthProvider(options: JwtAuthOptions): AuthProvider {
   return {
     getAccessToken: () => accessToken,
 
+    adoptAccessToken(token: string) {
+      accessToken = token;
+    },
+
     refresh() {
       inflight ??= renew().finally(() => {
         inflight = null;

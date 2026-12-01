@@ -1,7 +1,7 @@
 import { ShieldCheck, UserCheck, UserX, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useCan } from "@/app/hooks";
-import { PageHeader } from "@/components/layout/page-header";
+import { useCan, useSession } from "@/app/hooks";
+import { PageHeader, PlaceholderCard } from "@/components/layout/page-header";
 import { KpiCard } from "../components/kpi-card";
 import { useTotal } from "../hooks/use-total";
 
@@ -11,6 +11,7 @@ export function DashboardPage() {
   const can = useCan();
   const readUsers = can("users:read");
   const readRoles = can("roles:read");
+  const hasNoPermissions = useSession((state) => state.permissions.length === 0);
 
   const users = useTotal("/users", undefined, readUsers);
   const active = useTotal("/users", { status: "ACTIVE" }, readUsers);
@@ -27,6 +28,19 @@ export function DashboardPage() {
       failed={query.isError}
     />
   );
+
+  if (hasNoPermissions) {
+    // Cuenta recién registrada: existe, pero nadie le ha dado un rol todavía.
+    return (
+      <>
+        <PageHeader title={t("pages.dashboard.title")} />
+        <PlaceholderCard>
+          <p className="text-foreground font-medium">{t("account.noPermissions.title")}</p>
+          <p>{t("account.noPermissions.description")}</p>
+        </PlaceholderCard>
+      </>
+    );
+  }
 
   return (
     <>

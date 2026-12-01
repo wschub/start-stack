@@ -9,6 +9,8 @@ export interface User {
   mobilePhone: string | null;
   locale: string;
   status: "ACTIVE" | "INACTIVE" | string;
+  /** Debe cambiar la contraseña antes de seguir (solo jwt). Ausente = `false`. */
+  mustChangePassword?: boolean;
   createdAt: string;
 }
 
@@ -48,3 +50,19 @@ export interface MeResponse {
   roles: string[];
   permissions: string[];
 }
+
+/** Respuesta de `GET /auth/config`: qué admite este backend (pública). */
+export interface AuthConfig {
+  authProvider: "jwt" | "firebase";
+  publicRegistration: boolean;
+  passwordReset: boolean;
+  passwordChange: boolean;
+}
+
+/** Si no se puede leer la configuración, la app se queda con lo mínimo: solo iniciar sesión. */
+export const FALLBACK_AUTH_CONFIG: AuthConfig = {
+  authProvider: "jwt",
+  publicRegistration: false,
+  passwordReset: false,
+  passwordChange: false,
+};

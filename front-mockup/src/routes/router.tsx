@@ -1,7 +1,11 @@
 import type { ComponentType } from "react";
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from "react-router";
 import { AppLayout } from "@/components/layout/app-layout";
-import { RequireAuth, RequirePermission } from "@/features/auth/components/guards";
+import {
+  RequireAuth,
+  RequireAuthConfig,
+  RequirePermission,
+} from "@/features/auth/components/guards";
 import { RouteLoading } from "./route-loading";
 
 /**
@@ -24,6 +28,34 @@ export const routes: RouteObject[] = [
     HydrateFallback: RouteLoading,
     children: [
       { path: "login", lazy: page(() => import("@/features/auth/pages/login-page"), "LoginPage") },
+      {
+        element: <RequireAuthConfig flag="publicRegistration" />,
+        children: [
+          {
+            path: "register",
+            lazy: page(() => import("@/features/auth/pages/register-page"), "RegisterPage"),
+          },
+        ],
+      },
+      {
+        element: <RequireAuthConfig flag="passwordReset" />,
+        children: [
+          {
+            path: "forgot-password",
+            lazy: page(
+              () => import("@/features/auth/pages/forgot-password-page"),
+              "ForgotPasswordPage",
+            ),
+          },
+          {
+            path: "reset-password",
+            lazy: page(
+              () => import("@/features/auth/pages/reset-password-page"),
+              "ResetPasswordPage",
+            ),
+          },
+        ],
+      },
       {
         element: <RequireAuth />,
         children: [

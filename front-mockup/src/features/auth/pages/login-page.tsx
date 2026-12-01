@@ -1,32 +1,32 @@
 import { Navigate, useLocation, useNavigate } from "react-router";
+import { useTranslation } from "react-i18next";
 import { useSession } from "@/app/hooks";
-import { LanguageSwitcher } from "@/components/layout/language-switcher";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { APP_NAME } from "@/config";
 import { LoginForm } from "../components/login-form";
+import { AuthShell } from "../components/auth-shell";
 
 interface LocationState {
   from?: { pathname: string; search?: string };
+  /** Aviso de otra pantalla (cuenta creada, contraseña restablecida). */
+  notice?: "registered" | "passwordReset";
 }
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const status = useSession((state) => state.status);
   const navigate = useNavigate();
-  const from = (useLocation().state as LocationState | null)?.from;
-  const destination = from ? `${from.pathname}${from.search ?? ""}` : "/";
+  const state = useLocation().state as LocationState | null;
+  const destination = state?.from ? `${state.from.pathname}${state.from.search ?? ""}` : "/";
 
   if (status === "authenticated") return <Navigate to={destination} replace />;
 
   return (
-    <div className="relative flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="absolute top-4 right-4 flex gap-1">
-        <LanguageSwitcher />
-        <ThemeToggle />
-      </div>
-      <div className="flex w-full max-w-sm flex-col gap-6">
-        <p className="text-center text-lg font-semibold">{APP_NAME}</p>
-        <LoginForm onSuccess={() => void navigate(destination, { replace: true })} />
-      </div>
-    </div>
+    <AuthShell>
+      {state?.notice ? (
+        <p role="status" className="bg-muted rounded-md border p-3 text-sm">
+          {t(`account.notice.${state.notice}`)}
+        </p>
+      ) : null}
+      <LoginForm onSuccess={() => void navigate(destination, { replace: true })} />
+    </AuthShell>
   );
 }

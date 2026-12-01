@@ -137,6 +137,34 @@ filters (`text`, `select`, `boolean`, `date-range`), visible columns, row select
 `useResourceSheet` renders the form through a `ResourcePresenter` (today only the Sheet; a modal or a separate page
 would be another presenter). Limitation: one table per URL (the parameters have no prefix).
 
+## Account: sign-up, password recovery, profile
+
+On start-up the app reads `GET /auth/config` (TanStack Query, once) and only shows what the backend supports:
+`publicRegistration` → `/register` and the "Create one" link; `passwordReset` → `/forgot-password`, `/reset-password`
+and the "Forgot your password?" link; `passwordChange` → the "Change password" section of the profile. Disabled routes
+redirect to `/login`. **If the configuration cannot be read, the app assumes sign-in only** (sign-up and recovery
+hidden) and keeps working.
+
+- **Sign-up** (`/register`): email, password (12–128 characters, no composition rules; the policy is shown), first and
+  last name. `201` → notice and redirect to `/login` **without opening a session**. New accounts have **no roles or
+  permissions**: the dashboard says "your account has no permissions yet" until an administrator assigns a role.
+- **Recovery** (`/forgot-password`): email and method (link or 6-digit code). The answer is always the same whether the
+  account exists or not. **Reset** (`/reset-password?token=…`): the token is read once and removed from the URL with
+  `history.replaceState`; `index.html` has `<meta name="referrer" content="no-referrer">`. A successful reset revokes
+  every session: it goes to the login.
+- **Reset token in development:** the backend sends no email; in development (`NODE_ENV` ≠ `production`) the default
+  notifier writes the link or code to the **backend log** (`revealSecret`). Copy the `token` from there. In production
+  the secret is not logged: replace the notifier (`PasswordResetNotifier`) with a real email provider (SES, Resend,
+  SMTP…) in the backend's composition root.
+- **Profile** (`/profile`): first name, last name and language (`PATCH /auth/me`); email, roles and permissions are
+  read-only. The profile language sets the UI language on sign-in and on save.
+- **Change password** (profile): current + new + confirmation (`POST /auth/password/change`). The response carries a new
+  access token that replaces the in-memory one (the browser manages the refresh cookie); other sessions are closed. A
+  `401 PASSWORD_CHANGED` (the password was changed elsewhere) is resolved by the client's normal refresh: if the cookie
+  is still valid the request is repeated; otherwise the user is asked to sign in again.
+- Password fields have show/hide and correct `autocomplete` (`username`, `current-password`, `new-password`); every
+  error code is translated (the raw code is never shown).
+
 ## shadcn/ui
 
 The components are copied into `src/components/ui` with a pinned version of the shadcn CLI (`shadcn.lock.json`, holding

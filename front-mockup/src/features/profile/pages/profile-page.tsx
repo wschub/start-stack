@@ -1,20 +1,22 @@
 import { useTranslation } from "react-i18next";
+import { useAuthConfig } from "@/app/auth-config";
 import { useSession } from "@/app/hooks";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ChangePasswordForm } from "../components/change-password-form";
+import { ProfileForm } from "../components/profile-form";
 
 /** Perfil de solo lectura: los datos de `GET /auth/me`. */
 export function ProfilePage() {
   const { t, i18n } = useTranslation();
   const { user, roles, permissions } = useSession((state) => state);
+  const { config } = useAuthConfig();
   if (!user) return null;
 
   const rows: [string, string][] = [
-    [t("profile.name"), `${user.firstName} ${user.lastName}`],
     [t("profile.email"), user.email],
     [t("profile.status"), user.status],
-    [t("profile.locale"), user.locale],
     [t("profile.country"), user.countryDefault ?? "—"],
     [t("profile.phone"), user.mobilePhone ?? "—"],
     [
@@ -27,6 +29,8 @@ export function ProfilePage() {
     <>
       <PageHeader title={t("pages.profile.title")} description={t("pages.profile.description")} />
       <div className="grid max-w-3xl gap-4">
+        <ProfileForm />
+        {config.passwordChange ? <ChangePasswordForm /> : null}
         <Card>
           <CardContent className="pt-6">
             <dl className="grid gap-3 sm:grid-cols-[10rem_1fr]">

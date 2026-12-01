@@ -1,4 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router";
+import { useAuthConfig } from "@/app/auth-config";
+import type { AuthConfig } from "@/lib/api/types";
 import { useCan, useHasRole, useSession } from "@/app/hooks";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -18,6 +20,16 @@ export function RequireAuth() {
   if (status === "loading") return <SessionLoading />;
   if (status === "anonymous") return <Navigate to="/login" state={{ from: location }} replace />;
   return <Outlet />;
+}
+
+/**
+ * Ruta que solo existe si el backend admite esa función (`GET /auth/config`): registro, recuperar
+ * contraseña… Mientras se lee la configuración espera; si no está activa (o no se pudo leer), al login.
+ */
+export function RequireAuthConfig({ flag }: { flag: Exclude<keyof AuthConfig, "authProvider"> }) {
+  const { config, isLoading } = useAuthConfig();
+  if (isLoading) return <SessionLoading />;
+  return config[flag] ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
 /** Ruta que exige un permiso (`users:read`); sin él, a la página 403. Va dentro de `RequireAuth`. */

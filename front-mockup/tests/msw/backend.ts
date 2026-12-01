@@ -6,7 +6,7 @@
  */
 import { http, HttpResponse, type HttpHandler } from "msw";
 import { runList, type ListSpec } from "./list-engine";
-import type { MeResponse, Role, UserListItem } from "@/lib/api/types";
+import type { AuthConfig, MeResponse, Role, UserListItem } from "@/lib/api/types";
 
 export const API = "http://api.test";
 
@@ -175,9 +175,23 @@ const rolesSpec: ListSpec<Role> = {
   id: "publicId",
 };
 
+/** Por defecto el backend simulado admite todo (jwt con registro público). */
+const DEFAULT_CONFIG: AuthConfig = {
+  authProvider: "jwt",
+  publicRegistration: true,
+  passwordReset: true,
+  passwordChange: true,
+};
+
+/** El perfil original de cada cuenta, para restaurarlo tras editarlo en una prueba. */
+const originalMe = new Map<string, MeResponse>(
+  [ADMIN, SUPPORT, NOBODY].map((account) => [account.email, account.me]),
+);
+
 /** El estado del servidor simulado. Una instancia por archivo de pruebas; `reset()` entre pruebas. */
 export function createBackend() {
-  const accounts = [ADMIN, SUPPORT, NOBODY];
+  const accounts: Account[] = [ADMIN, SUPPORT, NOBODY];
+  const accountsOf = () => accounts;
   const state = {
     /** La cookie `refresh_token`: el correo de la cuenta con sesión, o null. */
     cookie: null as string | null,
@@ -189,7 +203,24 @@ export function createBackend() {
     refreshDelayMs: 0,
     /** Hace que /auth/refresh devuelva este estado (p. ej. 500) en vez de renovar. */
     refreshFailure: null as number | null,
+    /** Si es true, el registro responde 429. */
+    rateLimited: false,
+    /** Lo que responde `GET /auth/config`; las pruebas lo cambian para probar las rutas condicionales. */
+    config: { ...DEFAULT_CONFIG } as AuthConfig,
+    /** Cuentas creadas por `POST /auth/register`. */
+    registered: [] as Account[],
+    /** Tokens de reset y códigos vigentes: valor → correo. */
+    resetTokens: new Map<string, string>(),
+    resetCodes: new Map<string, string>(),
+    /** Cuántos intentos fallidos lleva cada correo con código (5 y se invalida). */
+    codeAttempts: new Map<string, number>(),
+    /** Peticiones de recuperación recibidas (para comprobar que la respuesta no enumera). */
+    forgotRequests: [] as { email: string; method: string }[],
+    /** Contraseña original de cada cuenta, para restaurarla en `reset()`. */
+    passwords: new Map<string, string>(accountsOf().map((a) => [a.email, a.password])),
   };
+  /** Access tokens que dejaron de valer porque la contraseña cambió (`401 PASSWORD_CHANGED`). */
+  const stale = new Set<string>();
 
   const newToken = (email: string) => {
     const token = `access-${++state.counter}`;
@@ -202,6 +233,8 @@ export function createBackend() {
     return accounts.find((a) => a.email === email) ?? null;
   };
   const guard = (request: Request, permission?: string) => {
+    const bearer = request.headers.get("authorization")?.replace(/^Bearer /, "");
+    if (bearer && stale.has(bearer)) return { error: problem(401, "PASSWORD_CHANGED") };
     const account = accountOf(request);
     if (!account) return { error: problem(401, "UNAUTHENTICATED") };
     if (permission && !account.me.permissions.includes(permission)) {
@@ -249,6 +282,123 @@ export function createBackend() {
     http.get(`${API}/auth/me`, ({ request }) => {
       const { account, error } = guard(request);
       return error ?? HttpResponse.json(account!.me);
+    }),
+
+    http.get(`${API}/auth/config`, () => HttpResponse.json(state.config)),
+
+    http.post(`${API}/auth/register`, async ({ request }) => {
+      if (!state.config.publicRegistration) return problem(404, "NOT_FOUND");
+      const body = (await request.json()) as {
+        email: string;
+        password: string;
+        firstName: string;
+        lastName: string;
+        locale?: string;
+      };
+      state.requests.push({ method: "POST", path: "/auth/register", search: "" });
+      if (state.rateLimited) return problem(429, "TOO_MANY_REQUESTS");
+      if (body.password.length < 12 || body.password.length > 128)
+        return problem(400, "VALIDATION_ERROR", [{ field: "password", code: "WEAK_PASSWORD" }]);
+      if (accounts.some((a) => a.email.toLowerCase() === body.email.toLowerCase()))
+        return problem(409, "EMAIL_ALREADY_EXISTS");
+      const user: UserListItem = {
+        ...makeUser(200 + state.registered.length, "ACTIVE", []),
+        email: body.email,
+        firstName: body.firstName,
+        lastName: body.lastName,
+        locale: body.locale ?? "es",
+      };
+      const account: Account = {
+        email: body.email,
+        password: body.password,
+        me: { user, roles: [], permissions: [] },
+      };
+      accounts.push(account);
+      state.registered.push(account);
+      return HttpResponse.json({ user }, { status: 201 });
+    }),
+
+    // Siempre 202, exista o no el correo (no se enumeran usuarios).
+    http.post(`${API}/auth/password/forgot`, async ({ request }) => {
+      const body = (await request.json()) as { email: string; method: "link" | "code" };
+      state.forgotRequests.push(body);
+      const account = accounts.find((a) => a.email === body.email);
+      if (account) {
+        if (body.method === "code") {
+          state.resetCodes.set(body.email, "123456");
+          state.codeAttempts.set(body.email, 0);
+        } else state.resetTokens.set("reset-token-1", body.email);
+      }
+      return new HttpResponse(null, { status: 202 });
+    }),
+
+    http.post(`${API}/auth/password/reset`, async ({ request }) => {
+      const body = (await request.json()) as {
+        token?: string;
+        email?: string;
+        code?: string;
+        password: string;
+      };
+      let email: string | undefined;
+      if (body.token !== undefined) {
+        email = state.resetTokens.get(body.token);
+        if (!email) return problem(400, "INVALID_RESET_TOKEN");
+      } else {
+        const wanted = body.email ?? "";
+        const attempts = state.codeAttempts.get(wanted) ?? 0;
+        if (attempts >= 5 || state.resetCodes.get(wanted) !== body.code) {
+          state.codeAttempts.set(wanted, attempts + 1);
+          return problem(400, "INVALID_RESET_CODE");
+        }
+        email = wanted;
+      }
+      if (body.password.length < 12 || body.password.length > 128)
+        return problem(400, "VALIDATION_ERROR", [{ field: "password", code: "WEAK_PASSWORD" }]);
+      const account = accounts.find((a) => a.email === email);
+      if (account) account.password = body.password;
+      state.resetTokens.clear();
+      state.resetCodes.clear();
+      state.cookie = null; // el reset revoca todas las sesiones
+      state.tokens.clear();
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    http.patch(`${API}/auth/me`, async ({ request }) => {
+      const { account, error } = guard(request);
+      if (error) return error;
+      const body = (await request.json()) as {
+        firstName?: string;
+        lastName?: string;
+        locale?: string;
+      };
+      state.requests.push({ method: "PATCH", path: "/auth/me", search: JSON.stringify(body) });
+      if (body.locale && !["es", "en"].includes(body.locale))
+        return problem(400, "VALIDATION_ERROR", [{ field: "locale", code: "INVALID_LOCALE" }]);
+      account!.me = { ...account!.me, user: { ...account!.me.user, ...body } };
+      return HttpResponse.json({ user: account!.me.user });
+    }),
+
+    http.post(`${API}/auth/password/change`, async ({ request }) => {
+      const { account, error } = guard(request);
+      if (error) return error;
+      const body = (await request.json()) as { currentPassword: string; newPassword: string };
+      state.requests.push({ method: "POST", path: "/auth/password/change", search: "" });
+      if (body.currentPassword !== account!.password)
+        return problem(400, "VALIDATION_ERROR", [
+          { field: "currentPassword", code: "INVALID_CURRENT_PASSWORD" },
+        ]);
+      if (body.newPassword === body.currentPassword)
+        return problem(400, "VALIDATION_ERROR", [{ field: "newPassword", code: "SAME_PASSWORD" }]);
+      if (body.newPassword.length < 12 || body.newPassword.length > 128)
+        return problem(400, "VALIDATION_ERROR", [{ field: "newPassword", code: "WEAK_PASSWORD" }]);
+      account!.password = body.newPassword;
+      // Los access tokens anteriores dejan de valer; el de esta sesión nueva sí.
+      for (const [token, email] of state.tokens) if (email === account!.email) stale.add(token);
+      return HttpResponse.json({
+        accessToken: newToken(account!.email),
+        tokenType: "Bearer",
+        expiresIn: 900,
+      });
     }),
 
     http.get(`${API}/users`, ({ request }) => {
@@ -374,6 +524,19 @@ export function createBackend() {
       usersState.reset();
       state.refreshDelayMs = 0;
       state.refreshFailure = null;
+      state.rateLimited = false;
+      state.config = { ...DEFAULT_CONFIG };
+      for (const account of state.registered) accounts.splice(accounts.indexOf(account), 1);
+      state.registered = [];
+      for (const account of accounts) {
+        account.password = state.passwords.get(account.email) ?? account.password;
+        account.me = originalMe.get(account.email) ?? account.me;
+      }
+      state.resetTokens.clear();
+      state.resetCodes.clear();
+      state.codeAttempts.clear();
+      state.forgotRequests = [];
+      stale.clear();
     },
   };
 }

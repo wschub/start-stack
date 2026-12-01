@@ -72,9 +72,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     }
 
     if (!response.ok) throw await toApiError(response);
+    // 204, y los 202 sin cuerpo (p. ej. «te hemos enviado instrucciones»): no hay nada que leer.
     if (response.status === 204) return undefined as T;
     try {
-      return (await response.json()) as T;
+      const text = await response.text();
+      if (text === "" && response.status === 202) return undefined as T;
+      return JSON.parse(text) as T;
     } catch {
       throw new ApiError(
         response.status,
