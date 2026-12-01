@@ -1,0 +1,287 @@
+# hex-mockup
+
+> 🇬🇧 [English version](README.en.md)
+
+API backend en Node.js + TypeScript con **arquitectura hexagonal**, organizada por módulos y construida con
+TDD. Trae resuelto lo que casi todo proyecto necesita antes de escribir su primera funcionalidad: salud del
+servicio, identidad con **Firebase Authentication**, roles y permisos dinámicos en la base de datos, errores
+traducidos, límites de intentos, Docker y CI.
+
+Las capas y sus reglas están en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Para crear tu primer módulo
+con su tabla, sigue [docs/ADDING-A-MODULE.md](docs/ADDING-A-MODULE.md): el recorrido completo con código, de
+la regla de negocio a la ruta HTTP.
+
+## Stack
+
+| Pieza         | Elección                                                  |
+| ------------- | --------------------------------------------------------- |
+| Runtime       | Node.js 24 (LTS), ESM                                     |
+| Lenguaje      | TypeScript 6 en modo `strict`                             |
+| HTTP          | Express 5, Zod para validar la entrada                    |
+| Base de datos | PostgreSQL 17 con Prisma 7                                |
+| Identidad     | Firebase Admin: verifica los ID tokens que emite Firebase |
+| Seguridad     | `helmet`, `cors`, `express-rate-limit`                    |
+| Logs          | `pino` con id de petición y datos sensibles ocultos       |
+| Pruebas       | Vitest, Supertest y Testcontainers                        |
+| Calidad       | ESLint, Prettier, husky                                   |
+
+## Requisitos
+
+- Node.js 24 o superior (`nvm use` lee `.nvmrc`).
+- Docker, para la base de datos local y para las pruebas de integración.
+- Un proyecto de Firebase con Authentication activado y una cuenta de servicio (ver [Firebase](#firebase)).
+
+## Puesta en marcha
+
+```bash
+npm install
+cp .env.example .env          # y rellena las variables FIREBASE_* (ver Firebase)
+docker compose up -d          # Postgres en 127.0.0.1:55432
+npm run db:generate           # cliente de Prisma
+npm run db:migrate            # crea las tablas y el rol SUPER_ADMIN
+npm run admin:create          # crea el primer superadministrador
+npm run dev                   # API en http://localhost:3000
+```
+
+Comprueba que responde:
+
+```bash
+curl http://localhost:3000/health/ready
+```
+
+## Scripts
+
+| Script                                                   | Qué hace                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------- |
+| `npm run dev`                                            | Servidor con recarga automática                                 |
+| `npm run build` / `npm start`                            | Compila a `dist/` y ejecuta el servidor compilado               |
+| `npm run verify`                                         | Lint, formato, tipos y **todas** las pruebas (necesita Docker)  |
+| `npm test`                                               | Todas las pruebas                                               |
+| `npm run test:unit` / `test:acceptance`                  | Pruebas rápidas, sin dependencias externas                      |
+| `npm run test:integration`                               | Pruebas contra Postgres real (necesita Docker)                  |
+| `npm run lint` / `format` / `format:check` / `typecheck` | Calidad de código                                               |
+| `npm run db:generate`                                    | Genera el cliente de Prisma                                     |
+| `npm run db:migrate`                                     | Aplica las migraciones pendientes                               |
+| `npm run admin:create`                                   | Crea un superadministrador (en producción: `admin:create:prod`) |
+
+## Variables de entorno
+
+Se validan al arrancar (`src/config/env.ts`); si falta alguna o no es válida, el servidor no arranca y dice
+cuál. `.env.example` las documenta todas y una prueba comprueba que no se desincronice.
+
+| Variable                          | Valores                                                      | Por defecto                   |
+| --------------------------------- | ------------------------------------------------------------ | ----------------------------- |
+| `NODE_ENV`                        | `development`, `test`, `production`                          | `development`                 |
+| `PORT`                            | 1–65535                                                      | `3000`                        |
+| `DATABASE_URL`                    | URL de PostgreSQL                                            | **obligatoria**               |
+| `LOG_LEVEL`                       | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info`                        |
+| `FIREBASE_PROJECT_ID`             | ID del proyecto de Firebase                                  | **obligatoria en producción** |
+| `FIREBASE_CLIENT_EMAIL`           | Correo de la cuenta de servicio                              | **obligatoria en producción** |
+| `FIREBASE_PRIVATE_KEY`            | Clave privada de la cuenta de servicio (`\n` como texto)     | **obligatoria en producción** |
+| `FIREBASE_CHECK_REVOKED`          | `true`, `false`: rechaza tokens revocados (una consulta más) | `false`                       |
+| `FIREBASE_REQUIRE_EMAIL_VERIFIED` | `true`, `false`: exige el correo verificado al registrarse   | `false`                       |
+| `PUBLIC_REGISTRATION`             | `true`, `false`                                              | `true`                        |
+| `CORS_ORIGINS`                    | Orígenes exactos separados por comas, sin `/` final ni `*`   | vacío (CORS desactivado)      |
+| `TRUST_PROXY`                     | 0–10: proxies de confianza delante de la API                 | `0`                           |
+
+## Endpoints
+
+### Salud
+
+| Método y ruta       | Descripción                                              |
+| ------------------- | -------------------------------------------------------- |
+| `GET /health`       | Liveness: el proceso está vivo. No consulta dependencias |
+| `GET /health/ready` | Readiness: 200 o 503 según el estado de la base de datos |
+
+### Autenticación
+
+| Método y ruta         | Descripción                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `POST /auth/register` | Crea el usuario local de una cuenta de Firebase ya creada. Solo existe si `PUBLIC_REGISTRATION=true` |
+| `GET /auth/me`        | Perfil del usuario autenticado, con sus roles y permisos                                             |
+| `POST /auth/users`    | Permiso `users:manage`. Crea la cuenta en Firebase y el usuario local; devuelve un enlace de acceso  |
+
+Las rutas protegidas esperan `Authorization: Bearer <ID token de Firebase>`. El inicio de sesión, la
+renovación del token y la recuperación de contraseña los hace el front con el SDK de Firebase: esta API no
+tiene `login`, `refresh`, `logout` ni recuperación de contraseña.
+
+### Roles y permisos
+
+| Método y ruta          | Permiso        | Descripción                                          |
+| ---------------------- | -------------- | ---------------------------------------------------- |
+| `GET /permissions`     | `roles:read`   | Catálogo de permisos agrupado por módulo             |
+| `GET /roles`           | `roles:read`   | Lista de roles                                       |
+| `POST /roles`          | `roles:manage` | Crea un rol: `{ name, description?, permissions? }`  |
+| `GET /roles/:id`       | `roles:read`   | Detalle de un rol                                    |
+| `PATCH /roles/:id`     | `roles:manage` | Edita nombre, descripción o permisos                 |
+| `DELETE /roles/:id`    | `roles:manage` | Borra el rol y lo retira de quienes lo tenían        |
+| `GET /users/:id/roles` | `roles:read`   | Roles y permisos de un usuario                       |
+| `PUT /users/:id/roles` | `roles:assign` | Sustituye los roles de un usuario: `{ roleIds: [] }` |
+
+### Usuarios
+
+| Método y ruta             | Permiso        | Descripción                                              |
+| ------------------------- | -------------- | -------------------------------------------------------- |
+| `GET /users`              | `users:read`   | Lista paginada: `?page=1&pageSize=20&search=texto`       |
+| `GET /users/:id`          | `users:read`   | Detalle de un usuario                                    |
+| `PATCH /users/:id/status` | `users:update` | Activa o desactiva: `{ status: "ACTIVE" \| "INACTIVE" }` |
+
+## Firebase
+
+Firebase es la **identidad** (quién eres); los **roles y permisos** siguen en la base de datos y son la única
+autoridad: cada petición se autoriza contra la base, nunca contra el token.
+
+1. **Variables.** En la consola de Firebase: _Configuración del proyecto → Cuentas de servicio → Generar nueva
+   clave privada_. Copia `project_id`, `client_email` y `private_key` a `FIREBASE_PROJECT_ID`,
+   `FIREBASE_CLIENT_EMAIL` y `FIREBASE_PRIVATE_KEY` en tu `.env` (nunca en el repositorio; `.env.example` va
+   vacío). En producción son obligatorias y la API no arranca sin ellas. En desarrollo, si
+   `FIREBASE_PRIVATE_KEY` está vacía se usan las credenciales por defecto de Google
+   (`gcloud auth application-default login`).
+2. **Cómo se identifica a alguien.** `requireAuth` verifica el ID token, busca al usuario local por su `uid`
+   y responde **401** si no existe (`USER_NOT_REGISTERED`), **403** si está inactivo (`ACCOUNT_INACTIVE`) y
+   **500** si falla la base de datos o Firebase (nunca 401). Un token vencido, mal formado o inválido da 401
+   con `TOKEN_EXPIRED`, `MALFORMED_TOKEN` o `INVALID_TOKEN`.
+3. **Registro.** El front inicia sesión o crea la cuenta con el SDK de Firebase y después llama a
+   `POST /auth/register` con el ID token y el perfil `{ firstName, lastName, … }`. El correo, el `uid` y el
+   proveedor (`password`, `google.com`…) salen del token, no del cuerpo. El usuario nace sin roles. Si ya
+   existe un usuario con ese correo y otro `uid` responde 409 (no se enlazan cuentas solas).
+4. **Alta por un superadministrador.** `POST /auth/users` (permiso `users:manage`) crea la cuenta en
+   Firebase, guarda el usuario local, asigna los roles pedidos (`roleIds`) y devuelve **solo a quien la crea**
+   un `passwordResetLink` de Firebase para que la persona fije su contraseña (hasta que exista el envío por
+   correo). Si Firebase ya tiene ese correo responde 409 `IDENTITY_EMAIL_ALREADY_EXISTS`; si falla el guardado
+   en la base, la cuenta recién creada en Firebase se borra.
+5. **Claims.** Los roles viajan en el token como custom claims, `{ userId, roles }` (`userId` es el `publicId`
+   del usuario; `roles`, solo nombres de rol, nunca permisos). Son una **pista** para el front y otros
+   servicios: se actualizan después de confirmar el cambio en la base (al asignar roles, y al renombrar o
+   borrar un rol), con concurrencia limitada y los fallos en el log, sin revertir nada.
+6. **Estado.** Al pasar un usuario a `INACTIVE` se deshabilita su cuenta de Firebase y se revocan sus refresh
+   tokens; al reactivarlo se habilita. La base ya lo bloquea aunque Firebase no responda.
+
+**Para el front:**
+
+- Inicio de sesión y registro: SDK de Firebase (`signInWithEmailAndPassword`, `createUserWithEmailAndPassword`,
+  `signInWithPopup`…); envía `await user.getIdToken()` en `Authorization: Bearer`.
+- Recuperar contraseña: `sendPasswordResetEmail(auth, email)` del SDK; esta API no interviene.
+- Tras un cambio de roles, el token del usuario sigue llevando los claims anteriores hasta que se renueve:
+  llama a `getIdToken(true)` para forzarlo. La API no lo necesita (autoriza contra la base).
+
+## Roles y permisos
+
+- Cada módulo declara sus **permisos** en el código (`application/permissions.ts`), con la forma
+  `recurso:acción`. `GET /permissions` los devuelve agrupados por módulo y con nombre en es/en.
+- Los **roles** se crean por la API y se guardan en la base de datos. Un usuario puede tener varios y sus
+  permisos son la unión de todos.
+- **`SUPER_ADMIN`** es el único rol fijo: lo crea la migración, tiene todos los permisos (también los de
+  módulos futuros) y no se puede editar ni borrar.
+- Los permisos se comprueban en cada petición: un cambio de rol se aplica al instante, sin esperar a que
+  caduque el token. Un usuario recién registrado no tiene ningún rol.
+- Salvaguardas: solo un superadministrador concede o retira `SUPER_ADMIN` o cambia el estado de otro
+  superadministrador; nadie puede desactivarse a sí mismo; siempre queda al menos uno activo.
+
+El primer superadministrador se crea desde la terminal, porque sin él nadie podría asignar roles:
+
+```bash
+npm run admin:create                      # pregunta correo, nombre y contraseña
+npm run admin:create -- --email ana@example.com --first-name Ana --last-name Gómez
+```
+
+Si el correo ya existe en Firebase, se enlaza esa cuenta (no se crea otra ni se cambia su contraseña); si no,
+se crea con la contraseña indicada. Si el usuario local ya existe, solo se le concede el rol. Sin terminal
+interactiva (CI, contenedores) la contraseña se pasa en la variable `ADMIN_PASSWORD`.
+
+## Errores
+
+Todos los errores son `application/problem+json`:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "code": "PERMISSION_DENIED",
+  "detail": "No tienes el permiso necesario para esta acción."
+}
+```
+
+- `code` es **estable**: es lo que el front debe usar para decidir qué hacer.
+- `detail` se traduce a español o inglés según `Accept-Language`.
+- Los errores de validación añaden `errors: [{ field, code }]`.
+- Estados: 400 validación, 401 sin autenticar, 403 sin permiso, 404, 409 conflicto, 413 cuerpo demasiado
+  grande, 429 demasiados intentos (con `Retry-After`), 503 base de datos no disponible. Cualquier otro
+  fallo es un 500 genérico que nunca revela detalles internos.
+
+## Seguridad
+
+- La API no guarda contraseñas ni emite tokens: la identidad es de Firebase. Las contraseñas que fija `admin:create` tienen un mínimo de 12 caracteres.
+- Los permisos nunca se leen del token.
+- Cuerpos de petición estrictos: un campo desconocido es un 400.
+- Límites de intentos en memoria por IP: registro 10/h (cuentan todos los intentos) y alta de usuarios por un
+  superadministrador 30/h. Con varias instancias hace falta un almacén compartido.
+- Cabeceras de API JSON: CSP `default-src 'none'`, `X-Frame-Options: DENY`, `Cache-Control: no-store`.
+- CORS desactivado salvo para los orígenes de `CORS_ORIGINS`.
+- Detrás de un proxy o balanceador, define `TRUST_PROXY` para que los límites usen la IP real del cliente.
+- El `id` interno de la base nunca se expone: hacia fuera se usa `publicId` (UUID).
+
+## Pruebas
+
+| Nivel       | Comando                    | Qué cubre                                                              |
+| ----------- | -------------------------- | ---------------------------------------------------------------------- |
+| Unitarias   | `npm run test:unit`        | Dominio, casos de uso, configuración y las reglas de arquitectura      |
+| Aceptación  | `npm run test:acceptance`  | El contrato HTTP completo con dobles en memoria                        |
+| Integración | `npm run test:integration` | Adaptadores reales contra Postgres (Testcontainers) y flujos completos |
+
+Las pruebas no usan Firebase ni emulador: un proveedor de identidad en memoria (`tests/helpers/session-fakes.ts`)
+emite tokens `access:<uid>` (también `expired` y `malformed`).
+
+Dos pruebas vigilan cosas que suelen romperse en silencio: `tests/unit/architecture/layers.test.ts` falla
+si un import incumple las reglas de capas, y `tests/unit/config/env-example.test.ts` falla si
+`.env.example` deja de coincidir con las variables que valida el código.
+
+## Docker
+
+```bash
+docker compose up -d                                   # solo Postgres (desarrollo)
+API_PORT=3100 docker compose --profile app up -d --build   # Postgres + migraciones + API
+docker compose --profile app rm -sf api migrate        # detiene y borra la API y la migración
+```
+
+- El `Dockerfile` es multi-stage; la imagen final lleva solo las dependencias de producción y corre con el
+  usuario `node`, con `HEALTHCHECK`.
+- Las migraciones son un paso aparte (servicio `migrate`): la API nunca migra al arrancar.
+- Crear el superadministrador en el contenedor:
+
+```bash
+docker compose --profile app run --rm -e ADMIN_PASSWORD api \
+  node dist/cli/create-admin.js --email ana@example.com --first-name Ana --last-name Gómez
+```
+
+## Despliegue sin Docker
+
+Para plataformas que construyen desde el repositorio (Railway, Render y similares):
+
+| Paso                | Valor                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Instalación         | `npm ci`                                                                                                                      |
+| Compilación         | `npm run db:generate && npm run build`                                                                                        |
+| Antes de desplegar  | `npm run db:migrate`                                                                                                          |
+| Arranque            | `npm start`                                                                                                                   |
+| Variables a definir | `NODE_ENV=production`, `DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `CORS_ORIGINS` |
+| Detrás de un proxy  | `TRUST_PROXY=1`                                                                                                               |
+
+> La CLI de Prisma (`prisma`) es una dependencia de desarrollo. Si tu plataforma elimina las
+> `devDependencies` antes de ejecutar `npm run db:migrate`, muévela a `dependencies` o configura la
+> plataforma para conservarlas en ese paso.
+
+Sirve la API por HTTPS: los ID tokens viajan en la cabecera `Authorization`.
+
+## Hooks y CI
+
+- **pre-commit:** lint, formato, tipos, pruebas unitarias y de aceptación.
+- **pre-push:** pruebas de aceptación e integración (necesita Docker).
+- **GitHub Actions** (`.github/workflows/ci.yml`): calidad y pruebas rápidas, integración, y compilación con
+  auditoría de dependencias y una prueba de humo de la imagen Docker.
+- **Dependabot** (`.github/dependabot.yml`): actualizaciones semanales de npm, GitHub Actions y Docker.
+
+---
+
+Generado con start-stack.

@@ -41,26 +41,33 @@ function edit(tree: Tree, path: string, change: (text: string) => string): void 
   tree.set(path, Buffer.from(change(content.toString("utf8"))));
 }
 
+/** Identificadores de la maqueta → los del proyecto nuevo. La derivación de variantes los invierte. */
+export function identifierReplacements(
+  architecture: Architecture,
+  name: string,
+  dbPort: number,
+): [string, string][] {
+  const info = ARCHITECTURE_INFO[architecture];
+  return [
+    [`${info.prefix}-mockup`, name],
+    [`${info.prefix}_mockup`, name.replaceAll("-", "_")],
+    [`${info.prefix}:${info.prefix}@`, `${DB_USER}:${DB_USER}@`],
+    [`POSTGRES_USER: ${info.prefix}`, `POSTGRES_USER: ${DB_USER}`],
+    [`POSTGRES_PASSWORD: ${info.prefix}`, `POSTGRES_PASSWORD: ${DB_USER}`],
+    [`pg_isready -U ${info.prefix} `, `pg_isready -U ${DB_USER} `],
+    [String(info.port), String(dbPort)],
+  ];
+}
+
 /**
  * Convierte la plantilla (una maqueta de referencia) en un proyecto nuevo: lo renombra, ajusta lo que
  * solo tenía sentido dentro del repositorio de maquetas (los hooks de git) y aplica las opciones.
  * Es una función pura sobre árboles en memoria: no toca el disco.
  */
 export function renderProject(template: Tree, options: RenderOptions): Tree {
-  const info = ARCHITECTURE_INFO[options.architecture];
-  const snake = options.name.replaceAll("-", "_");
   const tree: Tree = new Map();
 
-  // Identificadores de la maqueta → los del proyecto nuevo.
-  const replacements: [string, string][] = [
-    [`${info.prefix}-mockup`, options.name],
-    [`${info.prefix}_mockup`, snake],
-    [`${info.prefix}:${info.prefix}@`, `${DB_USER}:${DB_USER}@`],
-    [`POSTGRES_USER: ${info.prefix}`, `POSTGRES_USER: ${DB_USER}`],
-    [`POSTGRES_PASSWORD: ${info.prefix}`, `POSTGRES_PASSWORD: ${DB_USER}`],
-    [`pg_isready -U ${info.prefix} `, `pg_isready -U ${DB_USER} `],
-    [String(info.port), String(options.dbPort)],
-  ];
+  const replacements = identifierReplacements(options.architecture, options.name, options.dbPort);
 
   for (const [path, content] of template) {
     const target = path.replace(/(^|\/)_gitignore$/, "$1.gitignore");
