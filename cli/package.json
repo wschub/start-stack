@@ -26,7 +26,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "verify": "npm run lint && npm run format:check && npm run typecheck && npm test",
-    "derive-variant": "node scripts/derive-variant.ts"
+    "derive-variant": "node scripts/derive-variant.ts",
+    "sync-contract-doc": "node scripts/sync-contract-doc.ts"
   },
   "dependencies": {
     "@clack/core": "^1.6.0",

@@ -164,7 +164,7 @@ GET /users?page=1&pageSize=20&sort=createdAt:desc&q=ana
   `to` sin hora incluye todo ese día). Roles ordenables por `name`, `createdAt`, `updatedAt`, `isSystem`; filtrable por
   `isSystem`. Cualquier otro parámetro, campo o valor es un 400 con `errors: [{ field, code }]`.
 - Express 5 no entiende los corchetes: `parseListQuery` (`src/interface-adapters/http/list-query.ts`) los lee de las claves planas.
-- Referencia completa del contrato (también para `GET /users/summaries` y `add module`): [`docs/list-contract.md`](../docs/list-contract.md) del repositorio start-stack.
+- Referencia completa del contrato (también para `GET /users/summaries` y `add module`): [`docs/list-contract.md`](./docs/list-contract.md).
 
 ## Sesiones
 

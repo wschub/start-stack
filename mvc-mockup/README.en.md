@@ -151,7 +151,7 @@ GET /users?page=1&pageSize=20&sort=createdAt:desc&q=ana
   covers that whole day). Roles sortable by `name`, `createdAt`, `updatedAt`, `isSystem`; filterable by `isSystem`.
   Any other parameter, field or value is a 400 with `errors: [{ field, code }]`.
 - Express 5 does not parse brackets: `parseListQuery` (`src/lib/http/list-query.ts`) reads them from the flat keys.
-- Full contract reference (also for `GET /users/summaries` and `add module`): [`docs/list-contract.md`](../docs/list-contract.md) in the start-stack repository.
+- Full contract reference (also for `GET /users/summaries` and `add module`): [`docs/list-contract.md`](./docs/list-contract.md).
 
 ## Sessions
 

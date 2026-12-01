@@ -4,6 +4,10 @@ Una sola forma de pedir y recibir listas en las cuatro arquitecturas (hexagonal,
 con firebase. Es la fuente que usa el frontend: si algo aquí cambia, cambia en las cuatro a la vez (hay pruebas
 que lo vigilan en cada una).
 
+Este archivo es la **fuente única** (`docs/list-contract.md` en la raíz del repositorio). `npm run sync-contract-doc`
+(en `cli/`) lo copia a `<maqueta>/docs/list-contract.md`, y de ahí viaja a cada proyecto generado; una prueba del CLI
+falla si alguna copia difiere.
+
 Cubre `GET /users`, `GET /roles`, `GET /users/summaries` (patrón `cqrs`) y el listado de los módulos generados
 con `add module`.
 
@@ -15,13 +19,13 @@ GET /users?page=1&pageSize=20&sort=createdAt:desc,email:asc&q=ana
           &filter[createdAt][from]=2026-01-01&filter[createdAt][to]=2026-01-31
 ```
 
-| Parámetro      | Tipo / valores                      | Por defecto            | Notas                                                                 |
-| -------------- | ----------------------------------- | ---------------------- | --------------------------------------------------------------------- |
-| `page`         | entero ≥ 1 (máx. 100 000)           | `1`                    | `page < 1` es un 400.                                                 |
-| `pageSize`     | entero de 1 a 100                   | `20`                   |                                                                       |
-| `sort`         | `campo:asc\|desc`, separados por coma | orden por defecto del recurso | Hasta 3 criterios, sin campos repetidos. Sin dirección vale `asc`. |
-| `q`            | texto, máx. 100                     | sin búsqueda           | Sin distinguir mayúsculas; `%` y `_` se toman como texto.             |
-| `filter[campo]` | según el campo (ver abajo)         | sin filtro             | Solo los campos de la lista blanca del recurso.                       |
+| Parámetro       | Tipo / valores                        | Por defecto                   | Notas                                                              |
+| --------------- | ------------------------------------- | ----------------------------- | ------------------------------------------------------------------ |
+| `page`          | entero ≥ 1 (máx. 100 000)             | `1`                           | `page < 1` es un 400.                                              |
+| `pageSize`      | entero de 1 a 100                     | `20`                          |                                                                    |
+| `sort`          | `campo:asc\|desc`, separados por coma | orden por defecto del recurso | Hasta 3 criterios, sin campos repetidos. Sin dirección vale `asc`. |
+| `q`             | texto, máx. 100                       | sin búsqueda                  | Sin distinguir mayúsculas; `%` y `_` se toman como texto.          |
+| `filter[campo]` | según el campo (ver abajo)            | sin filtro                    | Solo los campos de la lista blanca del recurso.                    |
 
 Tipos de filtro:
 
@@ -37,7 +41,7 @@ parser de Express. Un parámetro repetido es un error.
 
 ```json
 {
-  "data": [ { "...": "..." } ],
+  "data": [{ "...": "..." }],
   "meta": { "page": 1, "pageSize": 20, "total": 42, "totalPages": 3 }
 }
 ```
@@ -57,7 +61,7 @@ Todo lo que no esté en la lista blanca (parámetro, campo de `sort`, filtro, va
 {
   "code": "VALIDATION_ERROR",
   "message": "…",
-  "errors": [ { "field": "sort", "code": "invalid" } ]
+  "errors": [{ "field": "sort", "code": "invalid" }]
 }
 ```
 
@@ -65,22 +69,22 @@ Todo lo que no esté en la lista blanca (parámetro, campo de `sort`, filtro, va
 
 ## Listas blancas por recurso
 
-| Recurso                | `sort` (por defecto)                                                            | `filter`                                                | `q` busca en                          |
-| ---------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------- |
-| `GET /users`           | `createdAt`, `updatedAt`, `email`, `firstName`, `lastName`, `status` (`email:asc`) | `status` (`ACTIVE`\|`INACTIVE`), `role` (nombre), `createdAt` (rango) | correo, nombre, apellido              |
-| `GET /roles`           | `name`, `createdAt`, `updatedAt`, `isSystem` (`isSystem:desc,name:asc`)          | `isSystem` (boolean)                                    | nombre, descripción                   |
-| `GET /users/summaries` | `email`, `firstName`, `lastName`, `status` (`email:asc`)                         | `status`                                                | correo, nombre, apellido              |
+| Recurso                | `sort` (por defecto)                                                               | `filter`                                                              | `q` busca en             |
+| ---------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------ |
+| `GET /users`           | `createdAt`, `updatedAt`, `email`, `firstName`, `lastName`, `status` (`email:asc`) | `status` (`ACTIVE`\|`INACTIVE`), `role` (nombre), `createdAt` (rango) | correo, nombre, apellido |
+| `GET /roles`           | `name`, `createdAt`, `updatedAt`, `isSystem` (`isSystem:desc,name:asc`)            | `isSystem` (boolean)                                                  | nombre, descripción      |
+| `GET /users/summaries` | `email`, `firstName`, `lastName`, `status` (`email:asc`)                           | `status`                                                              | correo, nombre, apellido |
 
 Cada usuario de `GET /users` trae `roles` (los nombres). `GET /users/summaries` lee el modelo de lectura del
 patrón `cqrs`, que no guarda roles ni fechas de alta, por eso su lista blanca es más corta.
 
 ## Dónde vive en el código
 
-|              | Tipos y `buildPage`                  | `parseListQuery`                              | `escapeLike`                              |
-| ------------ | ------------------------------------ | --------------------------------------------- | ----------------------------------------- |
-| Hexagonal, DDD | `src/shared/pagination.ts`         | `src/shared/http/list-query.ts`               | `src/shared/database/escape-like.ts`      |
-| Clean        | `src/use-cases/pagination/pagination.ts` | `src/interface-adapters/http/list-query.ts` | `src/frameworks/database/escape-like.ts`  |
-| MVC          | `src/lib/pagination.ts`              | `src/lib/http/list-query.ts`                  | `src/lib/database/escape-like.ts`         |
+|                | Tipos y `buildPage`                      | `parseListQuery`                            | `escapeLike`                             |
+| -------------- | ---------------------------------------- | ------------------------------------------- | ---------------------------------------- |
+| Hexagonal, DDD | `src/shared/pagination.ts`               | `src/shared/http/list-query.ts`             | `src/shared/database/escape-like.ts`     |
+| Clean          | `src/use-cases/pagination/pagination.ts` | `src/interface-adapters/http/list-query.ts` | `src/frameworks/database/escape-like.ts` |
+| MVC            | `src/lib/pagination.ts`                  | `src/lib/http/list-query.ts`                | `src/lib/database/escape-like.ts`        |
 
 La lista blanca de cada recurso se declara junto a sus esquemas de entrada (`userListSpec`, `roleListSpec`,
 `userSummaryListSpec`).
