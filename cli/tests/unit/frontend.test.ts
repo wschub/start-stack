@@ -139,9 +139,17 @@ describe.each(ARCHITECTURES)("proyecto con frontend: %s", (architecture) => {
     );
     for (const folder of ["backend", "frontend"]) {
       expect(JSON.parse(text(tree, `${folder}/package.json`)).scripts.prepare).toBe(
-        "cd .. && husky",
+        // «|| true»: en la imagen de producción (npm ci --omit=dev) husky no está instalado.
+        "cd .. && husky || true",
       );
     }
+  });
+
+  it("el compose de la raíz construye con el contexto de backend/ y explica dónde está el .env", () => {
+    const compose = text(tree, "docker-compose.yml");
+
+    expect(compose).toContain("context: ./backend");
+    expect(compose).toContain("docker compose --env-file backend/.env --profile app");
   });
 
   it("la CI de la raíz usa working-directory para el backend y añade el trabajo del frontend", () => {

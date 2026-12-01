@@ -201,6 +201,8 @@ proyecto de npm independiente, con su propio \`README.md\`, su \`package-lock.js
 En la raíz viven lo que es de todo el repositorio: \`docker-compose.yml\` (Postgres y, con el perfil \`app\`, la API),
 los hooks de git (\`.husky/\`), la integración continua y Dependabot (\`.github/\`) y \`.scaffold.json\`, el manifiesto que
 usan \`start-stack add module\`, \`start-stack add pattern\` y \`start-stack doctor\` (ejecútalos desde esta carpeta).
+El \`.env\` de la API vive en \`backend/\`: para levantar la API en contenedor usa
+\`docker compose --env-file backend/.env --profile app up --build\`.
 
 ## Puesta en marcha
 
@@ -253,6 +255,8 @@ independent npm project with its own \`README.md\`, \`package-lock.json\` and \`
 The root holds what belongs to the whole repository: \`docker-compose.yml\` (Postgres and, with the \`app\` profile, the
 API), the git hooks (\`.husky/\`), continuous integration and Dependabot (\`.github/\`) and \`.scaffold.json\`, the manifest
 that \`start-stack add module\`, \`start-stack add pattern\` and \`start-stack doctor\` use (run them from this folder).
+The API's \`.env\` lives in \`backend/\`: to run the API in a container use
+\`docker compose --env-file backend/.env --profile app up --build\`.
 
 ## Getting started
 
@@ -317,7 +321,7 @@ export function composeMonorepo(
   // Los dos proyectos instalan los hooks de la raíz (el repositorio es uno solo).
   for (const folder of [BACKEND_FOLDER, info.folder]) {
     edit(out, `${folder}/package.json`, (text) =>
-      text.replace(/"prepare": "[^"]*"/, '"prepare": "cd .. && husky"'),
+      text.replace(/"prepare": "[^"]*"/, '"prepare": "cd .. && husky || true"'),
     );
   }
   // El CORS del backend admite el origen del servidor de desarrollo del frontend.
@@ -342,7 +346,15 @@ export function composeMonorepo(
     throw new UserError("The template changed: docker-compose.yml is missing.");
   out.set(
     "docker-compose.yml",
-    Buffer.from(compose.replaceAll("      context: .\n", `      context: ./${BACKEND_FOLDER}\n`)),
+    Buffer.from(
+      compose
+        .replaceAll("      context: .\n", `      context: ./${BACKEND_FOLDER}\n`)
+        // El .env vive en backend/: compose solo lee el de la carpeta del proyecto.
+        .replace(
+          "define JWT_ACCESS_SECRET en el archivo .env",
+          `define JWT_ACCESS_SECRET en backend/.env (docker compose --env-file ${BACKEND_FOLDER}/.env --profile app)`,
+        ),
+    ),
   );
 
   const ci = backend.get(".github/workflows/ci.yml")?.toString("utf8");
