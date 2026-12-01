@@ -11,6 +11,7 @@ import { FakeAccessTokenService } from "../../helpers/session-fakes.ts";
 import { FakePasswordHasher } from "../../helpers/fakes.ts";
 import { InMemoryRoleRepository } from "../../helpers/role-fakes.ts";
 
+import { registrationPolicy } from "../../helpers/settings-fakes.ts";
 const T0 = new Date("2026-01-01T00:00:00Z");
 const T1 = new Date("2026-01-01T00:01:00Z");
 const T2 = new Date("2026-01-01T00:02:00Z");
@@ -158,6 +159,7 @@ describe("sesión completa con repositorios reales", () => {
       hasher: new FakePasswordHasher(),
       accessTokens: new FakeAccessTokenService(),
       refreshTtlSeconds: 3600,
+      registration: registrationPolicy(true).policy,
     });
   });
 

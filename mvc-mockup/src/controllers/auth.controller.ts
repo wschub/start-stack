@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import { parseBody } from "../lib/http/validate.ts";
 import { type RefreshCookieConfig, setRefreshCookie } from "../lib/http/refresh-cookie.ts";
 import { authenticatedUser } from "../lib/http/locals.ts";
+import type { RegistrationPolicy } from "../services/registration-policy.ts";
 import type { AuthService } from "../services/auth.service.ts";
 import type { UsersService } from "../services/users.service.ts";
 import type { RolesService } from "../services/roles.service.ts";
@@ -18,8 +19,8 @@ export interface AuthControllerDeps {
   roles: RolesService;
   users: UsersService;
   refreshCookie: RefreshCookieConfig;
-  /** Si `POST /auth/register` está montado (`PUBLIC_REGISTRATION`). */
-  publicRegistration: boolean;
+  /** Si el registro está abierto hoy (ajuste `public_registration`, leído en cada petición). */
+  registrationPolicy: Pick<RegistrationPolicy, "isOpen">;
 }
 
 export function createAuthController(deps: AuthControllerDeps) {
@@ -63,10 +64,10 @@ export function createAuthController(deps: AuthControllerDeps) {
   };
 
   /** Qué admite este backend, para que el frontend sepa qué pantallas mostrar. Es público. */
-  const config: RequestHandler = (_req, res) => {
+  const config: RequestHandler = async (_req, res) => {
     res.json({
       authProvider: "jwt",
-      publicRegistration: deps.publicRegistration,
+      publicRegistration: await deps.registrationPolicy.isOpen(),
       passwordReset: true,
       passwordChange: true,
     });

@@ -7,6 +7,7 @@ import { FakePasswordHasher, InMemoryUserRepository } from "../../helpers/fakes.
 import { InMemoryRoleRepository } from "../../helpers/role-fakes.ts";
 import { InMemoryRefreshTokenRepository } from "../../helpers/session-fakes.ts";
 
+import { registrationPolicy } from "../../helpers/settings-fakes.ts";
 const CURRENT = "clave-actual-bastante-larga";
 const NEW = "clave-nueva-bastante-larga";
 
@@ -47,6 +48,7 @@ describe("authService.changePassword y tokens de acceso", () => {
         now,
       }),
       refreshTtlSeconds: 3600,
+      registration: registrationPolicy(true).policy,
       now,
     });
     user = User.create({

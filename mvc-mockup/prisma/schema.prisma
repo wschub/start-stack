@@ -38,6 +38,7 @@ model User {
   refreshTokens  RefreshToken[]
   passwordResets PasswordReset[]
   roles          UserRole[]
+  appSettings    AppSetting[]
 
   @@map("users")
 }
@@ -120,6 +121,18 @@ model UserRole {
   @@id([userId, roleId])
   @@index([roleId])
   @@map("user_roles")
+}
+
+/// Los valores de los ajustes que alguien cambió en la aplicación. El catálogo (clave, tipo, default, textos) vive en
+/// el código; aquí solo hay clave, valor, cuándo y quién. Sin fila, el valor sale de `.env` o del default.
+model AppSetting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt
+  updatedById Int?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("app_settings")
 }
 
 // start-stack:models

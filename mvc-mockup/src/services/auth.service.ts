@@ -9,6 +9,7 @@ import type { AccessTokenService } from "../lib/security/access-token-service.ts
 import type { PasswordHasher } from "../lib/security/password-hasher.ts";
 import { hashRefreshToken } from "../lib/security/refresh-token-hash.ts";
 import { type PublicUser, toPublicUser } from "./public-user.ts";
+import type { RegistrationPolicy } from "./registration-policy.ts";
 import { assertPasswordPolicy } from "./password-policy.ts";
 
 export interface SessionTokens {
@@ -25,6 +26,8 @@ export interface AuthServiceDeps {
   hasher: PasswordHasher;
   accessTokens: AccessTokenService;
   refreshTtlSeconds: number;
+  /** Qué rol reciben las cuentas nuevas (ajuste `default_registration_role`). */
+  registration: Pick<RegistrationPolicy, "assignDefaultRole">;
   /** Retención de los tokens expirados antes de borrarlos. */
   refreshRetentionSeconds?: number;
   now?: () => Date;
@@ -114,6 +117,7 @@ export function createAuthService(deps: AuthServiceDeps) {
         locale: input.locale,
       });
       await deps.users.add(user);
+      await deps.registration.assignDefaultRole(user.publicId);
       return toPublicUser(user);
     },
 

@@ -11,12 +11,14 @@ import { createAuthService } from "../../src/services/auth.service.ts";
 import { createPasswordService } from "../../src/services/password.service.ts";
 import { createRolesService } from "../../src/services/roles.service.ts";
 import { createUsersService } from "../../src/services/users.service.ts";
+import { createSettingsRouter } from "../../src/routes/settings.routes.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "./fakes.ts";
 import {
   RecordingPasswordResetNotifier,
   InMemoryPasswordResetRepository,
 } from "./password-reset-fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "./role-fakes.ts";
+import { testSettings } from "./settings-fakes.ts";
 import { FakeAccessTokenService, InMemoryRefreshTokenRepository } from "./session-fakes.ts";
 
 export const REFRESH_TTL = 7 * 24 * 3600;
@@ -27,6 +29,8 @@ export interface WireOptions {
   roles?: InMemoryRoleRepository;
   accessTokens?: AccessTokenService;
   publicRegistration?: boolean;
+  /** Con `"unset"` el ajuste `public_registration` no tiene valor inicial en `.env` (queda cerrado). */
+  registrationEnv?: "unset";
   secure?: boolean;
   allowedOrigins?: readonly string[];
   rateLimits?: Partial<AuthRateLimits>;
@@ -48,6 +52,12 @@ export function wire(options: WireOptions = {}) {
   const hasher = new FakePasswordHasher();
   const accessTokens = options.accessTokens ?? new FakeAccessTokenService();
   const registry = testRegistry();
+  // Ajustes con repositorio en memoria: `publicRegistration` es el valor inicial (`.env`) del ajuste `public_registration`.
+  const settings = testSettings({
+    roles,
+    users,
+    ...(options.registrationEnv === "unset" ? {} : { env: options.publicRegistration ?? true }),
+  });
   const refreshCookie = { secure: options.secure ?? false, sameSite: "strict" } as const;
 
   const rolesService = createRolesService({ roles, users, registry });
@@ -64,6 +74,7 @@ export function wire(options: WireOptions = {}) {
     hasher,
     accessTokens,
     refreshTtlSeconds: REFRESH_TTL,
+    registration: settings.policy,
     ...(options.now ? { now: options.now } : {}),
   });
   const password = createPasswordService({
@@ -89,6 +100,7 @@ export function wire(options: WireOptions = {}) {
     hasher,
     accessTokens,
     registry,
+    settings,
     auth,
     password,
     rolesService,
@@ -101,7 +113,7 @@ export function wire(options: WireOptions = {}) {
         auth,
         roles: rolesService,
         users: usersService,
-        publicRegistration: options.publicRegistration ?? true,
+        registrationPolicy: settings.policy,
         refreshCookie,
         rateLimits: limits,
       }),
@@ -115,6 +127,8 @@ export function wire(options: WireOptions = {}) {
     passwordRouter: () =>
       createPasswordRouter({ password, rateLimits: options.passwordRateLimits }),
     rolesRouter: () => createRolesRouter({ roles: rolesService, authenticate, authorize }),
+    settingsRouter: () =>
+      createSettingsRouter({ settings: settings.service, authenticate, authorize }),
     usersRouter: () =>
       createUsersRouter({
         users: usersService,

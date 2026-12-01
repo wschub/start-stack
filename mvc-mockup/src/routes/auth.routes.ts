@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { createAuthController, type AuthControllerDeps } from "../controllers/auth.controller.ts";
 import { requireAuth } from "../middlewares/require-auth.ts";
+import { requireRegistrationOpen } from "../middlewares/require-registration-open.ts";
 import { createRateLimiter } from "../lib/http/rate-limit.ts";
 import {
   accountKey,
@@ -22,9 +23,13 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     next();
   });
 
-  if (deps.publicRegistration) {
-    router.post("/auth/register", createRateLimiter(limits.register), controller.register);
-  }
+  // La ruta existe siempre; el ajuste `public_registration` decide en cada petición (404 si está cerrado).
+  router.post(
+    "/auth/register",
+    requireRegistrationOpen(deps.registrationPolicy),
+    createRateLimiter(limits.register),
+    controller.register,
+  );
   router.post(
     "/auth/login",
     createRateLimiter(limits.login, { onlyFailures: true }),

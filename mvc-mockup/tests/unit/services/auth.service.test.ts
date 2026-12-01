@@ -9,6 +9,7 @@ import {
   InMemoryRefreshTokenRepository,
 } from "../../helpers/session-fakes.ts";
 
+import { registrationPolicy } from "../../helpers/settings-fakes.ts";
 const PASSWORD = "una-clave-bastante-larga";
 
 function setup(now: () => Date = () => new Date("2026-11-29T10:00:00Z")) {
@@ -23,6 +24,7 @@ function setup(now: () => Date = () => new Date("2026-11-29T10:00:00Z")) {
     hasher,
     accessTokens: new FakeAccessTokenService(),
     refreshTtlSeconds: 3600,
+    registration: registrationPolicy(true).policy,
     refreshRetentionSeconds: 60,
     now,
   });

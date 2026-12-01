@@ -14,6 +14,7 @@ import {
   InMemoryRefreshTokenRepository,
 } from "../../helpers/session-fakes.ts";
 
+import { registrationPolicy } from "../../helpers/settings-fakes.ts";
 const NEW = "otra-clave-bastante-larga";
 const T0 = new Date("2026-11-29T10:00:00Z");
 
@@ -41,6 +42,7 @@ function setup(at = { now: T0 }) {
     hasher,
     accessTokens: new FakeAccessTokenService(),
     refreshTtlSeconds: 3600,
+    registration: registrationPolicy(true).policy,
     now,
   });
   const ana = async (active = true) => {
