@@ -40,13 +40,14 @@ export function userRow(
 }
 
 /** La app compuesta, como arranca de verdad, contra la base de las pruebas. */
-export function composeTestApp(databaseUrl: string) {
+export function composeTestApp(databaseUrl: string, extraEnv: Record<string, string> = {}) {
   return composeApp(
     loadEnv({
       NODE_ENV: "test",
       DATABASE_URL: databaseUrl,
       JWT_ACCESS_SECRET: "0123456789abcdef0123456789abcdef-tests",
       LOG_LEVEL: "silent",
+      ...extraEnv,
     }),
   );
 }
@@ -68,4 +69,21 @@ export async function superAdminAuth(
     .send({ email: "root@example.com", password });
   if (login.status !== 200) throw new Error(`login failed: ${login.status}`);
   return `Bearer ${login.body.accessToken as string}`;
+}
+
+/**
+ * Registra una cuenta por la API pública (`POST /auth/register`) y devuelve la respuesta y, si salió bien, la
+ * cabecera con la que esa cuenta entra después.
+ */
+export async function registerAccount(
+  composed: ReturnType<typeof composeTestApp>,
+  email: string,
+): Promise<{ response: request.Response; auth: string | null }> {
+  const password = "una-clave-bastante-larga";
+  const response = await request(composed.app)
+    .post("/auth/register")
+    .send({ email, password, firstName: "Nora", lastName: "Nueva" });
+  if (response.status !== 201) return { response, auth: null };
+  const login = await request(composed.app).post("/auth/login").send({ email, password });
+  return { response, auth: `Bearer ${login.body.accessToken as string}` };
 }

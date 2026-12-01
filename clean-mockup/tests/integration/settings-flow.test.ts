@@ -1,38 +1,21 @@
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { composeApp } from "../../src/composition.ts";
-import { loadEnv } from "../../src/config/env.ts";
+import { composeTestApp, registerAccount, superAdminAuth } from "../helpers/identity.ts";
 import { startTestDatabase, type TestDatabase } from "../helpers/postgres.ts";
 
-const PASSWORD = "una-clave-bastante-larga";
-
-/** Ajustes de punta a punta: Postgres real, composición real, sin PUBLIC_REGISTRATION en el entorno. */
+/**
+ * Ajustes de punta a punta: Postgres real, composición real, sin PUBLIC_REGISTRATION en el entorno.
+ * Solo usa los helpers de identidad, así que es el mismo archivo en las dos variantes de autenticación.
+ */
 describe("ajustes de la aplicación (Postgres real)", () => {
   let db: TestDatabase;
-  let composed: ReturnType<typeof composeApp>;
+  let composed: ReturnType<typeof composeTestApp>;
   let admin: string;
 
   beforeAll(async () => {
     db = await startTestDatabase();
-    composed = composeApp(
-      loadEnv({
-        NODE_ENV: "test",
-        DATABASE_URL: db.url,
-        JWT_ACCESS_SECRET: "0123456789abcdef0123456789abcdef-e2e",
-        LOG_LEVEL: "silent",
-        SETTINGS_CACHE_TTL_SECONDS: "0",
-      }),
-    );
-    await composed.createSuperAdmin.execute({
-      email: "root@example.com",
-      password: PASSWORD,
-      firstName: "Root",
-      lastName: "Admin",
-    });
-    const login = await request(composed.app)
-      .post("/auth/login")
-      .send({ email: "root@example.com", password: PASSWORD });
-    admin = `Bearer ${login.body.accessToken as string}`;
+    composed = composeTestApp(db.url, { SETTINGS_CACHE_TTL_SECONDS: "0" });
+    admin = await superAdminAuth(composed, db);
   });
 
   afterAll(async () => {
@@ -41,13 +24,10 @@ describe("ajustes de la aplicación (Postgres real)", () => {
   });
 
   const api = () => request(composed.app);
-  const register = (email: string) =>
-    api()
-      .post("/auth/register")
-      .send({ email, password: PASSWORD, firstName: "Nora", lastName: "N" });
+  const register = (email: string) => registerAccount(composed, email);
 
   it("sin PUBLIC_REGISTRATION el registro nace cerrado y /auth/config lo dice", async () => {
-    expect((await register("a@example.com")).body.code).toBe("REGISTRATION_DISABLED");
+    expect((await register("a@example.com")).response.body.code).toBe("REGISTRATION_DISABLED");
     expect((await api().get("/auth/config")).body.publicRegistration).toBe(false);
     const list = await api().get("/settings").set("Authorization", admin);
     expect(list.body.data[0]).toMatchObject({
@@ -68,7 +48,7 @@ describe("ajustes de la aplicación (Postgres real)", () => {
     expect(patch.body.setting.updatedBy.email).toBe("root@example.com");
     const row = await db.prisma.appSetting.findUnique({ where: { key: "public_registration" } });
     expect(row?.value).toBe(true);
-    expect((await register("b@example.com")).status).toBe(201);
+    expect((await register("b@example.com")).response.status).toBe(201);
   });
 
   it("un rol por defecto de solo lectura se asigna al registrarse; uno editable, no se puede elegir", async () => {
@@ -91,13 +71,10 @@ describe("ajustes de la aplicación (Postgres real)", () => {
     expect((await set(reader.body.role.publicId)).status).toBe(200);
 
     const created = await register("c@example.com");
-    const login = await api()
-      .post("/auth/login")
-      .send({ email: "c@example.com", password: PASSWORD });
     const me = await api()
       .get("/auth/me")
-      .set("Authorization", `Bearer ${login.body.accessToken as string}`);
-    expect(created.status).toBe(201);
+      .set("Authorization", created.auth ?? "");
+    expect(created.response.status).toBe(201);
     expect(me.body.roles).toEqual(["Lector"]);
     expect(me.body.permissions).toEqual(["users:read"]);
   });
@@ -109,15 +86,12 @@ describe("ajustes de la aplicación (Postgres real)", () => {
 
     const after = await api().get("/settings").set("Authorization", admin);
     const created = await register("d@example.com");
-    const login = await api()
-      .post("/auth/login")
-      .send({ email: "d@example.com", password: PASSWORD });
     const me = await api()
       .get("/auth/me")
-      .set("Authorization", `Bearer ${login.body.accessToken as string}`);
+      .set("Authorization", created.auth ?? "");
 
     expect(after.body.data[1]).toMatchObject({ warning: "UNKNOWN_ROLE", valueLabel: null });
-    expect(created.status).toBe(201);
+    expect(created.response.status).toBe(201);
     expect(me.body.roles).toEqual([]);
   });
 
@@ -128,6 +102,6 @@ describe("ajustes de la aplicación (Postgres real)", () => {
     expect(
       await db.prisma.appSetting.findUnique({ where: { key: "public_registration" } }),
     ).toBeNull();
-    expect((await register("e@example.com")).status).toBe(404);
+    expect((await register("e@example.com")).response.status).toBe(404);
   });
 });

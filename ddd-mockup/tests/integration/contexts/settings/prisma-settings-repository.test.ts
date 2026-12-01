@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaSettingsRepository } from "../../../../src/contexts/settings/infrastructure/database/prisma-settings.repository.ts";
-import { User } from "../../../../src/contexts/identity/domain/aggregates/user.ts";
 import { PrismaUserRepository } from "../../../../src/contexts/identity/infrastructure/database/prisma-user.repository.ts";
+import { makeUser } from "../../../helpers/identity.ts";
 import { startTestDatabase, type TestDatabase } from "../../../helpers/postgres.ts";
 
 describe("PrismaSettingsRepository (Postgres real)", () => {
   let db: TestDatabase;
   let settings: PrismaSettingsRepository;
-  let ana: User;
+  let ana: ReturnType<typeof makeUser>;
 
   beforeAll(async () => {
     db = await startTestDatabase();
@@ -21,12 +21,7 @@ describe("PrismaSettingsRepository (Postgres real)", () => {
   beforeEach(async () => {
     await db.prisma.appSetting.deleteMany();
     await db.prisma.user.deleteMany();
-    ana = User.create({
-      email: "ana@example.com",
-      passwordHash: "h",
-      firstName: "Ana",
-      lastName: "Gómez",
-    });
+    ana = makeUser({ email: "ana@example.com" });
     await new PrismaUserRepository(db.prisma).add(ana);
   });
 
