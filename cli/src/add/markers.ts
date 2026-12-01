@@ -44,7 +44,7 @@ export const MODULE_LAYOUT: Record<
   clean: {
     dir: "src/use-cases",
     base: ["auth", "users"],
-    ignore: ["health", "permissions", "ports", "messaging"],
+    ignore: ["health", "permissions", "ports", "messaging", "pagination"],
     list: "modules",
   },
   mvc: {
