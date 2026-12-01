@@ -33,6 +33,7 @@ export class UpdateRole implements UseCase<UpdateRoleInput, RoleView> {
 
     const updated = role.update(input.changes);
     await this.roles.update(updated);
-    return toRoleView(updated, this.registry);
+    const counts = await this.roles.countUsers([updated.publicId]);
+    return toRoleView(updated, this.registry, counts.get(updated.publicId) ?? 0);
   }
 }

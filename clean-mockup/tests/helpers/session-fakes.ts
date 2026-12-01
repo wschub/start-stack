@@ -60,7 +60,8 @@ export class FakeAccessTokenService implements AccessTokenService {
     return { token: `access:${subject}`, expiresInSeconds: 3600 };
   }
 
-  async verify(token: string): Promise<{ subject: string }> {
-    return { subject: token.replace("access:", "") };
+  async verify(token: string): Promise<{ subject: string; issuedAt: number }> {
+    // Un token falso siempre es «de ahora»: nunca es anterior a un cambio de contraseña.
+    return { subject: token.replace("access:", ""), issuedAt: Math.floor(Date.now() / 1000) };
   }
 }

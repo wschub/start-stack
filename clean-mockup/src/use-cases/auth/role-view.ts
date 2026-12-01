@@ -7,6 +7,8 @@ export interface RoleView {
   description: string | null;
   isSystem: boolean;
   permissions: string[];
+  /** Cuántos usuarios (activos o no) tienen el rol: borrarlo se lo quita a todos. */
+  userCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -17,13 +19,14 @@ export function effectivePermissions(role: Role, registry: PermissionRegistry): 
   return role.permissions.filter((key) => registry.has(key));
 }
 
-export function toRoleView(role: Role, registry: PermissionRegistry): RoleView {
+export function toRoleView(role: Role, registry: PermissionRegistry, userCount: number): RoleView {
   return {
     publicId: role.publicId,
     name: role.name,
     description: role.description,
     isSystem: role.isSystem,
     permissions: effectivePermissions(role, registry),
+    userCount,
     createdAt: role.createdAt.toISOString(),
     updatedAt: role.updatedAt.toISOString(),
   };

@@ -4,6 +4,7 @@ import {
   type AuthControllerDeps,
   createAuthController,
 } from "../../../../src/interface-adapters/controllers/auth.controller.ts";
+import type { ChangePasswordInput } from "../../../../src/use-cases/auth/change-password.use-case.ts";
 import type { AuthenticateUserInput } from "../../../../src/use-cases/auth/authenticate-user.use-case.ts";
 import type { UserAccess } from "../../../../src/use-cases/auth/get-user-access.use-case.ts";
 import type { SessionTokens } from "../../../../src/use-cases/auth/issue-session.use-case.ts";
@@ -38,6 +39,7 @@ describe("controlador de autenticación", () => {
   let issueSession: StubUseCase<string, SessionTokens>;
   let getUserAccess: StubUseCase<string, UserAccess>;
   let updateUserProfile: StubUseCase<UpdateUserProfileInput, PublicUser>;
+  let changePassword: StubUseCase<ChangePasswordInput, void>;
   let deps: AuthControllerDeps;
 
   beforeEach(() => {
@@ -46,13 +48,16 @@ describe("controlador de autenticación", () => {
     issueSession = StubUseCase.returning(SESSION);
     getUserAccess = StubUseCase.returning(ACCESS);
     updateUserProfile = StubUseCase.returning(ANA);
+    changePassword = StubUseCase.returning(undefined);
     deps = {
       registerUser,
       authenticateUser,
       issueSession,
       getUserAccess,
       updateUserProfile,
+      changePassword,
       refreshCookie: { secure: true, sameSite: "strict" },
+      publicRegistration: true,
     };
   });
 
@@ -128,6 +133,70 @@ describe("controlador de autenticación", () => {
         createAuthController(deps).login(httpRequest({ body: credentials })),
       ).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
       expect(issueSession.calls).toEqual([]);
+    });
+  });
+
+  describe("config", () => {
+    it("describe lo que admite el backend: jwt, con el registro según PUBLIC_REGISTRATION", async () => {
+      const on = await createAuthController(deps).config(httpRequest());
+      const off = await createAuthController({ ...deps, publicRegistration: false }).config(
+        httpRequest(),
+      );
+
+      expect(on).toEqual({
+        status: 200,
+        body: {
+          authProvider: "jwt",
+          publicRegistration: true,
+          passwordReset: true,
+          passwordChange: true,
+        },
+      });
+      expect(off).toMatchObject({ body: { publicRegistration: false } });
+    });
+  });
+
+  describe("changePassword", () => {
+    const body = {
+      currentPassword: "una-clave-bastante-larga",
+      newPassword: "otra-clave-bastante-larga",
+    };
+
+    it("cambia la contraseña de quien llama y le abre una sesión nueva (token en el cuerpo, refresh en la cookie)", async () => {
+      const response = await createAuthController(deps).changePassword(
+        httpRequest({ user: ANA, body }),
+      );
+
+      expect(changePassword.calls).toEqual([{ userPublicId: ANA.publicId, ...body }]);
+      expect(issueSession.calls).toEqual([ANA.publicId]);
+      expect(response).toMatchObject({
+        status: 200,
+        body: { accessToken: "access-1", tokenType: "Bearer", expiresIn: 3600 },
+        cookies: [{ name: "refresh_token", value: "refresh-1", httpOnly: true, path: "/auth" }],
+      });
+    });
+
+    it("si el caso de uso falla no se abre ninguna sesión", async () => {
+      deps.changePassword = StubUseCase.failing(
+        new AppError("validation", { code: "SAME_PASSWORD" }),
+      );
+
+      await expect(
+        createAuthController(deps).changePassword(httpRequest({ user: ANA, body })),
+      ).rejects.toMatchObject({ code: "SAME_PASSWORD" });
+      expect(issueSession.calls).toEqual([]);
+    });
+
+    it("rechaza cuerpos con campos desconocidos o incompletos sin llamar al caso de uso", async () => {
+      const controller = createAuthController(deps);
+
+      await expect(
+        controller.changePassword(httpRequest({ user: ANA, body: { ...body, role: "x" } })),
+      ).rejects.toMatchObject({ kind: "validation" });
+      await expect(
+        controller.changePassword(httpRequest({ user: ANA, body: { currentPassword: "x" } })),
+      ).rejects.toMatchObject({ kind: "validation" });
+      expect(changePassword.calls).toEqual([]);
     });
   });
 

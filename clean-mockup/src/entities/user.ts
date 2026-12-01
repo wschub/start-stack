@@ -14,6 +14,10 @@ export interface UserProps {
   mobilePhone: string | null;
   locale: Locale;
   status: UserStatus;
+  /** La contraseña actual la fijó otra persona: debe cambiarla antes de usar el resto de la API. */
+  mustChangePassword: boolean;
+  /** Último cambio de contraseña (null si nunca se ha cambiado): los access tokens anteriores no valen. */
+  passwordChangedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,6 +30,8 @@ export interface NewUserInput {
   countryDefault?: string | null;
   mobilePhone?: string | null;
   locale?: string;
+  /** `true` cuando la contraseña inicial la eligió quien da el alta. */
+  mustChangePassword?: boolean;
 }
 
 /** Lo que una persona puede cambiar de su perfil. El correo no está aquí: es inmutable en v1. */
@@ -96,6 +102,8 @@ export class User {
   readonly mobilePhone: string | null;
   readonly locale: Locale;
   readonly status: UserStatus;
+  readonly mustChangePassword: boolean;
+  readonly passwordChangedAt: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 
@@ -109,6 +117,8 @@ export class User {
     this.mobilePhone = props.mobilePhone;
     this.locale = props.locale;
     this.status = props.status;
+    this.mustChangePassword = props.mustChangePassword;
+    this.passwordChangedAt = props.passwordChangedAt;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
     Object.freeze(this);
@@ -127,6 +137,8 @@ export class User {
       mobilePhone: normalizePhone(input.mobilePhone),
       locale: normalizeLocale(input.locale),
       status: "ACTIVE",
+      mustChangePassword: input.mustChangePassword ?? false,
+      passwordChangedAt: null,
       createdAt: now,
       updatedAt: now,
     });
@@ -174,8 +186,19 @@ export class User {
     });
   }
 
+  /**
+   * Nueva contraseña elegida por la propia persona: ya no tiene que cambiarla y se anota cuándo, para que
+   * los access tokens emitidos antes dejen de valer.
+   */
   changePassword(passwordHash: string, now: () => Date = () => new Date()): User {
-    return new User({ ...this.toProps(), passwordHash, updatedAt: now() });
+    const at = now();
+    return new User({
+      ...this.toProps(),
+      passwordHash,
+      mustChangePassword: false,
+      passwordChangedAt: at,
+      updatedAt: at,
+    });
   }
 
   toProps(): UserProps {
@@ -189,6 +212,8 @@ export class User {
       mobilePhone: this.mobilePhone,
       locale: this.locale,
       status: this.status,
+      mustChangePassword: this.mustChangePassword,
+      passwordChangedAt: this.passwordChangedAt,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
     };

@@ -3,6 +3,7 @@ import pino from "pino";
 import { createApp } from "./frameworks/express/app.ts";
 import type { Env } from "./config/env.ts";
 import { PrismaClient } from "./generated/prisma/client.ts";
+import { ChangePassword } from "./use-cases/auth/change-password.use-case.ts";
 import { AuthenticateUser } from "./use-cases/auth/authenticate-user.use-case.ts";
 import { IssueSession } from "./use-cases/auth/issue-session.use-case.ts";
 import type { PasswordResetNotifier } from "./use-cases/auth/ports/password-reset-notifier.ts";
@@ -90,7 +91,12 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const roles = new PrismaRoleRepository(prisma);
   const getUserAccess = new GetUserAccess({ roles, registry: permissions });
   const getUser = new GetUser({ users });
-  const authenticate = requireAuth({ identifyUser: new IdentifyUser({ accessTokens, users }) });
+  const identifyUser = new IdentifyUser({ accessTokens, users });
+  const authenticate = requireAuth({ identifyUser });
+  const authenticateAllowingPasswordChange = requireAuth(
+    { identifyUser },
+    { allowPasswordChangePending: true },
+  );
   const authorize = createPermissionGuard({
     checkPermission: new CheckPermission({ registry: permissions, getUserAccess }),
   });
@@ -112,7 +118,9 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     issueSession,
     getUserAccess,
     authenticate,
+    authenticateAllowingPasswordChange,
     updateUserProfile,
+    changePassword: new ChangePassword({ users, refreshTokens, hasher }),
     publicRegistration: env.PUBLIC_REGISTRATION,
     refreshCookie,
   });

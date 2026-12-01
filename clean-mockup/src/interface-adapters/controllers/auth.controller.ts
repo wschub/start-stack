@@ -1,3 +1,4 @@
+import type { ChangePasswordInput } from "../../use-cases/auth/change-password.use-case.ts";
 import type { AuthenticateUserInput } from "../../use-cases/auth/authenticate-user.use-case.ts";
 import type { UserAccess } from "../../use-cases/auth/get-user-access.use-case.ts";
 import type { SessionTokens } from "../../use-cases/auth/issue-session.use-case.ts";
@@ -11,7 +12,12 @@ import { parseBody } from "../http/parse-body.ts";
 import { refreshCookie, type RefreshCookieConfig } from "../http/refresh-cookie.ts";
 import { presentProfile } from "../presenters/access.presenter.ts";
 import { presentSession } from "../presenters/session.presenter.ts";
-import { loginSchema, registerSchema, updateMeSchema } from "../schemas/auth.schemas.ts";
+import {
+  changePasswordSchema,
+  loginSchema,
+  registerSchema,
+  updateMeSchema,
+} from "../schemas/auth.schemas.ts";
 
 export interface AuthControllerDeps {
   registerUser: UseCase<RegisterUserInput, PublicUser>;
@@ -19,7 +25,10 @@ export interface AuthControllerDeps {
   issueSession: UseCase<string, SessionTokens>;
   getUserAccess: UseCase<string, UserAccess>;
   updateUserProfile: UseCase<UpdateUserProfileInput, PublicUser>;
+  changePassword: UseCase<ChangePasswordInput, void>;
   refreshCookie: RefreshCookieConfig;
+  /** Si `POST /auth/register` está montado (`PUBLIC_REGISTRATION`). */
+  publicRegistration: boolean;
 }
 
 export function createAuthController(deps: AuthControllerDeps) {
@@ -56,5 +65,37 @@ export function createAuthController(deps: AuthControllerDeps) {
     return ok({ user });
   };
 
-  return { register, login, me, updateMe };
+  /** Qué admite este backend, para que el frontend sepa qué pantallas mostrar. Es público. */
+  const config: Controller = async () =>
+    ok({
+      authProvider: "jwt",
+      publicRegistration: deps.publicRegistration,
+      passwordReset: true,
+      passwordChange: true,
+    });
+
+  /**
+   * Cambia la contraseña de quien llama. Cierra todas sus sesiones y abre una nueva para este dispositivo
+   * (la respuesta es la de `refresh`): el resto de dispositivos tendrá que volver a entrar.
+   */
+  const changePassword: Controller = async (request) => {
+    const { currentPassword, newPassword } = parseBody(changePasswordSchema, request.body);
+    const user = currentUser(request);
+    await deps.changePassword.execute({
+      userPublicId: user.publicId,
+      currentPassword,
+      newPassword,
+    });
+    const session = await deps.issueSession.execute(user.publicId);
+
+    return {
+      status: 200,
+      body: presentSession(session),
+      cookies: [
+        refreshCookie(deps.refreshCookie, session.refreshToken, session.refreshTokenExpiresAt),
+      ],
+    };
+  };
+
+  return { register, login, me, updateMe, config, changePassword };
 }

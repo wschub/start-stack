@@ -1,5 +1,8 @@
 import type { RequestHandler } from "express";
-import { requireAuth } from "../../src/frameworks/express/middlewares/require-auth.ts";
+import {
+  requireAuth,
+  type RequireAuthOptions,
+} from "../../src/frameworks/express/middlewares/require-auth.ts";
 import {
   createPermissionGuard,
   type PermissionGuard,
@@ -17,8 +20,9 @@ import { FakeAccessTokenService } from "./session-fakes.ts";
 export function testAuthenticate(
   users: UserRepository,
   accessTokens: AccessTokenService = new FakeAccessTokenService(),
+  options: RequireAuthOptions = {},
 ): RequestHandler {
-  return requireAuth({ identifyUser: new IdentifyUser({ accessTokens, users }) });
+  return requireAuth({ identifyUser: new IdentifyUser({ accessTokens, users }) }, options);
 }
 
 /** Guarda de permisos real, montada sobre los dobles que se le pasen. */

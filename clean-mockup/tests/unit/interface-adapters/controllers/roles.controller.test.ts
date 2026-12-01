@@ -21,6 +21,7 @@ const ROLE: RoleView = {
   description: null,
   isSystem: false,
   permissions: ["users:read"],
+  userCount: 0,
   createdAt: "2026-11-15T10:00:00.000Z",
   updatedAt: "2026-11-15T10:00:00.000Z",
 };

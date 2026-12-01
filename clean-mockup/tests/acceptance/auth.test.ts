@@ -9,6 +9,7 @@ import { RegisterUser } from "../../src/use-cases/auth/register-user.use-case.ts
 import { Role } from "../../src/entities/role.ts";
 import { hashRefreshToken } from "../../src/entities/rules/refresh-token-hash.ts";
 import { JoseAccessTokenService } from "../../src/frameworks/security/jose-access-token-service.ts";
+import { ChangePassword } from "../../src/use-cases/auth/change-password.use-case.ts";
 import { createAuthRouter } from "../../src/frameworks/express/routes/auth.routes.ts";
 import { UpdateUserProfile } from "../../src/use-cases/users/update-user-profile.use-case.ts";
 import { User } from "../../src/entities/user.ts";
@@ -34,11 +35,15 @@ function build(options: { publicRegistration?: boolean; secure?: boolean } = {})
   const issueSession = new IssueSession({ tokens, accessTokens, refreshTtlSeconds: REFRESH_TTL });
   const router = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
+    changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess: new GetUserAccess({ roles, registry: testRegistry() }),
     authenticate: testAuthenticate(users, accessTokens),
+    authenticateAllowingPasswordChange: testAuthenticate(users, accessTokens, {
+      allowPasswordChangePending: true,
+    }),
     publicRegistration: options.publicRegistration ?? true,
     refreshCookie: { secure: options.secure ?? false, sameSite: "strict" },
   });

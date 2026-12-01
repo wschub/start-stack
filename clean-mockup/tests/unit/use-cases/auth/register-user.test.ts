@@ -35,6 +35,12 @@ describe("RegisterUser", () => {
     expect(JSON.stringify(result)).not.toContain("passwordHash");
   });
 
+  it("el registro público no obliga a cambiar la contraseña (la eligió la propia persona)", async () => {
+    const result = await register.execute(input);
+
+    expect(result.mustChangePassword).toBe(false);
+  });
+
   it("guarda el hash y nunca la contraseña en claro", async () => {
     await register.execute(input);
     const stored = await users.findByEmail("ana@example.com");

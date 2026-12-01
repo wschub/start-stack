@@ -24,6 +24,6 @@ export class CreateRole implements UseCase<CreateRoleInput, RoleView> {
     assertKnownPermissions(this.registry, input.permissions);
     const role = Role.create(input);
     await this.roles.add(role);
-    return toRoleView(role, this.registry);
+    return toRoleView(role, this.registry, 0);
   }
 }

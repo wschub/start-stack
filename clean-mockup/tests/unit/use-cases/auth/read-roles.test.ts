@@ -81,9 +81,22 @@ describe("GetRole", () => {
       description: null,
       isSystem: false,
       permissions: ["users:read"],
+      userCount: 0,
       createdAt: T0.toISOString(),
       updatedAt: T0.toISOString(),
     });
+  });
+
+  it("userCount: cuántos usuarios tiene cada rol, en la lista y en el detalle", async () => {
+    const support = await add("Soporte");
+    await roles.setUserRoles("user-1", [support.publicId]);
+    await roles.setUserRoles("user-2", [support.publicId, SUPER_ADMIN_ID]);
+
+    const listed = (await listRoles.execute(LIST())).data;
+
+    expect(listed.find((role) => role.name === "Soporte")?.userCount).toBe(2);
+    expect(listed.find((role) => role.name === "SUPER_ADMIN")?.userCount).toBe(1);
+    expect((await getRole.execute(support.publicId)).userCount).toBe(2);
   });
 
   it("SUPER_ADMIN tiene todos los permisos aunque no guarde ninguno", async () => {

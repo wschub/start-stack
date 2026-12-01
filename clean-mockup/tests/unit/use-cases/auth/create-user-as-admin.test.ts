@@ -58,6 +58,13 @@ describe("CreateUserAsAdmin", () => {
     expect(JSON.stringify(result)).not.toMatch(/hash|una-clave/);
   });
 
+  it("el alta por un administrador obliga a cambiar la contraseña inicial al entrar", async () => {
+    const result = await create.execute({ ...input, actorPublicId: actorId });
+
+    expect(result.mustChangePassword).toBe(true);
+    expect((await users.findByEmail("nuevo@example.com"))?.mustChangePassword).toBe(true);
+  });
+
   it("asigna los roles pedidos", async () => {
     const result = await create.execute({
       ...input,

@@ -10,6 +10,7 @@ import { RegisterUser } from "../../src/use-cases/auth/register-user.use-case.ts
 import { RevokeSession } from "../../src/use-cases/auth/revoke-session.use-case.ts";
 import { JoseAccessTokenService } from "../../src/frameworks/security/jose-access-token-service.ts";
 import type { AuthRateLimits } from "../../src/frameworks/express/auth-rate-limits.ts";
+import { ChangePassword } from "../../src/use-cases/auth/change-password.use-case.ts";
 import { createAuthRouter } from "../../src/frameworks/express/routes/auth.routes.ts";
 import { createSessionRouter } from "../../src/frameworks/express/routes/session.routes.ts";
 import { UpdateUserProfile } from "../../src/use-cases/users/update-user-profile.use-case.ts";
@@ -40,10 +41,12 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
     loginPerAccount: OPEN,
     register: OPEN,
     refresh: OPEN,
+    changePassword: OPEN,
     ...limits,
   };
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
+    changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
@@ -52,6 +55,9 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
       registry: testRegistry(),
     }),
     authenticate: testAuthenticate(users, accessTokens),
+    authenticateAllowingPasswordChange: testAuthenticate(users, accessTokens, {
+      allowPasswordChangePending: true,
+    }),
     publicRegistration: true,
     refreshCookie,
     rateLimits,

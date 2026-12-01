@@ -38,6 +38,22 @@ describe("PrismaUserRepository (Postgres real)", () => {
     expect(found?.toProps()).toEqual(user.toProps());
   });
 
+  it("guarda y actualiza mustChangePassword (por defecto falso)", async () => {
+    const plain = newUser({ email: "plain@example.com" });
+    const flagged = newUser({ email: "flag@example.com", mustChangePassword: true });
+    await repository.add(plain);
+    await repository.add(flagged);
+    expect((await repository.findByEmail("plain@example.com"))?.mustChangePassword).toBe(false);
+    expect((await repository.findByEmail("flag@example.com"))?.mustChangePassword).toBe(true);
+
+    await repository.update(flagged.changePassword("otro-hash"));
+
+    const after = await repository.findByEmail("flag@example.com");
+    expect(after?.mustChangePassword).toBe(false);
+    expect(after?.passwordChangedAt).toBeInstanceOf(Date);
+    expect((await repository.findByEmail("plain@example.com"))?.passwordChangedAt).toBeNull();
+  });
+
   it("lo recupera por publicId", async () => {
     const user = newUser();
     await repository.add(user);

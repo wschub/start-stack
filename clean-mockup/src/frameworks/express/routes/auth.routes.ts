@@ -10,7 +10,8 @@ import { createRateLimiter } from "../rate-limit.ts";
 export interface AuthRouterDeps extends AuthControllerDeps {
   /** Middleware que identifica al usuario (requireAuth ya configurado). */
   authenticate: RequestHandler;
-  publicRegistration: boolean;
+  /** El mismo, pero deja pasar a quien debe cambiar su contraseña (solo `GET /auth/me` y el cambio). */
+  authenticateAllowingPasswordChange: RequestHandler;
   rateLimits?: AuthRateLimits;
 }
 
@@ -33,8 +34,16 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     createRateLimiter(limits.loginPerAccount, { onlyFailures: true, key: accountKey }),
     adapt(controller.login),
   );
-  router.get("/auth/me", deps.authenticate, adapt(controller.me));
+  router.get("/auth/config", adapt(controller.config));
+  // Quien debe cambiar su contraseña solo puede ver su perfil y cambiarla (ver requireAuth).
+  router.get("/auth/me", deps.authenticateAllowingPasswordChange, adapt(controller.me));
   router.patch("/auth/me", deps.authenticate, adapt(controller.updateMe));
+  router.post(
+    "/auth/password/change",
+    deps.authenticateAllowingPasswordChange,
+    createRateLimiter(limits.changePassword, { onlyFailures: true }),
+    adapt(controller.changePassword),
+  );
 
   return router;
 }

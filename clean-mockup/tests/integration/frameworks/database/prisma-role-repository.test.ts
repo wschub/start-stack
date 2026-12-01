@@ -169,6 +169,25 @@ describe("PrismaRoleRepository (Postgres real)", () => {
     expect(await roles.countActiveUsersWithRole(system.publicId)).toBe(1);
   });
 
+  it("countUsers cuenta a todos los usuarios del rol (activos o no) y da 0 al que no tiene", async () => {
+    const system = await superAdmin();
+    const soporte = newRole("Soporte");
+    await roles.add(soporte);
+    await roles.setUserRoles(ana.publicId, [system.publicId, soporte.publicId]);
+    await roles.setUserRoles(luis.publicId, [system.publicId]);
+    await users.update(luis.deactivate());
+
+    const counts = await roles.countUsers([system.publicId, soporte.publicId, MISSING, "no-uuid"]);
+
+    expect(Object.fromEntries(counts)).toEqual({
+      [system.publicId]: 2,
+      [soporte.publicId]: 1,
+      [MISSING]: 0,
+      "no-uuid": 0,
+    });
+    expect((await roles.countUsers([])).size).toBe(0);
+  });
+
   it("al borrar un usuario se borran sus asignaciones de roles", async () => {
     const system = await superAdmin();
     await roles.setUserRoles(ana.publicId, [system.publicId]);

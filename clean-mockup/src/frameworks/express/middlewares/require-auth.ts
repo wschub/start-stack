@@ -5,13 +5,32 @@ import type { PublicUser } from "../../../use-cases/users/public-user.ts";
 
 const BEARER = /^Bearer\s+(\S+)$/i;
 
-/** Identifica a quien hace la petición por su access token y lo deja disponible para la ruta. */
-export function requireAuth(deps: { identifyUser: UseCase<string, PublicUser> }): RequestHandler {
+export interface RequireAuthOptions {
+  /**
+   * Deja pasar a quien debe cambiar su contraseña (`mustChangePassword`). Solo lo usan `GET /auth/me`
+   * y `POST /auth/password/change`; el resto de rutas protegidas responde 403 `PASSWORD_CHANGE_REQUIRED`
+   * (`refresh` y `logout` no pasan por aquí: se autentican con la cookie).
+   */
+  allowPasswordChangePending?: boolean;
+}
+
+/**
+ * Identifica a quien hace la petición por su access token y lo deja disponible para la ruta. El usuario se
+ * lee de la base en cada petición, así que la marca `mustChangePassword` es la de ese momento, no la del token.
+ */
+export function requireAuth(
+  deps: { identifyUser: UseCase<string, PublicUser> },
+  options: RequireAuthOptions = {},
+): RequestHandler {
   return async (req, res, next) => {
     const token = BEARER.exec(req.get("authorization") ?? "")?.[1];
     if (!token) throw new AppError("unauthenticated");
 
-    res.locals.user = await deps.identifyUser.execute(token);
+    const user = await deps.identifyUser.execute(token);
+    if (user.mustChangePassword && !options.allowPasswordChangePending) {
+      throw new AppError("forbidden", { code: "PASSWORD_CHANGE_REQUIRED" });
+    }
+    res.locals.user = user;
     next();
   };
 }

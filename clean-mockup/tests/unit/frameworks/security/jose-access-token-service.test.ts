@@ -17,10 +17,13 @@ const service = (
   });
 
 describe("JoseAccessTokenService", () => {
-  it("emite un token y lo verifica devolviendo el sujeto", async () => {
+  it("emite un token y lo verifica devolviendo el sujeto y cuándo se emitió (en segundos)", async () => {
     const issued = await service().issue("user-123");
     expect(issued.expiresInSeconds).toBe(900);
-    expect(await service().verify(issued.token)).toEqual({ subject: "user-123" });
+    expect(await service().verify(issued.token)).toEqual({
+      subject: "user-123",
+      issuedAt: T0.getTime() / 1000,
+    });
   });
 
   it("rechaza un token expirado con TOKEN_EXPIRED", async () => {

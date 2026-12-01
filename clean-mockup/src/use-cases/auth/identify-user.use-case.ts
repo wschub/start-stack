@@ -6,7 +6,7 @@ import type { AccessTokenService } from "./ports/access-token-service.ts";
 
 /**
  * Averigua quién hace la petición a partir de su access token. El usuario se lee en cada
- * petición: una cuenta borrada o desactivada deja de entrar aunque su token siga vigente.
+ * petición: una cuenta borrada o desactivada, o una contraseña cambiada, dejan de valer aunque el token siga vigente.
  */
 export class IdentifyUser implements UseCase<string, PublicUser> {
   private readonly accessTokens: AccessTokenService;
@@ -18,10 +18,15 @@ export class IdentifyUser implements UseCase<string, PublicUser> {
   }
 
   async execute(accessToken: string): Promise<PublicUser> {
-    const { subject } = await this.accessTokens.verify(accessToken);
+    const { subject, issuedAt } = await this.accessTokens.verify(accessToken);
     const user = await this.users.findByPublicId(subject);
     if (!user) throw new AppError("unauthenticated", { code: "INVALID_TOKEN" });
     if (!user.isActive()) throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
+    // Un cambio de contraseña invalida los access tokens anteriores. Se compara en segundos para que la sesión
+    // emitida en el propio cambio no se rechace a sí misma.
+    if (user.passwordChangedAt && issuedAt < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+      throw new AppError("unauthenticated", { code: "PASSWORD_CHANGED" });
+    }
     return toPublicUser(user);
   }
 }
