@@ -75,9 +75,9 @@ describe.each(["hexagonal", "mvc"] as Architecture[])(
 
       // El nombre del proyecto sustituye al de la maqueta, y lo copiado de shadcn/ui sigue intacto.
       const frontendHtml = readFileSync(join(project, "frontend/index.html"), "utf8");
-      expect(frontendHtml).toContain(`<title>${name}</title>`);
+      expect(frontendHtml).toContain(`<title>${name}-web</title>`);
       expect(readFileSync(join(project, "frontend/src/config.ts"), "utf8")).toContain(
-        `APP_NAME = "${name}"`,
+        `APP_NAME = "${name}-web"`,
       );
       const uiCheck = await processRunner.run("npm", ["run", "ui:check"], {
         cwd: join(project, "frontend"),
