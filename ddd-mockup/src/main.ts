@@ -3,6 +3,7 @@ import { composeApp } from "./composition.ts";
 import { type Env, EnvError, loadEnv } from "./config/env.ts";
 import { startServer } from "./shared/http/start-server.ts";
 import { scheduleEvery } from "./shared/scheduler.ts";
+// start-stack:imports
 
 const TOKEN_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
