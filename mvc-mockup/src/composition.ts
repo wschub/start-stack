@@ -13,7 +13,7 @@ import { USERS_PERMISSIONS } from "./permissions/users.ts";
 import { SETTINGS_PERMISSIONS } from "./permissions/settings.ts";
 import { AUTH_SETTING, AUTH_SETTINGS } from "./services/auth-settings.ts";
 import { defaultRegistrationRoleCheck } from "./services/default-registration-role-check.ts";
-import { RegistrationPolicy } from "./services/registration-policy.ts";
+import { createRegistrationPolicy } from "./services/registration-policy.ts";
 import { createSettingsService } from "./services/settings.service.ts";
 import { PrismaSettingsRepository } from "./data/prisma-settings.repository.ts";
 import { createSettingsRouter } from "./routes/settings.routes.ts";
@@ -100,7 +100,12 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     ttlMs: env.SETTINGS_CACHE_TTL_SECONDS * 1000,
     logger,
   });
-  const registrationPolicy = new RegistrationPolicy({ settings, roles, checkDefaultRole, logger });
+  const registrationPolicy = createRegistrationPolicy({
+    settings,
+    roles,
+    checkDefaultRole,
+    logger,
+  });
 
   const rolesService = createRolesService({ roles, users, registry: permissions });
   const usersService = createUsersService({

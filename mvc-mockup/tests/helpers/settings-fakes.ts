@@ -1,4 +1,7 @@
-import { RegistrationPolicy } from "../../src/services/registration-policy.ts";
+import {
+  createRegistrationPolicy,
+  type RegistrationPolicy,
+} from "../../src/services/registration-policy.ts";
 import { defaultRegistrationRoleCheck } from "../../src/services/default-registration-role-check.ts";
 import { AUTH_SETTING, AUTH_SETTINGS } from "../../src/services/auth-settings.ts";
 import type {
@@ -102,7 +105,7 @@ export function testSettings(
     logger,
     registry,
     checks,
-    policy: new RegistrationPolicy({ settings: service, roles, checkDefaultRole, logger }),
+    policy: createRegistrationPolicy({ settings: service, roles, checkDefaultRole, logger }),
     advance: (ms) => {
       clock += ms;
     },
