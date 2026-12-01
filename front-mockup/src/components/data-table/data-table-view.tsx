@@ -6,17 +6,11 @@ import {
   type RowSelectionState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ChevronsUpDown, MoreHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -28,6 +22,7 @@ import {
 } from "@/components/ui/table";
 import type { ListMeta, SortCriterion } from "@/lib/api/list-params";
 import { DataTablePagination } from "./pagination";
+import { RowActionsCell } from "./row-actions-cell";
 import { DataTableToolbar } from "./toolbar";
 import { cycleSort, type TableParams } from "./url-state";
 import type { BulkActions, RowActions } from "./types";
@@ -145,6 +140,8 @@ export function DataTableView<Row>({
     });
   }, [rows, getRowId]);
 
+  const hasRowActions = rowActions !== undefined;
+  const hasBulk = bulkActions !== undefined;
   const allColumns = useMemo<ColumnDef<Row, unknown>[]>(() => {
     const select: ColumnDef<Row, unknown> = {
       id: SELECT,
@@ -171,39 +168,10 @@ export function DataTableView<Row>({
       id: ACTIONS,
       enableHiding: false,
       header: () => <span className="sr-only">{t("table.actions")}</span>,
-      cell: ({ row }) => {
-        const items = rowActions?.(row.original) ?? [];
-        if (items.length === 0) return null;
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8"
-                aria-label={t("table.rowActions")}
-              >
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {items.map((item) => (
-                <DropdownMenuItem
-                  key={item.label}
-                  disabled={item.disabled}
-                  variant={item.destructive ? "destructive" : "default"}
-                  onSelect={item.onSelect}
-                >
-                  {item.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        );
-      },
+      cell: RowActionsCell,
     };
-    return [...(bulkActions ? [select] : []), ...columns, ...(rowActions ? [actions] : [])];
-  }, [columns, rowActions, bulkActions, t]);
+    return [...(hasBulk ? [select] : []), ...columns, ...(hasRowActions ? [actions] : [])];
+  }, [columns, hasRowActions, hasBulk, t]);
 
   // Aviso conocido de React Compiler con TanStack Table; la aplicación no usa el compilador.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -212,6 +180,7 @@ export function DataTableView<Row>({
     columns: allColumns,
     getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => getRowId(row),
+    meta: { rowActions },
     manualPagination: true,
     manualSorting: true,
     manualFiltering: true,

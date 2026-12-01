@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
@@ -72,12 +72,23 @@ export function useResourceSheet<Row, Values extends FieldValues>(
   });
   const submitting = form.formState.isSubmitting;
 
-  const open = (mode: ResourceMode, row: Row | null) => {
-    form.reset(options.defaultValues(row) as never);
+  // Lo último que pasó quien llama (sus opciones cambian en cada render) sin que cambien las
+  // funciones de abajo: `openEdit` va dentro de las acciones de fila y, si cambiase de identidad en
+  // cada render, se recrearía todo lo que depende de ella.
+  const latest = useRef({ options, form });
+  useEffect(() => {
+    latest.current = { options, form };
+  });
+
+  const open = useCallback((mode: ResourceMode, row: Row | null) => {
+    const { options: current, form: currentForm } = latest.current;
+    currentForm.reset(current.defaultValues(row) as never);
     setFormError(null);
     setState({ open: true, mode, row });
-  };
-  const close = () => setState((current) => ({ ...current, open: false }));
+  }, []);
+  const close = useCallback(() => setState((current) => ({ ...current, open: false })), []);
+  const openCreate = useCallback(() => open("create", null), [open]);
+  const openEdit = useCallback((row: Row) => open("edit", row), [open]);
 
   const submit = form.handleSubmit(async (values) => {
     setFormError(null);
@@ -133,8 +144,8 @@ export function useResourceSheet<Row, Values extends FieldValues>(
   });
 
   return {
-    openCreate: () => open("create", null),
-    openEdit: (row) => open("edit", row),
+    openCreate,
+    openEdit,
     close,
     isOpen: state.open,
     mode: state.mode,

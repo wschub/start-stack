@@ -94,3 +94,28 @@ export function assertCnRerouted(total: number): void {
     );
   }
 }
+
+/**
+ * `sonner.tsx` (copiado de shadcn/ui) importa `next-themes`, y ese módulo lo sustituye nuestro proveedor
+ * mediante un alias (vite.config.ts y tsconfig.json). Si el archivo deja de importarlo, o el alias
+ * desaparece, el tema de las notificaciones dejaría de seguir al de la aplicación sin ningún error.
+ */
+export function themeAliasProblems(read: (path: string) => string): string[] {
+  const problems: string[] = [];
+  if (!/from\s+["']next-themes["']/.test(read("src/components/ui/sonner.tsx"))) {
+    problems.push(
+      "src/components/ui/sonner.tsx ya no importa «next-themes»: revisa el alias de src/lib/theme/next-themes.tsx.",
+    );
+  }
+  if (!/["']next-themes["']\s*:/.test(read("vite.config.ts"))) {
+    problems.push("vite.config.ts ya no define el alias «next-themes».");
+  }
+  if (!read("tsconfig.json").includes('"next-themes"')) {
+    problems.push("tsconfig.json ya no define la ruta «next-themes».");
+  }
+  return problems;
+}
+
+export function readProjectFile(path: string): string {
+  return readFileSync(join(ROOT, path), "utf8");
+}

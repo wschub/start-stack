@@ -63,6 +63,10 @@ en memoria. Por eso:
   rutas de sesión**: la cookie solo viaja a rutas que empiezan por `/auth`, y por el proxy serían `/api/auth`.
 - Las peticiones a `/auth/refresh` y `/auth/logout` llevan `credentials: "include"` y la cabecera
   `X-CSRF-Protection`, que el backend exige.
+- **Un 401 al abrir la web sin sesión es normal.** Al cargar, la aplicación intenta renovar la sesión en silencio
+  (`POST /auth/refresh`); si no hay cookie, la API responde 401 y se muestra el login. Aparece en la pestaña de red del
+  navegador. Se decidió no guardar una marca en `localStorage` para evitarlo: es una petición barata y así no hay dos
+  fuentes de verdad sobre si hay sesión.
 
 ## Estructura
 

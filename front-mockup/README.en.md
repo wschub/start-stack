@@ -64,6 +64,10 @@ in memory only. Therefore:
   session routes**: the cookie is only sent to paths starting with `/auth`, and through the proxy they would be `/api/auth`.
 - Requests to `/auth/refresh` and `/auth/logout` carry `credentials: "include"` and the `X-CSRF-Protection` header,
   which the backend requires.
+- **A 401 when opening the app without a session is expected.** On load the app tries to renew the session silently
+  (`POST /auth/refresh`); with no cookie the API answers 401 and the login is shown. It appears in the browser's network
+  tab. We decided not to keep a `localStorage` flag to avoid it: the request is cheap and there is no second source of
+  truth about whether a session exists.
 
 ## Structure
 

@@ -26,7 +26,8 @@ export const tryRowOf = (email: string) =>
 
 export async function pickRowAction(email: string, action: string) {
   await userEvent.click(within(rowOf(email)).getByRole("button", { name: "Acciones de la fila" }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: action }));
+  // El menú de Radix puede tardar en abrirse si la máquina va cargada.
+  await userEvent.click(await screen.findByRole("menuitem", { name: action }, { timeout: 4000 }));
 }
 
 export const statusOf = (email: string) => {

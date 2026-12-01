@@ -20,7 +20,9 @@ import {
   currentHashes,
   drift,
   readLock,
+  readProjectFile,
   rerouteCn,
+  themeAliasProblems,
   assertCnRerouted,
   type ShadcnLock,
 } from "./shadcn-lib.ts";
@@ -37,6 +39,11 @@ function run(command: string, args: string[]): string {
 
 function check(): void {
   const lock = readLock();
+  const aliasProblems = themeAliasProblems(readProjectFile);
+  if (aliasProblems.length > 0) {
+    for (const problem of aliasProblems) console.error(problem);
+    process.exit(1);
+  }
   const { changed, added, missing } = drift(lock);
   if (changed.length + added.length + missing.length === 0) {
     console.log(

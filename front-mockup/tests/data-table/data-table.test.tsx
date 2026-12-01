@@ -1,5 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n } from "@/i18n";
 import { productsState } from "../msw/products";
@@ -178,6 +179,18 @@ describe("DataTable: filtros", () => {
     await waitFor(() => expect(screen.getByText("6 en total")).toBeInTheDocument());
   });
 
+  it("«Limpiar filtros» va con los filtros: no empuja las acciones (Nuevo / Columnas) a otra línea", async () => {
+    await loaded("/?q=Producto");
+
+    const clear = await screen.findByRole("button", { name: "Limpiar filtros" });
+    const actions = screen.getByRole("button", { name: "Columnas" }).parentElement;
+    expect(actions).not.toContainElement(clear);
+    expect(actions).toContainElement(screen.getByRole("button", { name: "Nuevo producto" }));
+    // El grupo de filtros puede envolver por dentro; el de acciones no se reparte.
+    expect(actions).toHaveClass("shrink-0");
+    expect(clear.parentElement).toContainElement(screen.getByRole("searchbox"));
+  });
+
   it("cambiar un filtro vuelve a la página 1 y «Limpiar filtros» lo quita todo", async () => {
     const { search } = await loaded("/?page=2");
 
@@ -217,6 +230,29 @@ describe("DataTable: columnas, filas y errores", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Ver" }));
 
     expect(onSelect).toHaveBeenCalledWith("p01");
+  });
+
+  it("un menú de fila abierto sobrevive a que la página se vuelva a pintar con callbacks nuevos", async () => {
+    // Regresión: las acciones nuevas en cada render recreaban las columnas, se remontaban las celdas y el
+    // menú abierto desaparecía (visto en el smoke real, de forma intermitente).
+    let rerender: () => void = () => {};
+    function Page() {
+      const [count, setCount] = useState(0);
+      rerender = () => setCount((n) => n + 1);
+      return (
+        <ProductsPage
+          rowActions={(row) => [{ label: `Ver ${row.id} (${count})`, onSelect: () => {} }]}
+        />
+      );
+    }
+    renderAt(<Page />);
+    await screen.findByText("Producto 01");
+    await userEvent.click(screen.getAllByRole("button", { name: "Acciones de la fila" })[0]!);
+    expect(await screen.findByRole("menuitem", { name: "Ver p01 (0)" })).toBeInTheDocument();
+
+    act(() => rerender());
+
+    expect(await screen.findByRole("menuitem", { name: "Ver p01 (1)" })).toBeInTheDocument();
   });
 
   it("una fila sin acciones permitidas no muestra el menú", async () => {

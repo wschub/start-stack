@@ -180,42 +180,48 @@ export function DataTableToolbar<Row>({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {hasSearch ? <SearchBox value={params.q} onChange={(q) => onChange({ q })} /> : null}
-      {filters.map((filter) => {
-        if (filter.type === "text") return null;
-        if (filter.type === "date-range") {
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        {hasSearch ? <SearchBox value={params.q} onChange={(q) => onChange({ q })} /> : null}
+        {filters.map((filter) => {
+          if (filter.type === "text") return null;
+          if (filter.type === "date-range") {
+            const value = params.filter[filter.field];
+            return (
+              <DateRangeFilter
+                key={filter.field}
+                filter={filter}
+                value={typeof value === "object" ? value : undefined}
+                onChange={(next) => setFilter(filter.field, next)}
+              />
+            );
+          }
           const value = params.filter[filter.field];
           return (
-            <DateRangeFilter
+            <SelectFilter
               key={filter.field}
               filter={filter}
-              value={typeof value === "object" ? value : undefined}
-              onChange={(next) => setFilter(filter.field, next)}
+              value={value === undefined ? undefined : String(value)}
+              onChange={(next) =>
+                setFilter(
+                  filter.field,
+                  next === undefined
+                    ? undefined
+                    : filter.type === "boolean"
+                      ? next === "true"
+                      : next,
+                )
+              }
             />
           );
-        }
-        const value = params.filter[filter.field];
-        return (
-          <SelectFilter
-            key={filter.field}
-            filter={filter}
-            value={value === undefined ? undefined : String(value)}
-            onChange={(next) =>
-              setFilter(
-                filter.field,
-                next === undefined ? undefined : filter.type === "boolean" ? next === "true" : next,
-              )
-            }
-          />
-        );
-      })}
-      {active ? (
-        <Button variant="ghost" size="sm" onClick={onReset}>
-          <X /> {t("table.clearFilters")}
-        </Button>
-      ) : null}
-      <div className="ml-auto flex items-center gap-2">
+        })}
+        {active ? (
+          <Button variant="ghost" size="sm" onClick={onReset}>
+            <X /> {t("table.clearFilters")}
+          </Button>
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
         {extra}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

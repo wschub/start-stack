@@ -40,6 +40,15 @@ export type FilterDeclaration =
   | { type: "date-range"; field: string; label: string };
 
 declare module "@tanstack/react-table" {
+  interface TableMeta<TData extends RowData> {
+    /**
+     * Las acciones de fila viajan por aquí y no dentro de la definición de la columna: así cambiar de
+     * identidad (p. ej. un callback nuevo en cada render) no recrea las columnas ni remonta las celdas,
+     * lo que cerraría un menú abierto.
+     */
+    rowActions?: (row: TData) => RowAction[];
+  }
+
   // Los parámetros genéricos deben coincidir con los de react-table aunque no se usen.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface ColumnMeta<TData extends RowData, TValue> {
