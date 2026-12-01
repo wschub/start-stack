@@ -195,6 +195,19 @@ describe("reset con enlace", () => {
     expect(router.state.location.pathname).toBe("/login");
   });
 
+  it("con una sesión abierta en esa pestaña, el reset la cierra y lleva al login con el aviso", async () => {
+    backend.state.resetTokens.set("reset-token-1", ADMIN.email);
+    const { router, services } = renderApp("/reset-password?token=reset-token-1", {
+      signedInAs: ADMIN,
+    });
+    await type(/^Contraseña nueva/, "otra-clave-larga-99");
+    await click("Actualizar contraseña");
+
+    expect(await screen.findByText("Contraseña actualizada. Entra con la nueva.")).toBeVisible();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(services.session.getState().status).toBe("anonymous");
+  });
+
   it("INVALID_RESET_TOKEN: mensaje traducido y enlace para pedir uno nuevo", async () => {
     renderApp("/reset-password?token=caducado");
     await type(/^Contraseña nueva/, "otra-clave-larga-99");

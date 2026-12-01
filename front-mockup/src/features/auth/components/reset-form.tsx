@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { applyApiError } from "@/lib/api/form-errors";
 import { resetPassword } from "../api";
+import { logout } from "../session-actions";
 
 interface Values {
   email: string;
@@ -73,6 +74,9 @@ export function ResetForm(props: Props) {
           ? { token: props.token, password: values.password }
           : { email: values.email, code: values.code, password: values.password },
       );
+      // El reset revoca todas las sesiones en el servidor: si esta pestaña tenía una abierta, se
+      // descarta aquí también (si no, el login la daría por abierta y saltaría al panel).
+      await logout(services);
       void navigate("/login", { replace: true, state: { notice: "passwordReset" } });
     } catch (error) {
       // INVALID_RESET_TOKEN / INVALID_RESET_CODE no son de un campo: salen como aviso general.
