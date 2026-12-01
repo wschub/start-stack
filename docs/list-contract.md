@@ -93,7 +93,9 @@ La lista blanca de cada recurso se declara junto a sus esquemas de entrada (`use
 ## Endpoints relacionados
 
 - `POST /users` (`users:manage`): alta por un administrador. En jwt, la contraseña inicial la elige quien da de
-  alta y se entrega por otro canal.
+  alta y se entrega por otro canal. En firebase no hay contraseña: crea la cuenta en Firebase y el usuario local
+  (con roles y claims) y, **solo si quien da el alta es superadministrador**, devuelve un `passwordResetLink` (con
+  `Cache-Control: no-store`) para que la persona fije su contraseña. Sustituye al antiguo `POST /auth/users`.
 - `PATCH /users/:id` (`users:update`): perfil (nombre, apellido, país, teléfono, idioma). El correo, el estado y las
-  credenciales no se editan por aquí.
+  credenciales no se editan por aquí (en firebase tampoco se toca Firebase Auth).
 - `PATCH /auth/me`: lo mismo, sobre el propio usuario.
