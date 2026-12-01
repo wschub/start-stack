@@ -32,7 +32,7 @@ export function ProfilePage() {
         <ProfileForm />
         {config.passwordChange ? <ChangePasswordForm /> : null}
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <dl className="grid gap-3 sm:grid-cols-[10rem_1fr]">
               {rows.map(([label, value]) => (
                 <div key={label} className="contents">

@@ -2,6 +2,7 @@ import { apiUrl } from "@/config";
 import { createJwtAuthProvider } from "@/features/auth/adapters/jwt-auth-provider";
 import type { AuthProvider } from "@/features/auth/auth-provider";
 import { createSessionStore, type SessionState } from "@/features/auth/session-store";
+import { refreshSession } from "@/features/auth/session-actions";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import type { StoreApi } from "zustand/vanilla";
 
@@ -17,11 +18,15 @@ export function createServices(options: { baseUrl?: string; fetch?: typeof fetch
   const baseUrl = options.baseUrl ?? apiUrl();
   const session = createSessionStore();
   const auth = createJwtAuthProvider({ baseUrl, fetch: options.fetch });
+  const services = { auth, session } as Services;
   const api = createApiClient({
     baseUrl,
     tokens: auth,
     fetch: options.fetch,
     onSessionExpired: () => session.getState().clear(),
+    // Un 403 puede significar que los permisos cambiaron desde que se leyó /auth/me.
+    onForbidden: () => void refreshSession(services),
   });
-  return { auth, api, session };
+  services.api = api;
+  return services;
 }

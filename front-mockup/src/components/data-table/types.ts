@@ -66,6 +66,8 @@ export interface RowAction {
   label: string;
   onSelect: () => void;
   disabled?: boolean;
+  /** Por qué está deshabilitada (se ve como tooltip al pasar el ratón). */
+  hint?: string;
   /** Estilo destructivo (rojo). */
   destructive?: boolean;
 }

@@ -6,7 +6,7 @@
  */
 import { http, HttpResponse, type HttpHandler } from "msw";
 import { runList, type ListSpec } from "./list-engine";
-import type { AuthConfig, MeResponse, Role, UserListItem } from "@/lib/api/types";
+import type { AuthConfig, MeResponse, PermissionGroup, Role, UserListItem } from "@/lib/api/types";
 
 export const API = "http://api.test";
 
@@ -88,6 +88,17 @@ export const NOBODY: Account = {
   },
 };
 
+/** Gestiona roles y asigna (Soporte): es la fila `user2` de la tabla, así puede editarse a sí misma. */
+export const MANAGER: Account = {
+  email: "user2@example.com",
+  password: "manager-password",
+  me: {
+    user: makeUser(2, "ACTIVE", ["Soporte"]),
+    roles: ["Soporte"],
+    permissions: ["users:read", "users:update", "roles:read", "roles:assign", "roles:manage"],
+  },
+};
+
 const seedUsers = (): UserListItem[] => [
   {
     ...makeUser(1, "ACTIVE", ["SUPER_ADMIN"]),
@@ -134,15 +145,68 @@ export const usersState = {
   },
 };
 
-export const ROLES: Role[] = ["SUPER_ADMIN", "Soporte", "Ventas"].map((name, i) => ({
-  publicId: `role-${i}`,
-  name,
-  description: null,
-  isSystem: i === 0,
-  permissions: [],
-  createdAt: "2026-01-01T00:00:00.000Z",
-  updatedAt: "2026-01-01T00:00:00.000Z",
-}));
+/** Qué permisos trae cada rol de la semilla. SUPER_ADMIN los tiene todos (los resuelve el servidor). */
+const SEED_PERMISSIONS: Record<string, string[]> = {
+  SUPER_ADMIN: ALL_PERMISSIONS,
+  Soporte: ["users:read", "users:update", "roles:read", "roles:assign", "roles:manage"],
+  Ventas: ["users:read"],
+};
+
+const seedRoles = (): Role[] =>
+  ["SUPER_ADMIN", "Soporte", "Ventas"].map((name, i) => ({
+    publicId: `role-${i}`,
+    name,
+    description: i === 1 ? "Atiende a los clientes" : null,
+    isSystem: i === 0,
+    permissions: [...(SEED_PERMISSIONS[name] ?? [])],
+    userCount: 0,
+    createdAt: `2026-01-0${i + 1}T00:00:00.000Z`,
+    updatedAt: `2026-01-0${i + 1}T00:00:00.000Z`,
+  }));
+
+export const ROLES: Role[] = seedRoles();
+
+/** El catálogo de permisos que sirve `GET /permissions`, con la etiqueta en cada idioma. */
+const PERMISSION_LABELS: Record<string, { es: string; en: string }> = {
+  "users:read": { es: "Ver usuarios", en: "View users" },
+  "users:manage": { es: "Crear usuarios", en: "Create users" },
+  "users:update": { es: "Editar usuarios", en: "Edit users" },
+  "roles:read": { es: "Ver roles", en: "View roles" },
+  "roles:manage": { es: "Gestionar roles", en: "Manage roles" },
+  "roles:assign": { es: "Asignar roles", en: "Assign roles" },
+};
+
+const permissionGroups = (language: "es" | "en"): PermissionGroup[] =>
+  ["users", "roles"].map((module) => ({
+    module,
+    permissions: ALL_PERMISSIONS.filter((key) => key.startsWith(`${module}:`)).map((key) => ({
+      key,
+      label: PERMISSION_LABELS[key]?.[language] ?? key,
+    })),
+  }));
+
+/** Los roles del servidor simulado (mutables), con ganchos para provocar fallos. */
+export const rolesState = {
+  items: seedRoles(),
+  /** Mientras esté cerrada la compuerta, las escrituras de roles no responden. */
+  gate: null as Promise<void> | null,
+  release: null as (() => void) | null,
+  hold(): () => void {
+    this.gate = new Promise<void>((resolve) => {
+      this.release = resolve;
+    });
+    return () => this.release?.();
+  },
+  /** Si es 500, la próxima escritura de roles devuelve 500. */
+  failNextWrite: false,
+  reset() {
+    this.items = seedRoles();
+    this.release?.();
+    this.gate = null;
+    this.release = null;
+    this.failNextWrite = false;
+  },
+};
 
 const problem = (status: number, code: string, errors?: { field: string; code: string }[]) =>
   HttpResponse.json(
@@ -185,12 +249,12 @@ const DEFAULT_CONFIG: AuthConfig = {
 
 /** El perfil original de cada cuenta, para restaurarlo tras editarlo en una prueba. */
 const originalMe = new Map<string, MeResponse>(
-  [ADMIN, SUPPORT, NOBODY].map((account) => [account.email, account.me]),
+  [ADMIN, SUPPORT, NOBODY, MANAGER].map((account) => [account.email, account.me]),
 );
 
 /** El estado del servidor simulado. Una instancia por archivo de pruebas; `reset()` entre pruebas. */
 export function createBackend() {
-  const accounts: Account[] = [ADMIN, SUPPORT, NOBODY];
+  const accounts: Account[] = [ADMIN, SUPPORT, NOBODY, MANAGER];
   const accountsOf = () => accounts;
   const state = {
     /** La cookie `refresh_token`: el correo de la cuenta con sesión, o null. */
@@ -203,6 +267,8 @@ export function createBackend() {
     refreshDelayMs: 0,
     /** Hace que /auth/refresh devuelva este estado (p. ej. 500) en vez de renovar. */
     refreshFailure: null as number | null,
+    /** El `Accept-Language` de cada petición autenticada, en orden. */
+    languages: [] as (string | null)[],
     /** Si es true, el registro responde 429. */
     rateLimited: false,
     /** Lo que responde `GET /auth/config`; las pruebas lo cambian para probar las rutas condicionales. */
@@ -222,6 +288,42 @@ export function createBackend() {
   /** Access tokens que dejaron de valer porque la contraseña cambió (`401 PASSWORD_CHANGED`). */
   const stale = new Set<string>();
 
+  const countUsers = (roleName: string) =>
+    usersState.items.filter((user) => user.roles.includes(roleName)).length;
+  const withUserCounts = () =>
+    rolesState.items.map((role) => ({ ...role, userCount: countUsers(role.name) }));
+  /** Los permisos efectivos de una lista de roles: SUPER_ADMIN los tiene todos. */
+  const effectivePermissions = (roleNames: string[]) =>
+    roleNames.includes("SUPER_ADMIN")
+      ? [...ALL_PERMISSIONS]
+      : [
+          ...new Set(
+            rolesState.items
+              .filter((role) => roleNames.includes(role.name))
+              .flatMap((role) => role.permissions),
+          ),
+        ];
+  /**
+   * El backend aplica los cambios de roles al instante: las cuentas con sesión (las que también están en
+   * la lista de usuarios) reciben sus roles y permisos nuevos en el siguiente `GET /auth/me`.
+   */
+  const recomputeAccess = () => {
+    for (const account of accounts) {
+      const row = usersState.items.find((user) => user.publicId === account.me.user.publicId);
+      if (!row) continue;
+      account.me = {
+        ...account.me,
+        roles: row.roles,
+        permissions: effectivePermissions(row.roles),
+      };
+    }
+  };
+  const writeFailure = () => {
+    if (!rolesState.failNextWrite) return null;
+    rolesState.failNextWrite = false;
+    return problem(500, "INTERNAL_ERROR");
+  };
+
   const newToken = (email: string) => {
     const token = `access-${++state.counter}`;
     state.tokens.set(token, email);
@@ -233,6 +335,7 @@ export function createBackend() {
     return accounts.find((a) => a.email === email) ?? null;
   };
   const guard = (request: Request, permission?: string) => {
+    state.languages.push(request.headers.get("accept-language"));
     const bearer = request.headers.get("authorization")?.replace(/^Bearer /, "");
     if (bearer && stale.has(bearer)) return { error: problem(401, "PASSWORD_CHANGED") };
     const account = accountOf(request);
@@ -280,6 +383,7 @@ export function createBackend() {
     }),
 
     http.get(`${API}/auth/me`, ({ request }) => {
+      state.requests.push({ method: "GET", path: "/auth/me", search: "" });
       const { account, error } = guard(request);
       return error ?? HttpResponse.json(account!.me);
     }),
@@ -433,7 +537,7 @@ export function createBackend() {
       if (body.password.length < 12 || body.password.length > 128)
         invalid.push({ field: "password", code: "WEAK_PASSWORD" });
       const unknown = (body.roleIds ?? []).filter(
-        (id) => !ROLES.some((role) => role.publicId === id),
+        (id) => !rolesState.items.some((role) => role.publicId === id),
       );
       if (unknown.length > 0) invalid.push({ field: "roleIds", code: "UNKNOWN_ROLE" });
       if (invalid.length > 0) return problem(400, "VALIDATION_ERROR", invalid);
@@ -444,7 +548,9 @@ export function createBackend() {
         ...makeUser(
           100 + usersState.items.length,
           "ACTIVE",
-          (body.roleIds ?? []).map((id) => ROLES.find((r) => r.publicId === id)?.name ?? ""),
+          (body.roleIds ?? []).map(
+            (id) => rolesState.items.find((r) => r.publicId === id)?.name ?? "",
+          ),
         ),
         email: body.email,
         firstName: body.firstName,
@@ -500,7 +606,144 @@ export function createBackend() {
       const url = new URL(request.url);
       state.requests.push({ method: "GET", path: "/roles", search: url.search });
       const { error } = guard(request, "roles:read");
-      return error ?? runList(ROLES, url, rolesSpec);
+      return error ?? runList(withUserCounts(), url, rolesSpec);
+    }),
+
+    http.get(`${API}/permissions`, ({ request }) => {
+      const { error } = guard(request, "roles:read");
+      if (error) return error;
+      const language = request.headers.get("accept-language")?.startsWith("en") ? "en" : "es";
+      state.requests.push({
+        method: "GET",
+        path: "/permissions",
+        search: request.headers.get("accept-language") ?? "",
+      });
+      return HttpResponse.json({ groups: permissionGroups(language) });
+    }),
+
+    http.post(`${API}/roles`, async ({ request }) => {
+      const { error } = guard(request, "roles:manage");
+      if (error) return error;
+      const body = (await request.json()) as {
+        name: string;
+        description?: string | null;
+        permissions?: string[];
+      };
+      usersState.requests.push({ method: "POST", path: "/roles", body });
+      await rolesState.gate;
+      const failure = writeFailure();
+      if (failure) return failure;
+      const unknown = (body.permissions ?? []).filter((key) => !ALL_PERMISSIONS.includes(key));
+      if (unknown.length > 0)
+        return problem(
+          400,
+          "UNKNOWN_PERMISSION",
+          unknown.map((key) => ({ field: "permissions", code: key })),
+        );
+      if (rolesState.items.some((r) => r.name.toLowerCase() === body.name.toLowerCase()))
+        return problem(409, "ROLE_NAME_TAKEN");
+      const now = new Date().toISOString();
+      const role: Role = {
+        publicId: `role-${100 + rolesState.items.length}`,
+        name: body.name,
+        description: body.description ?? null,
+        isSystem: false,
+        permissions: body.permissions ?? [],
+        userCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      rolesState.items.push(role);
+      return HttpResponse.json({ role }, { status: 201 });
+    }),
+
+    http.patch(`${API}/roles/:id`, async ({ request, params }) => {
+      const { error } = guard(request, "roles:manage");
+      if (error) return error;
+      const body = (await request.json()) as Partial<
+        Pick<Role, "name" | "description" | "permissions">
+      >;
+      usersState.requests.push({ method: "PATCH", path: `/roles/${String(params.id)}`, body });
+      await rolesState.gate;
+      const failure = writeFailure();
+      if (failure) return failure;
+      const role = rolesState.items.find((r) => r.publicId === params.id);
+      if (!role) return problem(404, "ROLE_NOT_FOUND");
+      if (role.isSystem) return problem(403, "SYSTEM_ROLE_IMMUTABLE");
+      const unknown = (body.permissions ?? []).filter((key) => !ALL_PERMISSIONS.includes(key));
+      if (unknown.length > 0)
+        return problem(
+          400,
+          "UNKNOWN_PERMISSION",
+          unknown.map((key) => ({ field: "permissions", code: key })),
+        );
+      if (
+        body.name !== undefined &&
+        rolesState.items.some(
+          (r) => r.publicId !== role.publicId && r.name.toLowerCase() === body.name?.toLowerCase(),
+        )
+      )
+        return problem(409, "ROLE_NAME_TAKEN");
+      const previousName = role.name;
+      Object.assign(role, body, { updatedAt: new Date().toISOString() });
+      // Un cambio de nombre llega a los usuarios que tienen el rol.
+      for (const user of usersState.items) {
+        user.roles = user.roles.map((name) => (name === previousName ? role.name : name));
+      }
+      recomputeAccess();
+      return HttpResponse.json({ role: { ...role, userCount: countUsers(role.name) } });
+    }),
+
+    http.delete(`${API}/roles/:id`, async ({ request, params }) => {
+      const { error } = guard(request, "roles:manage");
+      if (error) return error;
+      usersState.requests.push({ method: "DELETE", path: `/roles/${String(params.id)}` });
+      await rolesState.gate;
+      const failure = writeFailure();
+      if (failure) return failure;
+      const role = rolesState.items.find((r) => r.publicId === params.id);
+      if (!role) return problem(404, "ROLE_NOT_FOUND");
+      if (role.isSystem) return problem(403, "SYSTEM_ROLE_IMMUTABLE");
+      rolesState.items = rolesState.items.filter((r) => r.publicId !== role.publicId);
+      // El backend se lo quita a todos los usuarios que lo tenían.
+      for (const user of usersState.items) user.roles = user.roles.filter((n) => n !== role.name);
+      recomputeAccess();
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    http.put(`${API}/users/:id/roles`, async ({ request, params }) => {
+      const { account, error } = guard(request, "roles:assign");
+      if (error) return error;
+      const { roleIds } = (await request.json()) as { roleIds: string[] };
+      usersState.requests.push({
+        method: "PUT",
+        path: `/users/${String(params.id)}/roles`,
+        body: { roleIds },
+      });
+      await rolesState.gate;
+      const failure = writeFailure();
+      if (failure) return failure;
+      const user = usersState.items.find((u) => u.publicId === params.id);
+      if (!user) return problem(404, "USER_NOT_FOUND");
+      const chosen = rolesState.items.filter((r) => roleIds.includes(r.publicId));
+      if (chosen.length !== roleIds.length)
+        return problem(400, "UNKNOWN_ROLE", [{ field: "roleIds", code: "UNKNOWN_ROLE" }]);
+      const touchesAdmin =
+        user.roles.includes("SUPER_ADMIN") !== chosen.some((r) => r.name === "SUPER_ADMIN");
+      if (touchesAdmin && !account?.me.roles.includes("SUPER_ADMIN"))
+        return problem(403, "SUPER_ADMIN_REQUIRED");
+      if (user.roles.includes("SUPER_ADMIN") && !chosen.some((r) => r.name === "SUPER_ADMIN")) {
+        const admins = usersState.items.filter(
+          (u) => u.status === "ACTIVE" && u.roles.includes("SUPER_ADMIN"),
+        );
+        if (admins.length <= 1) return problem(409, "LAST_SUPER_ADMIN");
+      }
+      user.roles = chosen.map((r) => r.name);
+      recomputeAccess();
+      return HttpResponse.json({
+        roles: user.roles,
+        permissions: effectivePermissions(user.roles),
+      });
     }),
   ];
 
@@ -522,9 +765,11 @@ export function createBackend() {
       state.refreshCalls = 0;
       state.requests = [];
       usersState.reset();
+      rolesState.reset();
       state.refreshDelayMs = 0;
       state.refreshFailure = null;
       state.rateLimited = false;
+      state.languages = [];
       state.config = { ...DEFAULT_CONFIG };
       for (const account of state.registered) accounts.splice(accounts.indexOf(account), 1);
       state.registered = [];

@@ -1,3 +1,4 @@
+import { i18n } from "@/i18n";
 import { ApiError, networkError, toApiError } from "./errors";
 import { serializeListParams, type ListParams, type Page } from "./list-params";
 
@@ -14,6 +15,8 @@ export interface ApiClientOptions {
   tokens: TokenSource;
   /** Se llama cuando la sesión caducó y no se pudo renovar (para volver al login). */
   onSessionExpired?: () => void;
+  /** Se llama ante cualquier 403: los permisos pudieron cambiar (la sesión los refresca). */
+  onForbidden?: () => void;
   fetch?: typeof fetch;
 }
 
@@ -41,6 +44,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   async function send(path: string, init: RequestOptions, token: string | null): Promise<Response> {
     const query = init.query?.toString();
     const headers = new Headers({ Accept: "application/json" });
+    // Las etiquetas de permisos y los mensajes de la API salen en el idioma actual de la interfaz.
+    headers.set("Accept-Language", i18n.resolvedLanguage ?? "es");
     if (init.body !== undefined) headers.set("Content-Type", "application/json");
     if (token) headers.set("Authorization", `Bearer ${token}`);
     try {
@@ -71,6 +76,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       if (response.status === 401) options.onSessionExpired?.();
     }
 
+    if (response.status === 403) options.onForbidden?.();
     if (!response.ok) throw await toApiError(response);
     // 204, y los 202 sin cuerpo (p. ej. «te hemos enviado instrucciones»): no hay nada que leer.
     if (response.status === 204) return undefined as T;

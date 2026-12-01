@@ -27,16 +27,26 @@ export function RowActionsCell<Row>({ row, table }: CellContext<Row, unknown>) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {items.map((item) => (
-          <DropdownMenuItem
-            key={item.label}
-            disabled={item.disabled}
-            variant={item.destructive ? "destructive" : "default"}
-            onSelect={item.onSelect}
-          >
-            {item.label}
-          </DropdownMenuItem>
-        ))}
+        {items.map((item) => {
+          const entry = (
+            <DropdownMenuItem
+              key={item.label}
+              disabled={item.disabled}
+              variant={item.destructive ? "destructive" : "default"}
+              onSelect={item.onSelect}
+            >
+              {item.label}
+            </DropdownMenuItem>
+          );
+          // Un elemento deshabilitado no recibe el ratón: el tooltip va en un contenedor.
+          return item.disabled && item.hint ? (
+            <span key={item.label} title={item.hint} className="block cursor-not-allowed">
+              {entry}
+            </span>
+          ) : (
+            entry
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

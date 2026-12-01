@@ -9,6 +9,24 @@ export async function loadSession({ api, session }: Services): Promise<void> {
   session.getState().setSession(me);
 }
 
+let refreshing: Promise<void> | null = null;
+
+/**
+ * Vuelve a leer `/auth/me` y actualiza usuario, roles y permisos, sin pasar por «loading». El backend
+ * aplica los cambios de roles al instante, pero `can()` usa lo cacheado: esto lo pone al día (al volver
+ * a la ventana, ante un 403 y cuando alguien edita sus propios roles). Las llamadas simultáneas
+ * comparten una sola petición y un fallo se ignora (la sesión seguiría con lo que tenía).
+ */
+export function refreshSession(services: Services): Promise<void> {
+  if (services.session.getState().status !== "authenticated") return Promise.resolve();
+  refreshing ??= loadSession(services)
+    .catch(() => undefined)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
 /** Al abrir la aplicación: renueva en silencio con la cookie; sin sesión, queda como anónimo. */
 export async function restoreSession(services: Services): Promise<void> {
   try {

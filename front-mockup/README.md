@@ -164,6 +164,33 @@ deshabilitadas redirigen a `/login`. **Si la configuración no se puede leer, la
 - Los campos de contraseña llevan mostrar/ocultar y `autocomplete` correcto (`username`, `current-password`,
   `new-password`); todos los códigos de error se traducen (nunca se enseña el código en crudo).
 
+## Roles y permisos
+
+`/roles` (permiso `roles:read`; crear, editar y borrar piden `roles:manage`) usa los mismos componentes que usuarios:
+`DataTable` dirigido por el servidor (orden por `name`, `createdAt`, `updatedAt` e `isSystem`; `q` busca en nombre y
+descripción; `filter[isSystem]`), un solo Sheet para crear y editar y mutaciones optimistas con vuelta atrás.
+
+- **Roles de sistema** (`isSystem`): Editar y Eliminar salen deshabilitadas con un tooltip. Si la API aun así responde
+  `SYSTEM_ROLE_IMMUTABLE`, se avisa con un toast.
+- **Eliminar** abre un `AlertDialog` que dice «N usuarios perderán este rol» (`userCount`): el backend se lo quita a
+  todos en cascada, y el frontend lo avisa antes.
+- **Permisos:** `GET /permissions` (agrupados por módulo, con la etiqueta en el idioma de la petición). El selector tiene
+  «seleccionar todo» por grupo y un contador. El idioma va en la clave de caché: al cambiarlo se vuelve a pedir.
+  `UNKNOWN_PERMISSION` (la API devuelve `errors[{field:"permissions", code:<clave>}]`) se avisa en el selector con la
+  clave; `ROLE_NAME_TAKEN` (409) va al campo del nombre.
+- **Sincronización:** las claves de caché están en `features/roles/queryKeys.ts` (`["roles", …]`). Crear, editar o
+  borrar un rol invalida también `["users"]` (la columna de roles) y las opciones de rol de los filtros y del Sheet de
+  usuarios, que cuelgan de `["roles", "options"]`.
+- **Roles en el Sheet de usuarios:** casillas con los roles (`GET /roles?pageSize=100`; **el máximo de la API es 100
+  roles**, más allá habría que paginar o buscar). Solo se muestran con `roles:assign` **y** `roles:read`. Se guarda en
+  orden perfil → estado → roles, y `PUT /users/:id/roles` solo si el conjunto cambió. Un fallo parcial deja guardado lo
+  anterior y avisa (`SUPER_ADMIN_REQUIRED`, `LAST_SUPER_ADMIN` traducidos). La columna de roles se actualiza al instante.
+- **`Accept-Language`:** el cliente de la API lo envía en cada petición con el idioma actual.
+- **Permisos frescos.** El backend aplica los cambios de roles al instante, pero `can()` usa lo que leyó de
+  `/auth/me`. Se relee `/auth/me` (a) al recuperar el foco de la ventana si pasaron más de 5 s, (b) ante cualquier 403
+  y (c) cuando quien está conectado se edita a sí mismo (sus roles, o los permisos de un rol que posee). Menú y guards
+  reaccionan, y si se pierde el permiso de la página actual se pasa a `/403`.
+
 ## shadcn/ui
 
 Los componentes están copiados en `src/components/ui` con una versión fijada del CLI de shadcn (`shadcn.lock.json`,

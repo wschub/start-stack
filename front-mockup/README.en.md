@@ -165,6 +165,33 @@ hidden) and keeps working.
 - Password fields have show/hide and correct `autocomplete` (`username`, `current-password`, `new-password`); every
   error code is translated (the raw code is never shown).
 
+## Roles and permissions
+
+`/roles` (permission `roles:read`; create, edit and delete need `roles:manage`) reuses the users building blocks: a
+server-driven `DataTable` (sort by `name`, `createdAt`, `updatedAt` and `isSystem`; `q` searches name and description;
+`filter[isSystem]`), a single Sheet to create and edit, and optimistic mutations with rollback.
+
+- **System roles** (`isSystem`): Edit and Delete are disabled with a tooltip. If the API still answers
+  `SYSTEM_ROLE_IMMUTABLE`, a toast explains it.
+- **Delete** opens an `AlertDialog` saying "N users will lose this role" (`userCount`): the backend removes it from
+  all of them in cascade, and the frontend warns first.
+- **Permissions:** `GET /permissions` (grouped by module, label in the request language). The picker has "select all"
+  per group and a counter. The language is part of the cache key: changing it fetches the labels again.
+  `UNKNOWN_PERMISSION` (the API returns `errors[{field:"permissions", code:<key>}]`) is shown in the picker with the
+  key; `ROLE_NAME_TAKEN` (409) goes to the name field.
+- **Synchronisation:** cache keys live in `features/roles/queryKeys.ts` (`["roles", …]`). Creating, editing or
+  deleting a role also invalidates `["users"]` (the roles column) and the role options of the filters and the users
+  Sheet, which hang from `["roles", "options"]`.
+- **Roles in the users Sheet:** checkboxes with the roles (`GET /roles?pageSize=100`; **100 is the API maximum**, beyond
+  that you would need paging or search). Shown only with `roles:assign` **and** `roles:read`. Saved in the order
+  profile → status → roles, and `PUT /users/:id/roles` only when the set changed. A partial failure keeps what was
+  saved and warns (`SUPER_ADMIN_REQUIRED`, `LAST_SUPER_ADMIN`, translated). The roles column updates immediately.
+- **`Accept-Language`:** the API client sends it on every request with the current language.
+- **Fresh permissions.** The backend applies role changes instantly, but `can()` uses what was read from `/auth/me`.
+  `/auth/me` is re-read (a) when the window regains focus after more than 5 s, (b) on any 403, and (c) when the
+  signed-in user edits themselves (their roles, or the permissions of a role they hold). Menu and guards react, and
+  losing the permission of the current page sends the user to `/403`.
+
 ## shadcn/ui
 
 The components are copied into `src/components/ui` with a pinned version of the shadcn CLI (`shadcn.lock.json`, holding

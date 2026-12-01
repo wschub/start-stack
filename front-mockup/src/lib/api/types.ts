@@ -25,8 +25,16 @@ export interface Role {
   description: string | null;
   isSystem: boolean;
   permissions: string[];
+  /** Cuántos usuarios (activos o no) tienen el rol: borrarlo se lo quita a todos. */
+  userCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** `GET /permissions`: el catálogo agrupado por módulo, con la etiqueta en el idioma de la petición. */
+export interface PermissionGroup {
+  module: string;
+  permissions: { key: string; label: string }[];
 }
 
 /** Respuesta de `POST /auth/login`. El refresh token viaja en una cookie HttpOnly, no aquí. */

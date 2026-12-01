@@ -31,7 +31,7 @@ describe("dashboard", () => {
     await within(await findKpi("Roles")).findByText("3");
 
     const searches = backend.state.requests
-      .filter((r) => r.method === "GET")
+      .filter((r) => r.method === "GET" && r.path !== "/auth/me")
       .map((r) => `${r.path}${decodeURIComponent(r.search)}`);
     expect(searches.sort()).toEqual([
       "/roles?page=1&pageSize=1",

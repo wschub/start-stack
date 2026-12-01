@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { useSession } from "@/app/hooks";
+import { useCan, useSession } from "@/app/hooks";
 import { useResourceSheet, type FieldFailure, type ResourceMode } from "@/components/data-table";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -17,7 +17,12 @@ import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/lib/api/errors";
 import { apiErrorText } from "@/lib/api/error-messages";
 import type { UserListItem } from "@/lib/api/types";
-import { useChangeUserStatus, useCreateUser, useUpdateUser } from "./use-user-mutations";
+import {
+  useChangeUserStatus,
+  useCreateUser,
+  useSetUserRoles,
+  useUpdateUser,
+} from "./use-user-mutations";
 import { useRoles } from "./use-user-queries";
 
 export interface UserFormValues {
@@ -26,6 +31,8 @@ export interface UserFormValues {
   lastName: string;
   password: string;
   roleIds: string[];
+  /** Al editar: los nombres de los roles marcados (no dependen de que la lista de roles haya cargado). */
+  roleNames: string[];
   active: boolean;
 }
 
@@ -35,18 +42,23 @@ const EMPTY: UserFormValues = {
   lastName: "",
   password: "",
   roleIds: [],
+  roleNames: [],
   active: true,
 };
 
 /** El único Sheet de la página de usuarios: crear (users:manage) y editar (users:update). */
 export function useUserSheet() {
   const { t } = useTranslation();
-  const { roles, allowed: canReadRoles } = useRoles();
+  const { roles, allowed: canReadRoles, isLoading: rolesLoading } = useRoles();
+  const can = useCan();
+  // Asignar roles pide los dos permisos: `roles:assign` para guardar y `roles:read` para listarlos.
+  const canAssignRoles = canReadRoles && can("roles:assign");
   const self = useSession((state) => state.user);
   const actorRoles = useSession((state) => state.roles);
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
   const changeStatus = useChangeUserStatus();
+  const setRoles = useSetUserRoles();
 
   const schema = useMemo(() => {
     const name = z
@@ -67,6 +79,7 @@ export function useUserSheet() {
         .min(12, t("users.validation.password"))
         .max(128, t("users.validation.password")),
       roleIds: z.array(z.string()),
+      roleNames: z.array(z.string()),
       active: z.boolean(),
     });
     // Al editar, el correo, la contraseña y los roles no se tocan.
@@ -76,6 +89,7 @@ export function useUserSheet() {
       lastName: name,
       password: z.string(),
       roleIds: z.array(z.string()),
+      roleNames: z.array(z.string()),
       active: z.boolean(),
     });
     return (mode: ResourceMode): z.ZodType<UserFormValues, UserFormValues> =>
@@ -92,6 +106,7 @@ export function useUserSheet() {
             email: row.email,
             firstName: row.firstName,
             lastName: row.lastName,
+            roleNames: row.roles,
             active: row.status === "ACTIVE",
           }
         : EMPTY,
@@ -122,6 +137,20 @@ export function useUserSheet() {
           id: row.publicId,
           status: values.active ? "ACTIVE" : "INACTIVE",
         });
+      }
+      // Tercero y último: los roles, solo si cambió el conjunto (y la lista de roles ya cargó).
+      if (canAssignRoles && !rolesLoading) {
+        const before = new Set(row.roles);
+        const after = new Set(values.roleNames);
+        const changed = before.size !== after.size || [...after].some((name) => !before.has(name));
+        if (changed) {
+          const roleIds = roles.filter((role) => after.has(role.name)).map((role) => role.publicId);
+          await setRoles.mutateAsync({
+            id: row.publicId,
+            roleIds,
+            roleNames: [...after],
+          });
+        }
       }
     },
 
@@ -227,6 +256,36 @@ export function useUserSheet() {
                       </label>
                     ))}
                   </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          ) : null}
+          {mode === "edit" && canAssignRoles ? (
+            <FormField
+              control={form.control}
+              name="roleNames"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t("users.sheet.roles")}</FormLabel>
+                  <div className="flex flex-col gap-2">
+                    {roles.map((role) => (
+                      <label key={role.publicId} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={field.value.includes(role.name)}
+                          onCheckedChange={(checked) =>
+                            field.onChange(
+                              checked === true
+                                ? [...field.value, role.name]
+                                : field.value.filter((name) => name !== role.name),
+                            )
+                          }
+                        />
+                        {role.name}
+                      </label>
+                    ))}
+                  </div>
+                  <FormDescription>{t("users.sheet.rolesHint")}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

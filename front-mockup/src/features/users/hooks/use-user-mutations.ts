@@ -1,5 +1,8 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useApi } from "@/app/hooks";
+import { useApi, useServices, useSession } from "@/app/hooks";
+import { refreshSession } from "@/features/auth/session-actions";
+import { rolesApi } from "@/features/roles/api";
+import { rolesKeys } from "@/features/roles/queryKeys";
 import type { Page } from "@/lib/api/list-params";
 import type { User, UserListItem } from "@/lib/api/types";
 import { errorText } from "@/lib/api/error-messages";
@@ -9,7 +12,7 @@ import { usersApi, type CreateUserInput, type UpdateUserInput } from "../api";
 import { usersKeys } from "../queryKeys";
 import type { UserStatus } from "../resource";
 
-type Changes = Partial<Pick<User, "firstName" | "lastName" | "status">>;
+type Changes = Partial<Pick<UserListItem, "firstName" | "lastName" | "status" | "roles">>;
 type ListSnapshot = [readonly unknown[], Page<UserListItem> | undefined][];
 
 interface Snapshot {
@@ -77,6 +80,36 @@ export function useUpdateUser() {
       notify.error(errorText(error));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: usersKeys.all }),
+  });
+}
+
+/**
+ * `PUT /users/:id/roles` (reemplaza todos), optimista sobre la columna de roles de la tabla. Si falla vuelve
+ * atrás y avisa. Al terminar refresca usuarios y roles (el `userCount` de cada rol cambió) y, si la persona
+ * editada es la conectada, relee `/auth/me`: sus permisos pudieron cambiar y guards y menú deben reaccionar.
+ */
+export function useSetUserRoles() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const services = useServices();
+  const selfId = useSession((state) => state.user?.publicId);
+
+  return useMutation({
+    mutationFn: ({ id, roleIds }: { id: string; roleIds: string[]; roleNames: string[] }) =>
+      rolesApi.setUserRoles(api, id, roleIds),
+    onMutate: ({ id, roleNames }) =>
+      applyOptimistic(queryClient, new Map([[id, { roles: roleNames }]])),
+    onError: (error, _variables, snapshot) => {
+      rollback(queryClient, snapshot);
+      notify.error(errorText(error));
+    },
+    onSettled: async (_data, _error, { id }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: usersKeys.all }),
+        queryClient.invalidateQueries({ queryKey: rolesKeys.all }),
+      ]);
+      if (id === selfId) await refreshSession(services);
+    },
   });
 }
 
