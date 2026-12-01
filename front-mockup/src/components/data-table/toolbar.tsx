@@ -90,7 +90,7 @@ function SelectFilter({
       onValueChange={(next) => onChange(next === ALL ? undefined : next)}
       disabled={loaded.isLoading}
     >
-      <SelectTrigger size="sm" className="w-40" aria-label={filter.label}>
+      <SelectTrigger size="sm" className="w-auto min-w-40" aria-label={filter.label}>
         <SelectValue>
           {filter.label}:{" "}
           {options.find((option) => option.value === value)?.label ?? t("table.all")}

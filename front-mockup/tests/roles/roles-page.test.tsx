@@ -94,7 +94,7 @@ describe("crear y editar (Sheet)", () => {
 
     expect(await within(dialog).findByText("Ver usuarios")).toBeVisible();
     expect(within(dialog).getByText("0 de 6 permisos seleccionados")).toBeVisible();
-    expect(within(dialog).getByText("Roles y permisos")).toBeVisible();
+    expect(within(dialog).getByText("Roles y permisos", { selector: "label" })).toBeVisible();
 
     await userEvent.click(
       within(dialog).getByRole("checkbox", { name: "Seleccionar todo en Usuarios" }),

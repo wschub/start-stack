@@ -176,13 +176,18 @@ const PERMISSION_LABELS: Record<string, { es: string; en: string }> = {
   "roles:assign": { es: "Asignar roles", en: "Assign roles" },
 };
 
+/** Como el backend real: los permisos de roles viven en el módulo `auth` y salen antes que los de `users`. */
+const MODULE_PREFIX: Record<string, string> = { auth: "roles:", users: "users:" };
+
 const permissionGroups = (language: "es" | "en"): PermissionGroup[] =>
-  ["users", "roles"].map((module) => ({
+  ["auth", "users"].map((module) => ({
     module,
-    permissions: ALL_PERMISSIONS.filter((key) => key.startsWith(`${module}:`)).map((key) => ({
-      key,
-      label: PERMISSION_LABELS[key]?.[language] ?? key,
-    })),
+    permissions: ALL_PERMISSIONS.filter((key) => key.startsWith(MODULE_PREFIX[module] ?? "")).map(
+      (key) => ({
+        key,
+        label: PERMISSION_LABELS[key]?.[language] ?? key,
+      }),
+    ),
   }));
 
 /** Los roles del servidor simulado (mutables), con ganchos para provocar fallos. */

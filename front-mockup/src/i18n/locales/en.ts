@@ -194,7 +194,7 @@ export const en = {
       selectedCount: "{{count}} of {{total}} permissions selected",
       selectGroup: "Select all in {{module}}",
     },
-    modules: { users: "Users", roles: "Roles and permissions" },
+    modules: { users: "Users", auth: "Roles and permissions" },
     validation: { name: "Up to 200 characters.", description: "Up to 1000 characters." },
     delete: {
       title: "Delete the role “{{name}}”?",

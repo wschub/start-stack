@@ -198,7 +198,7 @@ export const es: Shape<typeof en> = {
       selectedCount: "{{count}} de {{total}} permisos seleccionados",
       selectGroup: "Seleccionar todo en {{module}}",
     },
-    modules: { users: "Usuarios", roles: "Roles y permisos" },
+    modules: { users: "Usuarios", auth: "Roles y permisos" },
     validation: { name: "Hasta 200 caracteres.", description: "Hasta 1000 caracteres." },
     delete: {
       title: "¿Eliminar el rol «{{name}}»?",
