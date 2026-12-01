@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EnvError, loadEnv } from "../../../src/config/env.ts";
 
 const valid = {
-  DATABASE_URL: "postgresql://mvc:mvc@127.0.0.1:55432/hex_mockup",
+  DATABASE_URL: "postgresql://mvc:mvc@127.0.0.1:55432/mvc_mockup",
   JWT_ACCESS_SECRET: "0123456789abcdef0123456789abcdef-test",
 };
 
@@ -84,7 +84,7 @@ describe("JWT_ISSUER y JWT_AUDIENCE", () => {
 
 describe("recuperación de contraseña", () => {
   const base = {
-    DATABASE_URL: "postgresql://mvc:mvc@127.0.0.1:55432/hex_mockup",
+    DATABASE_URL: "postgresql://mvc:mvc@127.0.0.1:55432/mvc_mockup",
     JWT_ACCESS_SECRET: "0123456789abcdef0123456789abcdef-test",
   };
   const variablesOf = (source: NodeJS.ProcessEnv): readonly string[] => {
