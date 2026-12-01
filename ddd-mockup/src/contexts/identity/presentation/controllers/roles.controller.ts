@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { AppError } from "../../../../shared/errors/app-error.ts";
+import { parseListQuery } from "../../../../shared/http/list-query.ts";
 import { parseBody } from "../../../../shared/http/validate.ts";
 import { negotiateLocale } from "../../../../shared/i18n/locale.ts";
 import type { PermissionRegistry } from "../../../../shared/permissions/permission.ts";
@@ -12,7 +13,12 @@ import type { UpdateRole } from "../../application/commands/update-role.command.
 import type { GetRole } from "../../application/queries/get-role.query.ts";
 import type { ListRoles } from "../../application/queries/list-roles.query.ts";
 import { authenticatedUser } from "../middlewares/require-auth.ts";
-import { assignRolesSchema, createRoleSchema, updateRoleSchema } from "../schemas/role.schemas.ts";
+import {
+  assignRolesSchema,
+  createRoleSchema,
+  roleListSpec,
+  updateRoleSchema,
+} from "../schemas/role.schemas.ts";
 
 export interface RolesControllerDeps {
   registry: PermissionRegistry;
@@ -46,8 +52,8 @@ export function createRolesController(deps: RolesControllerDeps) {
     });
   };
 
-  const list: RequestHandler = async (_req, res) => {
-    res.json({ roles: await deps.listRoles.execute() });
+  const list: RequestHandler = async (req, res) => {
+    res.json(await deps.listRoles.execute(parseListQuery(req.query, roleListSpec)));
   };
 
   const get: RequestHandler = async (req, res) => {

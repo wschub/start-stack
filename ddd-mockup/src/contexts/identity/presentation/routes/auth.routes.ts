@@ -33,6 +33,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     controller.login,
   );
   router.get("/auth/me", requireAuth(deps), controller.me);
+  router.patch("/auth/me", requireAuth(deps), controller.updateMe);
 
   return router;
 }

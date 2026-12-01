@@ -7,6 +7,7 @@ import type {
   UserPasswordChanged,
   UserRegistered,
   UserStatusChanged,
+  UserProfileUpdated,
 } from "../events/user-events.ts";
 import { CountryCode } from "../value-objects/country-code.ts";
 import { Email } from "../value-objects/email.ts";
@@ -35,6 +36,16 @@ export interface NewUserInput {
   passwordHash: string;
   firstName: string;
   lastName: string;
+  countryDefault?: string | null | undefined;
+  mobilePhone?: string | null | undefined;
+  locale?: string | undefined;
+}
+
+/** Lo que una persona puede cambiar de su perfil. El correo no está aquí: es inmutable en v1. */
+export interface ProfileChanges {
+  firstName?: string | undefined;
+  lastName?: string | undefined;
+  /** `null` borra el valor; `undefined` lo deja como está. */
   countryDefault?: string | null | undefined;
   mobilePhone?: string | null | undefined;
   locale?: string | undefined;
@@ -189,6 +200,49 @@ export class User extends AggregateRoot {
 
   activate(now: () => Date = () => new Date()): User {
     return this.withStatus("ACTIVE", now());
+  }
+
+  /**
+   * Cambia solo los campos indicados, con las mismas reglas que al crear. No toca el correo ni el estado.
+   * Anota `user.profile_updated` con el estado completo.
+   */
+  updateProfile(changes: ProfileChanges, now: () => Date = () => new Date()): User {
+    const at = now();
+    const state: UserState = {
+      ...this.state,
+      firstName:
+        changes.firstName === undefined
+          ? this.state.firstName
+          : PersonName.create(changes.firstName, "firstName"),
+      lastName:
+        changes.lastName === undefined
+          ? this.state.lastName
+          : PersonName.create(changes.lastName, "lastName"),
+      countryDefault:
+        changes.countryDefault === undefined
+          ? this.state.countryDefault
+          : changes.countryDefault === null
+            ? null
+            : CountryCode.create(changes.countryDefault),
+      mobilePhone:
+        changes.mobilePhone === undefined
+          ? this.state.mobilePhone
+          : changes.mobilePhone === null
+            ? null
+            : PhoneNumber.create(changes.mobilePhone),
+      locale: changes.locale === undefined ? this.state.locale : parseLocale(changes.locale),
+      updatedAt: at,
+    };
+    const updated: UserProfileUpdated = {
+      name: "user.profile_updated",
+      occurredAt: at,
+      userId: state.publicId,
+      email: state.email.value,
+      firstName: state.firstName.value,
+      lastName: state.lastName.value,
+      status: state.status,
+    };
+    return new User(state, [...this.events, updated]);
   }
 
   /** Anota el evento `user.password_changed`, con el que se cierran sus sesiones abiertas. */

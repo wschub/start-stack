@@ -10,6 +10,7 @@ import { RevokeSession } from "../../src/contexts/identity/application/commands/
 import { JoseAccessTokenService } from "../../src/contexts/identity/infrastructure/security/jose-access-token-service.ts";
 import { createAuthRouter } from "../../src/contexts/identity/presentation/routes/auth.routes.ts";
 import { createSessionRouter } from "../../src/contexts/identity/presentation/routes/session.routes.ts";
+import { UpdateUserProfile } from "../../src/contexts/identity/application/commands/update-user-profile.command.ts";
 import { User } from "../../src/contexts/identity/domain/aggregates/user.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
@@ -33,6 +34,7 @@ function build() {
   const issueSession = new IssueSession({ tokens, accessTokens, refreshTtlSeconds: 7 * 24 * 3600 });
   const refreshCookie = { secure: false, sameSite: "strict" } as const;
   const authRouter = createAuthRouter({
+    updateUserProfile: new UpdateUserProfile({ users }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,

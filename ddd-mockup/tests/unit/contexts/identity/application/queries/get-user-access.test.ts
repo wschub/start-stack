@@ -8,7 +8,14 @@ import {
   SUPER_ADMIN_ID,
   testRegistry,
 } from "../../../../../helpers/role-fakes.ts";
-const ALL = ["roles:read", "roles:manage", "roles:assign", "users:read", "users:update"];
+const ALL = [
+  "roles:read",
+  "roles:manage",
+  "roles:assign",
+  "users:read",
+  "users:update",
+  "users:manage",
+];
 
 let users: InMemoryUserRepository;
 let roles: InMemoryRoleRepository;

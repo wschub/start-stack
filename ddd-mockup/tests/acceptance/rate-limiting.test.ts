@@ -11,6 +11,7 @@ import { JoseAccessTokenService } from "../../src/contexts/identity/infrastructu
 import type { AuthRateLimits } from "../../src/contexts/identity/presentation/rate-limits.ts";
 import { createAuthRouter } from "../../src/contexts/identity/presentation/routes/auth.routes.ts";
 import { createSessionRouter } from "../../src/contexts/identity/presentation/routes/session.routes.ts";
+import { UpdateUserProfile } from "../../src/contexts/identity/application/commands/update-user-profile.command.ts";
 import { User } from "../../src/contexts/identity/domain/aggregates/user.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
@@ -41,6 +42,7 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
     ...limits,
   };
   const authRouter = createAuthRouter({
+    updateUserProfile: new UpdateUserProfile({ users }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,

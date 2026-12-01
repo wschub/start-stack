@@ -1,0 +1,76 @@
+import { AppError } from "../../../../shared/errors/app-error.ts";
+import { type PublicUser, toPublicUser } from "../dtos/public-user.ts";
+import { User } from "../../domain/aggregates/user.ts";
+import type { UserRepository } from "../../domain/repositories/user.repository.ts";
+import type { Role } from "../../domain/aggregates/role.ts";
+import type { RoleRepository } from "../../domain/repositories/role.repository.ts";
+import { assertPasswordPolicy } from "../../domain/services/password-policy.ts";
+import type { PasswordHasher } from "../ports/password-hasher.ts";
+import type { GetUserAccess } from "../queries/get-user-access.query.ts";
+
+export interface CreateUserAsAdminInput {
+  /** Quién lo crea. */
+  actorPublicId: string;
+  email: string;
+  /** Contraseña inicial: quien administra se la entrega a la persona por un canal seguro. */
+  password: string;
+  firstName: string;
+  lastName: string;
+  countryDefault?: string | null | undefined;
+  mobilePhone?: string | null | undefined;
+  locale?: string | undefined;
+  roleIds?: readonly string[] | undefined;
+}
+
+/**
+ * Alta de un usuario por un administrador (`POST /users`): con contraseña inicial y, si se piden, con roles.
+ * Solo un superadministrador puede conceder el rol de superadministrador. Todo se valida antes de guardar.
+ */
+export class CreateUserAsAdmin {
+  private readonly users: UserRepository;
+  private readonly roles: RoleRepository;
+  private readonly hasher: PasswordHasher;
+  private readonly getUserAccess: GetUserAccess;
+
+  constructor(deps: {
+    users: UserRepository;
+    roles: RoleRepository;
+    hasher: PasswordHasher;
+    getUserAccess: GetUserAccess;
+  }) {
+    this.users = deps.users;
+    this.roles = deps.roles;
+    this.hasher = deps.hasher;
+    this.getUserAccess = deps.getUserAccess;
+  }
+
+  async execute(input: CreateUserAsAdminInput): Promise<PublicUser> {
+    const roleIds = [...new Set(input.roleIds ?? [])];
+    await this.assertRolesGrantable(input.actorPublicId, roleIds);
+    assertPasswordPolicy(input.password);
+
+    const user = User.create({
+      email: input.email,
+      passwordHash: await this.hasher.hash(input.password),
+      firstName: input.firstName,
+      lastName: input.lastName,
+      countryDefault: input.countryDefault,
+      mobilePhone: input.mobilePhone,
+      locale: input.locale,
+    });
+    await this.users.add(user);
+    if (roleIds.length > 0) await this.roles.setUserRoles(user.publicId, roleIds);
+    return toPublicUser(user);
+  }
+
+  private async assertRolesGrantable(actorPublicId: string, roleIds: readonly string[]) {
+    const requested = await Promise.all(roleIds.map((id) => this.roles.findByPublicId(id)));
+    if (requested.some((role) => role === null)) {
+      throw new AppError("validation", { code: "UNKNOWN_ROLE", details: { field: "roleIds" } });
+    }
+    if (requested.some((role: Role | null) => role?.isSuperAdmin())) {
+      const actor = await this.getUserAccess.execute(actorPublicId);
+      if (!actor.isSuperAdmin) throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
+    }
+  }
+}

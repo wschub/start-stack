@@ -1,8 +1,9 @@
 import type { PermissionRegistry } from "../../../../shared/permissions/permission.ts";
+import { buildPage, type ListQuery, type Page } from "../../../../shared/pagination.ts";
 import type { RoleRepository } from "../../domain/repositories/role.repository.ts";
 import { type RoleView, toRoleView } from "../dtos/role-view.ts";
 
-/** Todos los roles: primero los de sistema y después el resto por nombre. */
+/** Una página de roles según la consulta (por defecto, primero los de sistema y después el resto por nombre). */
 export class ListRoles {
   private readonly roles: RoleRepository;
   private readonly registry: PermissionRegistry;
@@ -12,8 +13,12 @@ export class ListRoles {
     this.registry = deps.registry;
   }
 
-  async execute(): Promise<RoleView[]> {
-    const roles = await this.roles.list();
-    return roles.map((role) => toRoleView(role, this.registry));
+  async execute(query: ListQuery): Promise<Page<RoleView>> {
+    const { items, total } = await this.roles.search(query);
+    return buildPage(
+      items.map((role) => toRoleView(role, this.registry)),
+      query,
+      total,
+    );
   }
 }

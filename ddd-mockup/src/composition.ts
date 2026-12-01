@@ -40,6 +40,8 @@ import {
 import { createPermissionGuard } from "./contexts/identity/presentation/middlewares/require-permission.ts";
 import { createRolesRouter } from "./contexts/identity/presentation/routes/roles.routes.ts";
 import { USERS_PERMISSIONS } from "./contexts/identity/application/users-permissions.ts";
+import { CreateUserAsAdmin } from "./contexts/identity/application/commands/create-user-as-admin.command.ts";
+import { UpdateUserProfile } from "./contexts/identity/application/commands/update-user-profile.command.ts";
 import { ChangeUserStatus } from "./contexts/identity/application/commands/change-user-status.command.ts";
 import { GetUser } from "./contexts/identity/application/queries/get-user.query.ts";
 import { ListUsers } from "./contexts/identity/application/queries/list-users.query.ts";
@@ -99,6 +101,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     sameSite: env.COOKIE_SAME_SITE,
   } as const;
 
+  const updateUserProfile = new UpdateUserProfile({ users });
   const authRouter = createAuthRouter({
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
@@ -106,6 +109,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     getUserAccess,
     accessTokens,
     users,
+    updateUserProfile,
     publicRegistration: env.PUBLIC_REGISTRATION,
     refreshCookie,
   });
@@ -159,6 +163,8 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     listUsers: new ListUsers({ users }),
     getUser: new GetUser({ users }),
     changeUserStatus: new ChangeUserStatus({ users, roles }),
+    updateUserProfile,
+    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, hasher, getUserAccess }),
   });
 
   // start-stack:wiring
