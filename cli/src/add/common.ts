@@ -7,6 +7,16 @@ import {
   sampleObject,
   TYPES,
 } from "./spec.ts";
+import {
+  DEFAULT_QUERY_NAME,
+  defaultQueryLines,
+  listSpecName,
+  fakeListLines,
+  listAcceptanceTests,
+  listIntegrationTests,
+  listSpecLines,
+  prismaListLines,
+} from "./listing.ts";
 
 /** Archivos nuevos (ruta → contenido) y bloques que se insertan en archivos existentes. */
 export interface Rendered {
@@ -138,16 +148,23 @@ export function viewFile(
   ]);
 }
 
-export function repositoryInterfaceFile(names: Names, entityImport: string, note = ""): string {
+export function repositoryInterfaceFile(
+  names: Names,
+  entityImport: string,
+  listQueryImport: string,
+  note = "",
+): string {
   const E = names.EntityPascal;
   return lines([
     `import type { ${E} } from "${entityImport}";`,
+    `import type { ListQuery } from "${listQueryImport}";`,
     ``,
     `/** Lo que la aplicación necesita de la persistencia. No dice cómo ni dónde se guarda. */`,
     `export interface ${E}Repository {`,
     ...(note ? [`  /** ${note} */`] : []),
     `  add(${names.entityCamel}: ${E}): Promise<void>;`,
-    `  list(): Promise<${E}[]>;`,
+    `  /** Una página según la consulta ya validada, y cuántos hay en total (sin paginar). */`,
+    `  list(query: ListQuery): Promise<{ items: ${E}[]; total: number }>;`,
     `}`,
     ``,
   ]);
@@ -171,9 +188,10 @@ export function permissionsFile(names: Names, permissionImport: string): string 
   ]);
 }
 
-export function schemaFile(spec: ModuleSpec, names: Names): string {
+export function schemaFile(spec: ModuleSpec, names: Names, listSpecImport: string): string {
   return lines([
     `import { z } from "zod";`,
+    `import type { ListSpec } from "${listSpecImport}";`,
     ``,
     `/** Solo la forma de la petición. Las reglas del negocio las comprueba el dominio. */`,
     `export const create${names.EntityPascal}Schema = z`,
@@ -182,6 +200,7 @@ export function schemaFile(spec: ModuleSpec, names: Names): string {
     `  })`,
     `  .strict();`,
     ``,
+    ...listSpecLines(spec, names),
   ]);
 }
 
@@ -189,13 +208,24 @@ export function schemaFile(spec: ModuleSpec, names: Names): string {
 export function prismaRepositoryFile(
   spec: ModuleSpec,
   names: Names,
-  imports: { client: string; entity: string; repository: string; eventBus?: string },
+  imports: {
+    client: string;
+    entity: string;
+    repository: string;
+    listQuery: string;
+    escapeLike: string;
+    eventBus?: string;
+  },
 ): string {
   const E = names.EntityPascal;
   const e = names.entityCamel;
   const withEvents = imports.eventBus !== undefined;
+  const list = prismaListLines(spec, names);
+  const searchable = spec.fields.some((field) => field.type === "string");
   return lines([
-    `import type { PrismaClient } from "${imports.client}";`,
+    `import type { Prisma, PrismaClient } from "${imports.client}";`,
+    ...(searchable ? [`import { escapeLike } from "${imports.escapeLike}";`] : []),
+    `import type { ListQuery } from "${imports.listQuery}";`,
     ...(withEvents
       ? [`import { type EventBus, NULL_EVENT_BUS } from "${imports.eventBus ?? ""}";`]
       : []),
@@ -229,17 +259,9 @@ export function prismaRepositoryFile(
       : []),
     `  }`,
     ``,
-    `  async list(): Promise<${E}[]> {`,
-    `    const rows = await this.prisma.${e}.findMany({ orderBy: { createdAt: "asc" } });`,
-    `    return rows.map((row) =>`,
-    `      ${E}.restore({`,
-    `        publicId: row.publicId,`,
-    ...spec.fields.map((field) => `        ${field.name}: row.${field.name},`),
-    `        createdAt: row.createdAt,`,
-    `      }),`,
-    `    );`,
-    `  }`,
+    ...list.method,
     `}`,
+    ...list.helpers,
     ``,
   ]);
 }
@@ -271,16 +293,23 @@ export function messageLines(spec: ModuleSpec, names: Names, locale: "en" | "es"
 /** Controlador de Express (hexagonal y DDD). */
 export function expressControllerFile(
   names: Names,
-  imports: { parseBody: string; create: string; list: string; schema: string },
+  imports: {
+    parseBody: string;
+    parseListQuery: string;
+    create: string;
+    list: string;
+    schema: string;
+  },
 ): string {
   const E = names.EntityPascal;
   const M = names.ModulePascal;
   return lines([
     `import type { RequestHandler } from "express";`,
+    `import { parseListQuery } from "${imports.parseListQuery}";`,
     `import { parseBody } from "${imports.parseBody}";`,
     `import type { Create${E} } from "${imports.create}";`,
     `import type { List${M} } from "${imports.list}";`,
-    `import { create${E}Schema } from "${imports.schema}";`,
+    `import { create${E}Schema, ${listSpecName(names)} } from "${imports.schema}";`,
     ``,
     `export interface ${M}ControllerDeps {`,
     `  create${E}: Create${E};`,
@@ -293,8 +322,8 @@ export function expressControllerFile(
     `    res.status(201).json({ ${names.entityCamel} });`,
     `  };`,
     ``,
-    `  const list: RequestHandler = async (_req, res) => {`,
-    `    res.json({ ${names.pathCamel}: await deps.list${M}.execute() });`,
+    `  const list: RequestHandler = async (req, res) => {`,
+    `    res.json(await deps.list${M}.execute(parseListQuery(req.query, ${listSpecName(names)})));`,
     `  };`,
     ``,
     `  return { create, list };`,
@@ -345,17 +374,20 @@ export function routesFile(
 /** Repositorio en memoria para las pruebas. Con `eventBus`, publica eventos como el real (DDD). */
 export function fakeRepositoryFile(
   names: Names,
-  imports: { entity: string; repository: string; eventBus?: string },
+  imports: { entity: string; repository: string; listQuery: string; eventBus?: string },
+  spec: ModuleSpec,
 ): string {
   const E = names.EntityPascal;
   const withEvents = imports.eventBus !== undefined;
   return lines([
     `import type { ${E} } from "${imports.entity}";`,
     `import type { ${E}Repository } from "${imports.repository}";`,
+    `import type { ListQuery } from "${imports.listQuery}";`,
     ...(withEvents
       ? [`import { type EventBus, NULL_EVENT_BUS } from "${imports.eventBus ?? ""}";`]
       : []),
     ``,
+    ...defaultQueryLines(),
     `/** Doble del repositorio: la aplicación no nota la diferencia con el real. */`,
     `export class InMemory${E}Repository implements ${E}Repository {`,
     `  readonly items: ${E}[] = [];`,
@@ -374,9 +406,7 @@ export function fakeRepositoryFile(
     ...(withEvents ? [`    await this.events.publish(${names.entityCamel}.pullEvents());`] : []),
     `  }`,
     ``,
-    `  async list(): Promise<${E}[]> {`,
-    `    return [...this.items];`,
-    `  }`,
+    ...fakeListLines(spec, names),
     `}`,
     ``,
   ]);
@@ -410,7 +440,8 @@ export function acceptanceTestBody(spec: ModuleSpec, names: Names): string[] {
     `    expect(created.status).toBe(201);`,
     `    expect(created.body.${names.entityCamel}).toMatchObject(${body});`,
     `    expect(created.body.${names.entityCamel}).not.toHaveProperty("id");`,
-    `    expect(list.body.${names.pathCamel}).toHaveLength(1);`,
+    `    expect(list.body.data).toHaveLength(1);`,
+    `    expect(list.body.meta).toEqual({ page: 1, pageSize: 20, total: 1, totalPages: 1 });`,
     `  });`,
     ``,
     `  it("rechaza campos desconocidos con 400", async () => {`,
@@ -440,6 +471,7 @@ export function acceptanceTestBody(spec: ModuleSpec, names: Names): string[] {
           `  });`,
         ]
       : []),
+    ...listAcceptanceTests(spec, names),
     `});`,
     ``,
   ];
@@ -488,6 +520,8 @@ export function integrationTestFile(
     repository: string;
     /** Ruta a `RecordingEventBus` (solo DDD). */
     recordingBus?: string;
+    /** Ruta a `tests/helpers/<módulo>-fakes.ts`, de donde sale la consulta por defecto. */
+    fakes: string;
     /** Cómo se pasa el reloj a `create`: función (hexagonal, Clean) u opciones (DDD). */
     clock: "function" | "options";
   },
@@ -504,6 +538,7 @@ export function integrationTestFile(
     `import { Prisma${E}Repository } from "${imports.repository}";`,
     ...(withEvents ? [`import { RecordingEventBus } from "${imports.recordingBus ?? ""}";`] : []),
     `import { startTestDatabase, type TestDatabase } from "${imports.postgres}";`,
+    `import { ${DEFAULT_QUERY_NAME} } from "${imports.fakes}";`,
     ``,
     `const T0 = new Date("2026-11-15T10:00:00Z");`,
     `const T1 = new Date("2026-11-15T11:00:00Z");`,
@@ -536,7 +571,7 @@ export function integrationTestFile(
     ``,
     `    await repository.add(created);`,
     ``,
-    `    expect(await repository.list()).toEqual([created]);`,
+    `    expect((await repository.list(${DEFAULT_QUERY_NAME})).items).toEqual([created]);`,
     `  });`,
     ``,
     `  it("lista por orden de creación, no de inserción", async () => {`,
@@ -546,11 +581,16 @@ export function integrationTestFile(
     `    await repository.add(second);`,
     `    await repository.add(first);`,
     ``,
-    `    expect((await repository.list()).map((item) => item.publicId)).toEqual([`,
+    `    expect((await repository.list(${DEFAULT_QUERY_NAME})).items.map((item) => item.publicId)).toEqual([`,
     `      first.publicId,`,
     `      second.publicId,`,
     `    ]);`,
     `  });`,
+    ...listIntegrationTests(
+      spec,
+      names,
+      (_domain, wire, date) => `${E}.create(${wire}, ${at(date)})`,
+    ),
     ...(withEvents
       ? [
           ``,

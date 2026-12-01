@@ -119,7 +119,7 @@ describe.each(ARCHITECTURES)("add module en %s", (architecture) => {
     ].map((path) => readFileSync(join(project, path), "utf8"));
     expect(files.join("\n")).toContain('"/products"');
     expect(files.join("\n")).not.toContain('"/catalog"');
-    expect(files[0]).toContain("body.products");
+    expect(files[0]).toContain('"/products?pageSize=1&page=2"');
     expect(files[0]).toContain('"catalog:manage"');
   });
 

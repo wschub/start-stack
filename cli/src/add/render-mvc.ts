@@ -10,6 +10,12 @@ import {
   validatedValue,
 } from "./common.ts";
 import {
+  defaultQueryLines,
+  fakeListLines,
+  listIntegrationTests,
+  prismaListLines,
+} from "./listing.ts";
+import {
   errorCode,
   type ModuleSpec,
   namesOf,
@@ -48,6 +54,8 @@ export function renderMvc(spec: ModuleSpec): Rendered {
   files.set(
     `src/data/repositories/${entity}.repository.ts`,
     lines([
+      `import type { ListQuery } from "../../lib/pagination.ts";`,
+      ``,
       `/** Un ${entity} tal como lo ve la aplicación: sin ids internos de la base de datos. */`,
       `export interface ${E} {`,
       ...record,
@@ -55,7 +63,8 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       ``,
       `export interface ${E}Repository {`,
       `  add(${e}: ${E}): Promise<void>;`,
-      `  list(): Promise<${E}[]>;`,
+      `  /** Una página según la consulta ya validada, y cuántos hay en total (sin paginar). */`,
+      `  list(query: ListQuery): Promise<{ items: ${E}[]; total: number }>;`,
       `}`,
       ``,
     ]),
@@ -63,7 +72,11 @@ export function renderMvc(spec: ModuleSpec): Rendered {
   files.set(
     `src/data/prisma-${entity}.repository.ts`,
     lines([
-      `import type { PrismaClient } from "../generated/prisma/client.ts";`,
+      `import type { Prisma, PrismaClient } from "../generated/prisma/client.ts";`,
+      ...(spec.fields.some((field) => field.type === "string")
+        ? [`import { escapeLike } from "../lib/database/escape-like.ts";`]
+        : []),
+      `import type { ListQuery } from "../lib/pagination.ts";`,
       `import type { ${E}, ${E}Repository } from "./repositories/${entity}.repository.ts";`,
       ``,
       `/** Único sitio que conoce la tabla \`${names.moduleSnake}\`. */`,
@@ -84,15 +97,9 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       `    });`,
       `  }`,
       ``,
-      `  async list(): Promise<${E}[]> {`,
-      `    const rows = await this.prisma.${e}.findMany({ orderBy: { createdAt: "asc" } });`,
-      `    return rows.map((row) => ({`,
-      `      publicId: row.publicId,`,
-      ...spec.fields.map((field) => `      ${field.name}: row.${field.name},`),
-      `      createdAt: row.createdAt,`,
-      `    }));`,
-      `  }`,
+      ...prismaListLines(spec, names, "plain").method,
       `}`,
+      ...prismaListLines(spec, names, "plain").helpers,
       ``,
     ]),
   );
@@ -104,6 +111,7 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       `import { randomUUID } from "node:crypto";`,
       `import { AppError } from "../lib/errors/app-error.ts";`,
       `import type { ${E}, ${E}Repository } from "../data/repositories/${entity}.repository.ts";`,
+      `import { buildPage, type ListQuery, type Page } from "../lib/pagination.ts";`,
       ``,
       `const MAX_TEXT = 500;`,
       ``,
@@ -128,8 +136,9 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       `      await deps.${mc}.add(${e});`,
       `      return ${e};`,
       `    },`,
-      `    async list(): Promise<${E}[]> {`,
-      `      return deps.${mc}.list();`,
+      `    async list(query: ListQuery): Promise<Page<${E}>> {`,
+      `      const { items, total } = await deps.${mc}.list(query);`,
+      `      return buildPage(items, query, total);`,
       `    },`,
       `  };`,
       `}`,
@@ -138,7 +147,10 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       ``,
     ]),
   );
-  files.set(`src/schemas/${entity}.schemas.ts`, schemaFile(spec, names));
+  files.set(
+    `src/schemas/${entity}.schemas.ts`,
+    schemaFile(spec, names, "../lib/http/list-query.ts"),
+  );
   files.set(`src/permissions/${m}.ts`, permissionsFile(names, "../lib/permissions/permission.ts"));
 
   // Controlador y ruta.
@@ -146,17 +158,18 @@ export function renderMvc(spec: ModuleSpec): Rendered {
     `src/controllers/${m}.controller.ts`,
     lines([
       `import type { RequestHandler } from "express";`,
+      `import { parseListQuery } from "../lib/http/list-query.ts";`,
       `import { parseBody } from "../lib/http/validate.ts";`,
       `import type { ${M}Service } from "../services/${m}.service.ts";`,
-      `import { create${E}Schema } from "../schemas/${entity}.schemas.ts";`,
+      `import { create${E}Schema, ${names.entityCamel}ListSpec } from "../schemas/${entity}.schemas.ts";`,
       ``,
       `export interface ${M}ControllerDeps {`,
       `  ${mc}: ${M}Service;`,
       `}`,
       ``,
       `export function create${M}Controller(deps: ${M}ControllerDeps) {`,
-      `  const list: RequestHandler = async (_req, res) => {`,
-      `    res.json({ ${names.pathCamel}: await deps.${mc}.list() });`,
+      `  const list: RequestHandler = async (req, res) => {`,
+      `    res.json(await deps.${mc}.list(parseListQuery(req.query, ${names.entityCamel}ListSpec)));`,
       `  };`,
       ``,
       `  const create: RequestHandler = async (req, res) => {`,
@@ -206,7 +219,9 @@ export function renderMvc(spec: ModuleSpec): Rendered {
     `tests/helpers/${entity}-fakes.ts`,
     lines([
       `import type { ${E}, ${E}Repository } from "../../src/data/repositories/${entity}.repository.ts";`,
+      `import type { ListQuery } from "../../src/lib/pagination.ts";`,
       ``,
+      ...defaultQueryLines(),
       `export class InMemory${E}Repository implements ${E}Repository {`,
       `  readonly items: ${E}[] = [];`,
       ``,
@@ -214,9 +229,7 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       `    this.items.push(${e});`,
       `  }`,
       ``,
-      `  async list(): Promise<${E}[]> {`,
-      `    return [...this.items];`,
-      `  }`,
+      ...fakeListLines(spec, names),
       `}`,
       ``,
     ]),
@@ -227,7 +240,7 @@ export function renderMvc(spec: ModuleSpec): Rendered {
     lines([
       `import { describe, expect, it } from "vitest";`,
       `import { create${M}Service } from "../../../src/services/${m}.service.ts";`,
-      `import { InMemory${E}Repository } from "../../helpers/${entity}-fakes.ts";`,
+      `import { DEFAULT_LIST_QUERY, InMemory${E}Repository } from "../../helpers/${entity}-fakes.ts";`,
       ``,
       `describe("${names.module} service", () => {`,
       `  it("guarda el registro con su publicId y su fecha", async () => {`,
@@ -236,6 +249,10 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       `    expect(created).toMatchObject(${domainSample});`,
       `    expect(created.publicId).toBeTruthy();`,
       `    expect(repo.items).toEqual([created]);`,
+      `    expect(await create${M}Service({ ${mc}: repo }).list(DEFAULT_LIST_QUERY)).toEqual({`,
+      `      data: [created],`,
+      `      meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },`,
+      `    });`,
       `  });`,
       ...(rejectable
         ? [
@@ -306,8 +323,10 @@ export function renderMvc(spec: ModuleSpec): Rendered {
   files.set(
     `tests/integration/data/prisma-${entity}.repository.test.ts`,
     lines([
+      `import { randomUUID } from "node:crypto";`,
       `import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";`,
       `import { Prisma${E}Repository } from "../../../src/data/prisma-${entity}.repository.ts";`,
+      `import { DEFAULT_LIST_QUERY } from "../../helpers/${entity}-fakes.ts";`,
       `import { startTestDatabase, type TestDatabase } from "../../helpers/postgres.ts";`,
       ``,
       `const T0 = new Date("2026-11-29T10:00:00Z");`,
@@ -333,7 +352,7 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       `  it("guarda y devuelve lo mismo, con todos los tipos de campo", async () => {`,
       `    const created = { publicId: "11111111-1111-4111-8111-111111111111", ...${domainSample}, createdAt: T0 };`,
       `    await repository.add(created);`,
-      `    expect(await repository.list()).toEqual([created]);`,
+      `    expect((await repository.list(DEFAULT_LIST_QUERY)).items).toEqual([created]);`,
       `  });`,
       ``,
       `  it("lista por orden de creación, no de inserción", async () => {`,
@@ -341,8 +360,13 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       `    const first = { publicId: "11111111-1111-4111-8111-111111111111", ...${domainSample}, createdAt: T0 };`,
       `    await repository.add(second);`,
       `    await repository.add(first);`,
-      `    expect((await repository.list()).map((item) => item.publicId)).toEqual([first.publicId, second.publicId]);`,
+      `    expect((await repository.list(DEFAULT_LIST_QUERY)).items.map((item) => item.publicId)).toEqual([first.publicId, second.publicId]);`,
       `  });`,
+      ...listIntegrationTests(
+        spec,
+        names,
+        (domain, _wire, date) => `{ publicId: randomUUID(), ...${domain}, createdAt: ${date} }`,
+      ),
       `});`,
       ``,
     ]),

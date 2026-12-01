@@ -39,7 +39,11 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
   );
   files.set(
     `${base}/domain/repositories/${entity}.repository.ts`,
-    repositoryInterfaceFile(names, `../entities/${entity}.entity.ts`),
+    repositoryInterfaceFile(
+      names,
+      `../entities/${entity}.entity.ts`,
+      "../../../../shared/pagination.ts",
+    ),
   );
   files.set(
     `${base}/application/public-${entity}.ts`,
@@ -77,6 +81,7 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
   files.set(
     `${base}/application/use-cases/list-${m}.use-case.ts`,
     lines([
+      `import { buildPage, type ListQuery, type Page } from "../../../../shared/pagination.ts";`,
       `import type { ${E}Repository } from "../../domain/repositories/${entity}.repository.ts";`,
       `import { type Public${E}, toPublic${E} } from "../public-${entity}.ts";`,
       ``,
@@ -87,8 +92,9 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
       `    this.${names.moduleCamel} = deps.${names.moduleCamel};`,
       `  }`,
       ``,
-      `  async execute(): Promise<Public${E}[]> {`,
-      `    return (await this.${names.moduleCamel}.list()).map(toPublic${E});`,
+      `  async execute(query: ListQuery): Promise<Page<Public${E}>> {`,
+      `    const { items, total } = await this.${names.moduleCamel}.list(query);`,
+      `    return buildPage(items.map(toPublic${E}), query, total);`,
       `  }`,
       `}`,
       ``,
@@ -98,11 +104,15 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
     `${base}/application/permissions.ts`,
     permissionsFile(names, "../../../shared/permissions/permission.ts"),
   );
-  files.set(`${base}/presentation/schemas/${entity}.schemas.ts`, schemaFile(spec, names));
+  files.set(
+    `${base}/presentation/schemas/${entity}.schemas.ts`,
+    schemaFile(spec, names, "../../../../shared/http/list-query.ts"),
+  );
   files.set(
     `${base}/presentation/controllers/${m}.controller.ts`,
     expressControllerFile(names, {
       parseBody: "../../../../shared/http/validate.ts",
+      parseListQuery: "../../../../shared/http/list-query.ts",
       create: `../../application/use-cases/create-${entity}.use-case.ts`,
       list: `../../application/use-cases/list-${m}.use-case.ts`,
       schema: `../schemas/${entity}.schemas.ts`,
@@ -121,6 +131,8 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
       client: "../../../../generated/prisma/client.ts",
       entity: `../../domain/entities/${entity}.entity.ts`,
       repository: `../../domain/repositories/${entity}.repository.ts`,
+      listQuery: "../../../../shared/pagination.ts",
+      escapeLike: "../../../../shared/database/escape-like.ts",
     }),
   );
 
@@ -131,15 +143,21 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
       postgres: "../../helpers/postgres.ts",
       entity: `../../../src/modules/${m}/domain/entities/${entity}.entity.ts`,
       repository: `../../../src/modules/${m}/infrastructure/database/prisma-${entity}.repository.ts`,
+      fakes: `../../helpers/${m}-fakes.ts`,
       clock: "function",
     }),
   );
   files.set(
     `tests/helpers/${m}-fakes.ts`,
-    fakeRepositoryFile(names, {
-      entity: `../../src/modules/${m}/domain/entities/${entity}.entity.ts`,
-      repository: `../../src/modules/${m}/domain/repositories/${entity}.repository.ts`,
-    }),
+    fakeRepositoryFile(
+      names,
+      {
+        entity: `../../src/modules/${m}/domain/entities/${entity}.entity.ts`,
+        repository: `../../src/modules/${m}/domain/repositories/${entity}.repository.ts`,
+        listQuery: "../../src/shared/pagination.ts",
+      },
+      spec,
+    ),
   );
   files.set(
     `tests/unit/modules/${m}/${entity}.entity.test.ts`,
@@ -158,7 +176,7 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
       `import { describe, expect, it } from "vitest";`,
       `import { Create${E} } from "../../../../src/modules/${m}/application/use-cases/create-${entity}.use-case.ts";`,
       `import { List${M} } from "../../../../src/modules/${m}/application/use-cases/list-${m}.use-case.ts";`,
-      `import { InMemory${E}Repository } from "../../../helpers/${m}-fakes.ts";`,
+      `import { DEFAULT_LIST_QUERY, InMemory${E}Repository } from "../../../helpers/${m}-fakes.ts";`,
       ``,
       `describe("Create${E}", () => {`,
       `  it("lo guarda y devuelve su vista pública", async () => {`,
@@ -168,7 +186,10 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
       ``,
       `    expect(result).toMatchObject(${sampleObject(spec)});`,
       `    expect(${names.moduleCamel}.items).toHaveLength(1);`,
-      `    expect(await new List${M}({ ${names.moduleCamel} }).execute()).toEqual([result]);`,
+      `    expect(await new List${M}({ ${names.moduleCamel} }).execute(DEFAULT_LIST_QUERY)).toEqual({`,
+      `      data: [result],`,
+      `      meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },`,
+      `    });`,
       `  });`,
       ...(rejectable
         ? [

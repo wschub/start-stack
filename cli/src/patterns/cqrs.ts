@@ -192,7 +192,8 @@ const DDD: Wiring = {
     routers: HEX.composition.routers,
   },
   models: MODELS,
-  subscription: 'for (const topic of ["user.registered", "user.status_changed", "user.profile_updated"])',
+  subscription:
+    'for (const topic of ["user.registered", "user.status_changed", "user.profile_updated"])',
   enqueued: "topic: event.name",
 };
 

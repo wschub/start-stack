@@ -144,6 +144,7 @@ export function renderDdd(spec: ModuleSpec): Rendered {
     repositoryInterfaceFile(
       names,
       `../aggregates/${entity}.ts`,
+      "../../../../shared/pagination.ts",
       "Guarda uno nuevo y publica sus eventos de dominio.",
     ),
   );
@@ -184,6 +185,7 @@ export function renderDdd(spec: ModuleSpec): Rendered {
   files.set(
     `${base}/application/queries/list-${m}.query.ts`,
     lines([
+      `import { buildPage, type ListQuery, type Page } from "../../../../shared/pagination.ts";`,
       `import type { ${E}Repository } from "../../domain/repositories/${entity}.repository.ts";`,
       `import { type ${E}View, to${E}View } from "../dtos/${entity}-view.ts";`,
       ``,
@@ -194,8 +196,9 @@ export function renderDdd(spec: ModuleSpec): Rendered {
       `    this.${mc} = deps.${mc};`,
       `  }`,
       ``,
-      `  async execute(): Promise<${E}View[]> {`,
-      `    return (await this.${mc}.list()).map(to${E}View);`,
+      `  async execute(query: ListQuery): Promise<Page<${E}View>> {`,
+      `    const { items, total } = await this.${mc}.list(query);`,
+      `    return buildPage(items.map(to${E}View), query, total);`,
       `  }`,
       `}`,
       ``,
@@ -205,11 +208,15 @@ export function renderDdd(spec: ModuleSpec): Rendered {
     `${base}/application/permissions.ts`,
     permissionsFile(names, "../../../shared/permissions/permission.ts"),
   );
-  files.set(`${base}/presentation/schemas/${entity}.schemas.ts`, schemaFile(spec, names));
+  files.set(
+    `${base}/presentation/schemas/${entity}.schemas.ts`,
+    schemaFile(spec, names, "../../../../shared/http/list-query.ts"),
+  );
   files.set(
     `${base}/presentation/controllers/${m}.controller.ts`,
     expressControllerFile(names, {
       parseBody: "../../../../shared/http/validate.ts",
+      parseListQuery: "../../../../shared/http/list-query.ts",
       create: `../../application/commands/create-${entity}.command.ts`,
       list: `../../application/queries/list-${m}.query.ts`,
       schema: `../schemas/${entity}.schemas.ts`,
@@ -228,6 +235,8 @@ export function renderDdd(spec: ModuleSpec): Rendered {
       client: "../../../../generated/prisma/client.ts",
       entity: `../../domain/aggregates/${entity}.ts`,
       repository: `../../domain/repositories/${entity}.repository.ts`,
+      listQuery: "../../../../shared/pagination.ts",
+      escapeLike: "../../../../shared/database/escape-like.ts",
       eventBus: "../../../../shared/events/event-bus.ts",
     }),
   );
@@ -240,16 +249,22 @@ export function renderDdd(spec: ModuleSpec): Rendered {
       entity: `../../../../src/contexts/${m}/domain/aggregates/${entity}.ts`,
       repository: `../../../../src/contexts/${m}/infrastructure/database/prisma-${entity}.repository.ts`,
       recordingBus: "../../../helpers/event-fakes.ts",
+      fakes: `../../../helpers/${m}-fakes.ts`,
       clock: "options",
     }),
   );
   files.set(
     `tests/helpers/${m}-fakes.ts`,
-    fakeRepositoryFile(names, {
-      entity: `../../src/contexts/${m}/domain/aggregates/${entity}.ts`,
-      repository: `../../src/contexts/${m}/domain/repositories/${entity}.repository.ts`,
-      eventBus: "../../src/shared/events/event-bus.ts",
-    }),
+    fakeRepositoryFile(
+      names,
+      {
+        entity: `../../src/contexts/${m}/domain/aggregates/${entity}.ts`,
+        repository: `../../src/contexts/${m}/domain/repositories/${entity}.repository.ts`,
+        listQuery: "../../src/shared/pagination.ts",
+        eventBus: "../../src/shared/events/event-bus.ts",
+      },
+      spec,
+    ),
   );
   files.set(
     `tests/unit/contexts/${m}/domain/${entity}.test.ts`,
@@ -285,7 +300,7 @@ export function renderDdd(spec: ModuleSpec): Rendered {
       `import { Create${E} } from "../../../../../src/contexts/${m}/application/commands/create-${entity}.command.ts";`,
       `import { List${M} } from "../../../../../src/contexts/${m}/application/queries/list-${m}.query.ts";`,
       `import { RecordingEventBus } from "../../../../helpers/event-fakes.ts";`,
-      `import { InMemory${E}Repository } from "../../../../helpers/${m}-fakes.ts";`,
+      `import { DEFAULT_LIST_QUERY, InMemory${E}Repository } from "../../../../helpers/${m}-fakes.ts";`,
       ``,
       `describe("Create${E}", () => {`,
       `  it("lo guarda, publica ${entity}.created y devuelve su vista pública", async () => {`,
@@ -297,7 +312,10 @@ export function renderDdd(spec: ModuleSpec): Rendered {
       `    expect(result).toMatchObject(${sample});`,
       `    expect(${mc}.items).toHaveLength(1);`,
       `    expect(bus.published.map((event) => event.name)).toEqual(["${entity}.created"]);`,
-      `    expect(await new List${M}({ ${mc} }).execute()).toEqual([result]);`,
+      `    expect(await new List${M}({ ${mc} }).execute(DEFAULT_LIST_QUERY)).toEqual({`,
+      `      data: [result],`,
+      `      meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },`,
+      `    });`,
       `  });`,
       ...(rejectable
         ? [

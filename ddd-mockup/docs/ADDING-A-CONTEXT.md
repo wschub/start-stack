@@ -343,6 +343,7 @@ Un repositorio por agregado. Es una interfaz de `domain/`; quien la implemente v
 `src/contexts/catalog/domain/repositories/product.repository.ts`
 
 ```ts
+import type { ListQuery } from "../../../../shared/pagination.ts";
 import type { Product } from "../aggregates/product.ts";
 
 export interface ProductRepository {
@@ -351,7 +352,8 @@ export interface ProductRepository {
    * Lanza AppError conflict PRODUCT_NAME_TAKEN si ya existe un producto con ese nombre.
    */
   add(product: Product): Promise<void>;
-  list(): Promise<Product[]>;
+  /** Una página según la consulta ya validada y cuántos hay en total (sin paginar). */
+  list(query: ListQuery): Promise<{ items: Product[]; total: number }>;
 }
 ```
 
@@ -424,6 +426,7 @@ La consulta solo lee y no publica eventos (el test de arquitectura impide que un
 `src/contexts/catalog/application/queries/list-products.query.ts`
 
 ```ts
+import { buildPage, type ListQuery, type Page } from "../../../../shared/pagination.ts";
 import type { ProductRepository } from "../../domain/repositories/product.repository.ts";
 import { type ProductView, toProductView } from "../dtos/product-view.ts";
 
@@ -434,8 +437,9 @@ export class ListProducts {
     this.products = deps.products;
   }
 
-  async execute(): Promise<ProductView[]> {
-    return (await this.products.list()).map(toProductView);
+  async execute(query: ListQuery): Promise<Page<ProductView>> {
+    const { items, total } = await this.products.list(query);
+    return buildPage(items.map(toProductView), query, total);
   }
 }
 ```
@@ -461,8 +465,8 @@ export class InMemoryProductRepository implements ProductRepository {
     await this.events.publish(product.pullEvents());
   }
 
-  async list(): Promise<Product[]> {
-    return [...this.items];
+  async list(): Promise<{ items: Product[]; total: number }> {
+    return { items: [...this.items], total: this.items.length };
   }
 }
 ```
@@ -642,6 +646,7 @@ negativo lo decide el objeto de valor, en un solo sitio.
 
 ```ts
 import { z } from "zod";
+import type { ListSpec } from "../../../../shared/http/list-query.ts";
 
 /** Solo la forma de la petición. Las reglas del negocio las comprueban los objetos de valor. */
 export const createProductSchema = z
@@ -658,10 +663,11 @@ El controlador traduce HTTP a comandos y consultas, y no contiene reglas de nego
 
 ```ts
 import type { RequestHandler } from "express";
+import { parseListQuery } from "../../../../shared/http/list-query.ts";
 import { parseBody } from "../../../../shared/http/validate.ts";
 import type { CreateProduct } from "../../application/commands/create-product.command.ts";
 import type { ListProducts } from "../../application/queries/list-products.query.ts";
-import { createProductSchema } from "../schemas/product.schemas.ts";
+import { createProductSchema, productListSpec } from "../schemas/product.schemas.ts";
 
 export interface ProductsControllerDeps {
   createProduct: CreateProduct;
@@ -674,8 +680,8 @@ export function createProductsController(deps: ProductsControllerDeps) {
     res.status(201).json({ product });
   };
 
-  const list: RequestHandler = async (_req, res) => {
-    res.json({ products: await deps.listProducts.execute() });
+  const list: RequestHandler = async (req, res) => {
+    res.json(await deps.listProducts.execute(parseListQuery(req.query, productListSpec)));
   };
 
   return { create, list };
@@ -721,6 +727,7 @@ solo después de guardar**.
 
 ```ts
 import { Prisma, type PrismaClient } from "../../../../generated/prisma/client.ts";
+import type { ListQuery } from "../../../../shared/pagination.ts";
 import { AppError } from "../../../../shared/errors/app-error.ts";
 import { type EventBus, NULL_EVENT_BUS } from "../../../../shared/events/event-bus.ts";
 import { Product } from "../../domain/aggregates/product.ts";
@@ -749,9 +756,21 @@ export class PrismaProductRepository implements ProductRepository {
     await this.events.publish(product.pullEvents());
   }
 
-  async list(): Promise<Product[]> {
-    const rows = await this.prisma.product.findMany({ orderBy: { name: "asc" } });
-    return rows.map((row) =>
+  async list(query: ListQuery): Promise<{ items: Product[]; total: number }> {
+    const where = toWhere(query); // q con escapeLike y filtros: ver "Listado" más abajo
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where,
+        orderBy: [
+          ...query.sort.map(({ field, direction }) => ({ [field]: direction })),
+          { id: "asc" },
+        ],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    const items = rows.map((row) =>
       Product.restore({
         publicId: row.publicId,
         name: row.name,
@@ -759,6 +778,7 @@ export class PrismaProductRepository implements ProductRepository {
         createdAt: row.createdAt,
       }),
     );
+    return { items, total };
   }
 }
 ```
@@ -880,7 +900,8 @@ describe("/products", () => {
 
     expect(created.status).toBe(201);
     expect(created.body.product).toMatchObject({ name: "Teclado", priceCents: 4990 });
-    expect(list.body.products).toHaveLength(1);
+    expect(list.body.data).toHaveLength(1);
+    expect(list.body.meta.total).toBe(1);
   });
 
   it("rechaza un precio inválido con el código del objeto de valor y campos desconocidos con 400", async () => {
@@ -974,6 +995,25 @@ resto del dominio.
 
 Sobre **CQRS**: aquí se aplica separar comandos y consultas, que no cuesta nada. No hay un modelo de lectura
 aparte ni otra base de datos. Si una consulta llegara a necesitarlos, se cambiaría solo esa consulta.
+
+## Listado
+
+`GET /products` usa el contrato común de listados (`page`, `pageSize`, `sort`, `q`, `filter[...]` y la respuesta
+`{ data, meta }`; ver [`list-contract.md`](./list-contract.md)). El contexto solo declara su **lista blanca**, junto al
+esquema de entrada (`src/contexts/products/presentation/schemas/product.schemas.ts`):
+
+```ts
+export const productListSpec: ListSpec = {
+  sortable: ["createdAt", "name", "priceCents"], // createdAt y todos los campos
+  defaultSort: [{ field: "createdAt", direction: "asc" }],
+  filters: { createdAt: { type: "date-range" } }, // más cada boolean y cada datetime del módulo
+};
+```
+
+`add` la deriva de los campos: se ordena por `createdAt` y por cada campo; `q` busca en los campos `string` (y si no
+hay ninguno, `searchable: false` y `q` es un 400); se filtra por `createdAt`, los `datetime` (rango) y los `boolean`.
+Los `int` se ordenan pero no se filtran. Cualquier otra cosa es un 400. El repositorio traduce `q` con `escapeLike`
+(los `%` y `_` son texto) y desempata siempre por `id`. El controlador solo hace `parseListQuery(req.query, productListSpec)`.
 
 ## Lista de comprobación
 
