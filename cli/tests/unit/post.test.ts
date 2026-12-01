@@ -208,7 +208,7 @@ describe("runPostSteps", () => {
         "npm ci",
         "npm run db:generate",
         "npm ci",
-        "docker compose up -d --wait postgres",
+        "docker compose --env-file backend/.env up -d --wait postgres",
         "npm run db:migrate",
         "npm run admin:create -- --email admin@example.com --first-name Ana --last-name Gómez",
       ]);
@@ -238,7 +238,7 @@ describe("runPostSteps", () => {
         "(cd backend && npm ci)",
         "(cd backend && npm run db:generate)",
         "(cd frontend && npm ci)",
-        "docker compose up -d --wait postgres",
+        "docker compose --env-file backend/.env up -d --wait postgres",
         "(cd backend && npm run db:migrate)",
         "(cd backend && npm run admin:create)",
       ]);
