@@ -31,3 +31,10 @@ export const updateMeSchema = z
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "no_changes" });
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().max(1024),
+    newPassword: z.string().max(1024),
+  })
+  .strict();

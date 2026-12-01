@@ -15,6 +15,7 @@ export class GetRole {
   async execute(publicId: string): Promise<RoleView> {
     const role = await this.roles.findByPublicId(publicId);
     if (!role) throw new AppError("not_found", { code: "ROLE_NOT_FOUND" });
-    return toRoleView(role, this.registry);
+    const counts = await this.roles.countUsers([role.publicId]);
+    return toRoleView(role, this.registry, counts.get(role.publicId) ?? 0);
   }
 }

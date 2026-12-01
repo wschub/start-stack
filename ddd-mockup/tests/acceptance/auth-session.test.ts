@@ -8,6 +8,7 @@ import { RefreshSession } from "../../src/contexts/identity/application/commands
 import { RegisterUser } from "../../src/contexts/identity/application/commands/register-user.command.ts";
 import { RevokeSession } from "../../src/contexts/identity/application/commands/revoke-session.command.ts";
 import { JoseAccessTokenService } from "../../src/contexts/identity/infrastructure/security/jose-access-token-service.ts";
+import { ChangePassword } from "../../src/contexts/identity/application/commands/change-password.command.ts";
 import { createAuthRouter } from "../../src/contexts/identity/presentation/routes/auth.routes.ts";
 import { createSessionRouter } from "../../src/contexts/identity/presentation/routes/session.routes.ts";
 import { UpdateUserProfile } from "../../src/contexts/identity/application/commands/update-user-profile.command.ts";
@@ -35,6 +36,7 @@ function build() {
   const refreshCookie = { secure: false, sameSite: "strict" } as const;
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
+    changePassword: new ChangePassword({ users, hasher }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,

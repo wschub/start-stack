@@ -141,6 +141,16 @@ describe("recuperación de contraseña", () => {
       expect(stored?.updatedAt).toEqual(START);
     });
 
+    it("anota passwordChangedAt y quita la marca de cambio obligatorio", async () => {
+      await users.update(User.restore({ ...user.toProps(), mustChangePassword: true }));
+
+      await reset.execute({ method: "link", token, password: NEW_PASSWORD });
+
+      const stored = await users.findByEmail("ana@example.com");
+      expect(stored?.passwordChangedAt).toEqual(START);
+      expect(stored?.mustChangePassword).toBe(false);
+    });
+
     it("cierra todas las sesiones del usuario y deja intactas las de otros", async () => {
       const other = User.create({
         email: "luis@example.com",

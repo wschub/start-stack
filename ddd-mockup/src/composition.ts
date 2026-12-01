@@ -18,6 +18,7 @@ import { PrismaRefreshTokenRepository } from "./contexts/identity/infrastructure
 import { LogPasswordResetNotifier } from "./contexts/identity/infrastructure/notifications/log-password-reset-notifier.ts";
 import { Argon2PasswordHasher } from "./contexts/identity/infrastructure/security/argon2-password-hasher.ts";
 import { JoseAccessTokenService } from "./contexts/identity/infrastructure/security/jose-access-token-service.ts";
+import { ChangePassword } from "./contexts/identity/application/commands/change-password.command.ts";
 import { createAuthRouter } from "./contexts/identity/presentation/routes/auth.routes.ts";
 import { createPasswordRouter } from "./contexts/identity/presentation/routes/password.routes.ts";
 import { createSessionRouter } from "./contexts/identity/presentation/routes/session.routes.ts";
@@ -110,6 +111,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     accessTokens,
     users,
     updateUserProfile,
+    changePassword: new ChangePassword({ users, hasher }),
     publicRegistration: env.PUBLIC_REGISTRATION,
     refreshCookie,
   });

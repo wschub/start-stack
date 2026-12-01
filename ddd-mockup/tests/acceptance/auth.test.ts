@@ -8,6 +8,7 @@ import { RegisterUser } from "../../src/contexts/identity/application/commands/r
 import { Role } from "../../src/contexts/identity/domain/aggregates/role.ts";
 import { hashRefreshToken } from "../../src/contexts/identity/domain/services/refresh-token-hash.ts";
 import { JoseAccessTokenService } from "../../src/contexts/identity/infrastructure/security/jose-access-token-service.ts";
+import { ChangePassword } from "../../src/contexts/identity/application/commands/change-password.command.ts";
 import { createAuthRouter } from "../../src/contexts/identity/presentation/routes/auth.routes.ts";
 import { UpdateUserProfile } from "../../src/contexts/identity/application/commands/update-user-profile.command.ts";
 import { User } from "../../src/contexts/identity/domain/aggregates/user.ts";
@@ -39,6 +40,7 @@ function build(options: { publicRegistration?: boolean; secure?: boolean } = {})
     accessTokens,
     users,
     updateUserProfile: new UpdateUserProfile({ users }),
+    changePassword: new ChangePassword({ users, hasher }),
     publicRegistration: options.publicRegistration ?? true,
     refreshCookie: { secure: options.secure ?? false, sameSite: "strict" },
   });

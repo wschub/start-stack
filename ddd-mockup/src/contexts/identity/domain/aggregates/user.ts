@@ -27,6 +27,10 @@ export interface UserProps {
   mobilePhone: string | null;
   locale: Locale;
   status: UserStatus;
+  /** La contraseña actual la fijó otra persona: debe cambiarla antes de usar el resto de la API. */
+  mustChangePassword: boolean;
+  /** Último cambio de contraseña (null si nunca se ha cambiado): los access tokens anteriores no valen. */
+  passwordChangedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,6 +43,8 @@ export interface NewUserInput {
   countryDefault?: string | null | undefined;
   mobilePhone?: string | null | undefined;
   locale?: string | undefined;
+  /** `true` cuando la contraseña inicial la eligió quien da el alta. */
+  mustChangePassword?: boolean | undefined;
 }
 
 /** Lo que una persona puede cambiar de su perfil. El correo no está aquí: es inmutable en v1. */
@@ -66,6 +72,8 @@ interface UserState {
   mobilePhone: PhoneNumber | null;
   locale: Locale;
   status: UserStatus;
+  mustChangePassword: boolean;
+  passwordChangedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -112,6 +120,8 @@ export class User extends AggregateRoot {
           : PhoneNumber.create(input.mobilePhone),
       locale: parseLocale(input.locale),
       status: "ACTIVE",
+      mustChangePassword: input.mustChangePassword ?? false,
+      passwordChangedAt: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -141,6 +151,8 @@ export class User extends AggregateRoot {
       mobilePhone: props.mobilePhone === null ? null : PhoneNumber.restore(props.mobilePhone),
       locale: props.locale,
       status: props.status,
+      mustChangePassword: props.mustChangePassword,
+      passwordChangedAt: props.passwordChangedAt,
       createdAt: props.createdAt,
       updatedAt: props.updatedAt,
     });
@@ -180,6 +192,14 @@ export class User extends AggregateRoot {
 
   get status(): UserStatus {
     return this.state.status;
+  }
+
+  get mustChangePassword(): boolean {
+    return this.state.mustChangePassword;
+  }
+
+  get passwordChangedAt(): Date | null {
+    return this.state.passwordChangedAt;
   }
 
   get createdAt(): Date {
@@ -245,7 +265,11 @@ export class User extends AggregateRoot {
     return new User(state, [...this.events, updated]);
   }
 
-  /** Anota el evento `user.password_changed`, con el que se cierran sus sesiones abiertas. */
+  /**
+   * Nueva contraseña elegida por la propia persona: ya no tiene que cambiarla y se anota cuándo, para que los
+   * access tokens emitidos antes dejen de valer. Anota el evento `user.password_changed`, con el que se cierran
+   * sus sesiones abiertas.
+   */
   changePassword(passwordHash: string, now: () => Date = () => new Date()): User {
     const at = now();
     const changed: UserPasswordChanged = {
@@ -253,7 +277,16 @@ export class User extends AggregateRoot {
       occurredAt: at,
       userId: this.publicId,
     };
-    return new User({ ...this.state, passwordHash, updatedAt: at }, [...this.events, changed]);
+    return new User(
+      {
+        ...this.state,
+        passwordHash,
+        mustChangePassword: false,
+        passwordChangedAt: at,
+        updatedAt: at,
+      },
+      [...this.events, changed],
+    );
   }
 
   toProps(): UserProps {
@@ -267,6 +300,8 @@ export class User extends AggregateRoot {
       mobilePhone: this.mobilePhone,
       locale: this.locale,
       status: this.status,
+      mustChangePassword: this.mustChangePassword,
+      passwordChangedAt: this.passwordChangedAt,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
     };

@@ -49,6 +49,7 @@ describe("CreateRole", () => {
       isSystem: false,
       permissions: ["roles:read", "users:read"],
     });
+    expect(role.userCount).toBe(0);
     expect((await roles.findByPublicId(role.publicId))?.name).toBe("Soporte");
   });
 
@@ -108,6 +109,18 @@ describe("UpdateRole", () => {
       name: "Soporte N2",
       permissions: ["users:read", "users:update"],
     });
+  });
+
+  it("devuelve el rol editado con su userCount", async () => {
+    const role = await createRole.execute({ name: "Soporte" });
+    await roles.setUserRoles("user-1", [role.publicId]);
+
+    const updated = await updateRole.execute({
+      publicId: role.publicId,
+      changes: { description: "Nivel 1" },
+    });
+
+    expect(updated.userCount).toBe(1);
   });
 
   it("rechaza permisos desconocidos y nombres ya usados por otro rol", async () => {

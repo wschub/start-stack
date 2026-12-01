@@ -237,3 +237,32 @@ describe("User", () => {
     });
   });
 });
+
+describe("User.mustChangePassword y passwordChangedAt", () => {
+  it("por defecto mustChangePassword es falso y passwordChangedAt es null", () => {
+    const user = User.create(base);
+
+    expect(user.mustChangePassword).toBe(false);
+    expect(user.passwordChangedAt).toBeNull();
+  });
+
+  it("puede crearse con la marca (alta por un administrador) y viaja en toProps/restore", () => {
+    const user = User.create({ ...base, mustChangePassword: true });
+
+    expect(user.mustChangePassword).toBe(true);
+    expect(User.restore(user.toProps()).mustChangePassword).toBe(true);
+  });
+
+  it("changePassword quita la marca y anota cuándo; el perfil y el estado no tocan nada de eso", () => {
+    const user = User.create({ ...base, mustChangePassword: true });
+    expect(user.updateProfile({ firstName: "Bea" }).mustChangePassword).toBe(true);
+    expect(user.deactivate().activate().mustChangePassword).toBe(true);
+
+    const changed = user.changePassword("nuevo-hash", february);
+
+    expect(changed.mustChangePassword).toBe(false);
+    expect(changed.passwordChangedAt).toEqual(february());
+    expect(changed.updateProfile({ firstName: "Bea" }).passwordChangedAt).toEqual(february());
+    expect(User.restore(changed.toProps()).passwordChangedAt).toEqual(february());
+  });
+});
