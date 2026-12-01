@@ -1,5 +1,5 @@
 import { Monitor, Moon, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
+import { useTheme } from "@/lib/theme/next-themes";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {

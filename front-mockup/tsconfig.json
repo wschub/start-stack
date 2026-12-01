@@ -16,7 +16,8 @@
     "noEmit": true,
     "types": ["vite/client", "@testing-library/jest-dom"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "next-themes": ["./src/lib/theme/next-themes.tsx"]
     },
     "allowImportingTsExtensions": true
   },

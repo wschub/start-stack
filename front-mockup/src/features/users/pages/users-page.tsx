@@ -78,7 +78,7 @@ export function UsersPage() {
             size="sm"
             variant="outline"
             disabled={bulk.isPending || cannotDeactivate}
-            title={cannotDeactivate ? t("users.actions.cannotSelf") : undefined}
+            title={cannotDeactivate ? t("users.actions.cannotBulk") : undefined}
             onClick={() => void run("INACTIVE")}
           >
             {t("users.actions.bulkDeactivate")}

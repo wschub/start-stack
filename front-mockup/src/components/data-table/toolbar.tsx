@@ -91,7 +91,10 @@ function SelectFilter({
       disabled={loaded.isLoading}
     >
       <SelectTrigger size="sm" className="w-40" aria-label={filter.label}>
-        <SelectValue placeholder={filter.label} />
+        <SelectValue>
+          {filter.label}:{" "}
+          {options.find((option) => option.value === value)?.label ?? t("table.all")}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>

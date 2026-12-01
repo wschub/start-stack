@@ -144,6 +144,23 @@ describe("el Sheet de edición y la tabla comparten caché", () => {
     });
   });
 
+  it("si falla la edición del perfil (500) la fila vuelve atrás y sale el aviso", async () => {
+    usersState.failNextUpdate = true;
+    await openUsers(ADMIN);
+    const dialog = await openEdit();
+    const first = within(dialog).getByLabelText("Nombre");
+
+    await userEvent.clear(first);
+    await userEvent.type(first, "Beatriz");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("El servidor tuvo un problema. Inténtalo de nuevo."),
+    );
+    expect(within(rowOf(ana)).getByText("Nombre2 Apellido2")).toBeInTheDocument();
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+  });
+
   it("el correo no se puede editar", async () => {
     await openUsers(ADMIN);
     const dialog = await openEdit();
@@ -356,7 +373,12 @@ describe("acciones masivas (Promise.allSettled)", () => {
 
     await select("admin@example.com", ana);
 
-    expect(await screen.findByRole("button", { name: "Desactivar seleccionados" })).toBeDisabled();
+    const deactivate = await screen.findByRole("button", { name: "Desactivar seleccionados" });
+    expect(deactivate).toBeDisabled();
+    expect(deactivate).toHaveAttribute(
+      "title",
+      "No puedes desactivar tu propia cuenta ni la de un superadministrador",
+    );
     expect(screen.getByRole("button", { name: "Activar seleccionados" })).toBeEnabled();
   });
 });

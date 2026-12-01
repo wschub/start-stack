@@ -8,7 +8,13 @@ const API_TARGET = "http://localhost:3000";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: {
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // El sonner.tsx de shadcn/ui importa «next-themes»; ver src/lib/theme/next-themes.tsx.
+      "next-themes": fileURLToPath(new URL("./src/lib/theme/next-themes.tsx", import.meta.url)),
+    },
+  },
   server: {
     // 5173 es el origen que el backend admite por defecto en CORS_ORIGINS.
     port: 5173,

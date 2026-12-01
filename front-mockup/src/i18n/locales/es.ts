@@ -132,7 +132,7 @@ export const es: Shape<typeof en> = {
       deactivate: "Desactivar",
       bulkActivate: "Activar seleccionados",
       bulkDeactivate: "Desactivar seleccionados",
-      cannotSelf: "No puedes desactivarte a ti mismo",
+      cannotBulk: "No puedes desactivar tu propia cuenta ni la de un superadministrador",
     },
     sheet: {
       name: "usuario",

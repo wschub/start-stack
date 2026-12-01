@@ -63,7 +63,7 @@ function rollback(queryClient: QueryClient, snapshot: Snapshot | undefined): voi
   for (const [key, { data }] of snapshot.detail) queryClient.setQueryData(key, data);
 }
 
-/** `PATCH /users/:id` (nombre y apellido), optimista. El error lo trata quien llama (el Sheet lo muestra). */
+/** `PATCH /users/:id` (nombre y apellido), optimista. Si falla vuelve atrás y avisa; el Sheet además lo muestra. */
 export function useUpdateUser() {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -72,7 +72,10 @@ export function useUpdateUser() {
     mutationFn: ({ id, ...input }: { id: string } & UpdateUserInput) =>
       usersApi.update(api, id, input).then((response) => response.user),
     onMutate: ({ id, ...input }) => applyOptimistic(queryClient, new Map([[id, input]])),
-    onError: (_error, _variables, snapshot) => rollback(queryClient, snapshot),
+    onError: (error, _variables, snapshot) => {
+      rollback(queryClient, snapshot);
+      notify.error(errorText(error));
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: usersKeys.all }),
   });
 }

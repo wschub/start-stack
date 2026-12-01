@@ -148,6 +148,10 @@ describe("DataTable: filtros", () => {
     await userEvent.click(await screen.findByRole("option", { name: "Categoría B" }));
 
     await waitFor(() => expect(search()).toBe("?filter[category]=B"));
+    // El desplegable sigue la misma forma «Etiqueta: valor» con y sin selección.
+    expect(screen.getByRole("combobox", { name: "Categoría" })).toHaveTextContent(
+      "Categoría: Categoría B",
+    );
     await waitFor(() => expect(bodyRows()).toHaveLength(15));
     expect(screen.getByText("15 en total")).toBeInTheDocument();
   });

@@ -128,7 +128,7 @@ export const en = {
       deactivate: "Deactivate",
       bulkActivate: "Activate selected",
       bulkDeactivate: "Deactivate selected",
-      cannotSelf: "You cannot deactivate yourself",
+      cannotBulk: "You cannot deactivate your own account or a super administrator's",
     },
     sheet: {
       name: "user",
