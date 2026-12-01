@@ -1,0 +1,92 @@
+import { ApiError, networkError, toApiError } from "./errors";
+import { serializeListParams, type ListParams, type Page } from "./list-params";
+
+/** Lo que el cliente necesita de la autenticación; la implementa un adaptador (p. ej. JWT). */
+export interface TokenSource {
+  /** El access token actual, si hay sesión. */
+  getAccessToken(): string | null;
+  /** Renueva la sesión y devuelve el nuevo access token, o `null` si ya no hay sesión. */
+  refresh(): Promise<string | null>;
+}
+
+export interface ApiClientOptions {
+  baseUrl: string;
+  tokens: TokenSource;
+  /** Se llama cuando la sesión caducó y no se pudo renovar (para volver al login). */
+  onSessionExpired?: () => void;
+  fetch?: typeof fetch;
+}
+
+export interface RequestOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  query?: URLSearchParams;
+  signal?: AbortSignal;
+}
+
+export interface ApiClient {
+  request<T>(path: string, options?: RequestOptions): Promise<T>;
+  /** `GET` de un listado con el contrato de `docs/list-contract.md`. */
+  list<T>(path: string, params?: ListParams, signal?: AbortSignal): Promise<Page<T>>;
+}
+
+/**
+ * Cliente de la API con tipos escritos a mano. Pone el `Authorization: Bearer`, y ante un 401
+ * renueva la sesión (una sola vez, compartida por todas las peticiones en vuelo) y repite la
+ * petición; si no se puede renovar, avisa con `onSessionExpired`.
+ */
+export function createApiClient(options: ApiClientOptions): ApiClient {
+  const doFetch = options.fetch ?? ((...args) => fetch(...args));
+
+  async function send(path: string, init: RequestOptions, token: string | null): Promise<Response> {
+    const query = init.query?.toString();
+    const headers = new Headers({ Accept: "application/json" });
+    if (init.body !== undefined) headers.set("Content-Type", "application/json");
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    try {
+      return await doFetch(`${options.baseUrl}${path}${query ? `?${query}` : ""}`, {
+        method: init.method ?? "GET",
+        headers,
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        signal: init.signal,
+        credentials: "include",
+      });
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+      throw networkError(cause);
+    }
+  }
+
+  async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
+    let token = options.tokens.getAccessToken();
+    let response = await send(path, init, token);
+
+    if (response.status === 401) {
+      token = await options.tokens.refresh();
+      if (token === null) {
+        options.onSessionExpired?.();
+        throw await toApiError(response);
+      }
+      response = await send(path, init, token);
+      if (response.status === 401) options.onSessionExpired?.();
+    }
+
+    if (!response.ok) throw await toApiError(response);
+    if (response.status === 204) return undefined as T;
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new ApiError(
+        response.status,
+        "INVALID_RESPONSE",
+        "The API returned an invalid response",
+      );
+    }
+  }
+
+  return {
+    request,
+    list: <T>(path: string, params?: ListParams, signal?: AbortSignal) =>
+      request<Page<T>>(path, { query: serializeListParams(params), signal }),
+  };
+}

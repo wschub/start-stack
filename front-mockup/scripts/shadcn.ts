@@ -8,12 +8,15 @@
  * Para añadir un componente: añade su nombre a «components» en shadcn.lock.json y ejecuta ui:update.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ALLOWED_LICENSES,
+  HOOKS_DIR,
   LOCK_PATH,
   ROOT,
+  UI_DIR,
+  vendoredFiles,
   currentHashes,
   drift,
   readLock,
@@ -64,6 +67,8 @@ function update(): void {
     throw new Error(`La licencia de shadcn@${version} es «${license}», que no está permitida.`);
   }
 
+  const hooksBefore = new Set(vendoredFiles().filter((f) => f.startsWith(`${HOOKS_DIR}/`)));
+
   // El CLI añade variables de tema a index.css: se conserva el nuestro.
   const css = join(ROOT, "src/index.css");
   const backup = `${css}.bak`;
@@ -74,13 +79,26 @@ function update(): void {
     copyFileSync(backup, css);
     rmSync(backup);
   }
-  run("npx", ["prettier", "--write", "src/components/ui", "src/hooks"]);
+  // Lo que shadcn copió: todo src/components/ui y, de src/hooks, lo que ya estaba en el lock más lo
+  // que acaba de crear (el código propio de src/hooks no entra).
+  const copied = vendoredFiles().filter(
+    (f) => f.startsWith(`${UI_DIR}/`) || f in lock.files || !hooksBefore.has(f),
+  );
+  // El registro importa «cn» del paquete homónimo (aliases.utils se ignora): se reencamina a
+  // @/lib/utils, que es nuestro y reexporta ese mismo `cn`.
+  for (const file of copied) {
+    const path = join(ROOT, file);
+    const text = readFileSync(path, "utf8");
+    const fixed = text.replaceAll('from "cn"', 'from "@/lib/utils"');
+    if (fixed !== text) writeFileSync(path, fixed);
+  }
+  run("npx", ["prettier", "--write", ...copied]);
 
   const next: ShadcnLock = {
     shadcn: version,
     license,
     components: lock.components,
-    files: currentHashes(),
+    files: currentHashes(copied),
   };
   writeFileSync(LOCK_PATH, `${JSON.stringify(next, null, 2)}\n`);
   console.log(

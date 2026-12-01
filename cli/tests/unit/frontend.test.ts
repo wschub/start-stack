@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   BACKEND_FOLDER,
@@ -82,6 +83,30 @@ describe("plantilla del frontend (front-mockup)", () => {
       ([path, content]) => path !== "package-lock.json" && content.includes("front-mockup"),
     );
     expect(leftovers.map(([path]) => path)).toEqual([]);
+  });
+
+  it("el nombre del proyecto llega al título y a APP_NAME (el sidebar lo lee de ahí)", () => {
+    const tree = web("shop-web");
+
+    expect(text(tree, "index.html")).toContain("<title>shop-web</title>");
+    expect(text(tree, "src/config.ts")).toContain('APP_NAME = "shop-web"');
+  });
+
+  it("al renombrar, lo copiado de shadcn/ui sigue coincidiendo con las huellas de shadcn.lock.json", () => {
+    const tree = web("shop-web");
+    const lock = JSON.parse(text(tree, "shadcn.lock.json")) as { files: Record<string, string> };
+
+    expect(Object.keys(lock.files).length).toBeGreaterThan(15);
+    for (const [path, hash] of Object.entries(lock.files)) {
+      const content = tree.get(path);
+      expect(content, path).toBeDefined();
+      expect(
+        createHash("sha256")
+          .update(content ?? "")
+          .digest("hex"),
+        path,
+      ).toBe(hash);
+    }
   });
 });
 

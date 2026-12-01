@@ -2,37 +2,44 @@
 
 > 🇬🇧 [English version](README.en.md)
 
-Aplicación web en **React + Vite + TypeScript**, el frontend de referencia de start-stack. Hoy es un esqueleto
-mínimo que pasa su `verify`; la aplicación real (rutas, autenticación, pantallas de usuarios y roles) llega en las
-fases siguientes. Con `start-stack create <nombre> --frontend react-vite` se genera en la carpeta `frontend/` de un
-repositorio que también lleva el backend en `backend/`.
+Aplicación web en **React + Vite + TypeScript**, el frontend de referencia de start-stack: inicio de sesión contra la
+API, rutas protegidas por permiso, panel con cifras reales, perfil, tema claro/oscuro y español/inglés. Con
+`start-stack create <nombre> --frontend react-vite` se genera en la carpeta `frontend/` de un repositorio que
+también lleva el backend en `backend/`.
 
 ## Stack
 
-| Pieza   | Elección                              |
-| ------- | ------------------------------------- |
-| Runtime | Node.js 24 (LTS), ESM                 |
-| UI      | React 19                              |
-| Build   | Vite 8, TypeScript 6 en modo `strict` |
-| Pruebas | Vitest, Testing Library y jsdom       |
-| Calidad | ESLint, Prettier, husky               |
+| Pieza          | Elección                                                                   |
+| -------------- | -------------------------------------------------------------------------- |
+| Runtime        | Node.js 24 (LTS), ESM                                                      |
+| UI             | React 19, Tailwind CSS 4, shadcn/ui (Radix), lucide                        |
+| Rutas          | react-router 7 en modo biblioteca, carga por ruta (`lazy`)                 |
+| Datos y estado | TanStack Query (servidor), Zustand (sesión), cliente `fetch` tipado a mano |
+| Formularios    | react-hook-form + zod                                                      |
+| i18n           | i18next: español e inglés                                                  |
+| Pruebas        | Vitest, Testing Library, MSW (API simulada desde el contrato)              |
+| Calidad        | ESLint, Prettier, husky                                                    |
 
 ## Puesta en marcha
 
 ```bash
 npm ci
 cp .env.example .env     # ya viene hecho en un proyecto generado
-npm run dev              # http://localhost:5173
+npm run dev              # http://localhost:5173 (la API debe estar en VITE_API_URL)
 ```
+
+Para entrar necesitas un usuario: el superadministrador que crea `npm run admin:create` en el backend.
 
 ## Scripts
 
-| Script           | Qué hace                                    |
-| ---------------- | ------------------------------------------- |
-| `npm run dev`    | Servidor de desarrollo en el puerto 5173    |
-| `npm run build`  | Comprueba los tipos y compila a `dist/`     |
-| `npm test`       | Pruebas (Vitest)                            |
-| `npm run verify` | Lint, formato, tipos, pruebas y compilación |
+| Script              | Qué hace                                                                    |
+| ------------------- | --------------------------------------------------------------------------- |
+| `npm run dev`       | Servidor de desarrollo en el puerto 5173                                    |
+| `npm run build`     | Comprueba los tipos y compila a `dist/`                                     |
+| `npm test`          | Pruebas (Vitest, con la API simulada por MSW)                               |
+| `npm run verify`    | Lint, formato, tipos, pruebas y compilación                                 |
+| `npm run ui:update` | Vuelve a copiar los componentes de shadcn/ui con la versión fijada del lock |
+| `npm run ui:check`  | Comprueba, sin red, que ningún componente copiado se editó a mano           |
 
 ## Variables de entorno
 
@@ -40,14 +47,55 @@ npm run dev              # http://localhost:5173
 | -------------- | ----------------------- | ------------------------------------ |
 | `VITE_API_URL` | `http://localhost:3000` | URL base de la API (sin barra final) |
 
-El backend admite por defecto el origen `http://localhost:5173` (`CORS_ORIGINS`).
+Se leen al compilar (Vite las incrusta en el código): cambiar `VITE_API_URL` exige volver a ejecutar `npm run build`.
+No pongas secretos en variables `VITE_*`: acaban en el JavaScript que descarga el navegador. El backend admite por
+defecto el origen `http://localhost:5173` (`CORS_ORIGINS`); al desplegar, añade el origen del frontend ahí.
 
 ## Cookies y proxy
 
-El refresh token de la API viaja en una cookie `HttpOnly` con `SameSite=Strict` y `Path=/auth`:
+El refresh token de la API viaja en una cookie `HttpOnly` con `SameSite=Strict` y `Path=/auth`; el access token vive solo
+en memoria. Por eso:
 
 - **En producción, el frontend y la API deben compartir sitio** (mismo dominio registrable, p. ej.
   `app.ejemplo.com` y `api.ejemplo.com`); con sitios distintos el navegador no enviaría la cookie.
   `localhost:5173` y `localhost:3000` son el mismo sitio, por eso funciona en desarrollo.
 - **El proxy de Vite** (`VITE_API_URL=/api`, que reenvía a `localhost:3000` quitando `/api`) **no sirve para las
   rutas de sesión**: la cookie solo viaja a rutas que empiezan por `/auth`, y por el proxy serían `/api/auth`.
+- Las peticiones a `/auth/refresh` y `/auth/logout` llevan `credentials: "include"` y la cabecera
+  `X-CSRF-Protection`, que el backend exige.
+
+## Estructura
+
+```text
+src/
+  app/             servicios compartidos (API, autenticación, sesión) y su contexto de React
+  components/
+    ui/            shadcn/ui copiado: NO se edita (lo vigila shadcn.lock.json)
+    layout/        menú lateral, cabecera, menú de usuario, selector de tema e idioma
+  features/        una carpeta por funcionalidad: auth, dashboard, profile, users, roles
+  i18n/            es.ts y en.ts (mismas claves; una prueba lo comprueba)
+  lib/api/         cliente tipado, errores normalizados y serializador de listados
+  routes/          router.tsx (rutas y guards) y nav.ts (entradas del menú)
+tests/             pruebas; tests/msw/backend.ts es la API simulada
+```
+
+## Sesión y permisos
+
+- `AuthProvider` (`features/auth/auth-provider.ts`) es la interfaz; hoy la implementa el adaptador JWT
+  (`adapters/jwt-auth-provider.ts`). Al abrir la web se renueva la sesión en silencio con la cookie; si varias
+  peticiones reciben un 401 a la vez, comparten **una sola** renovación (el refresh token rota en cada uso).
+- La sesión (usuario, roles y permisos de `GET /auth/me`) está en un store de Zustand. `useCan()("users:read")` sirve
+  para ocultar partes de la interfaz y los guards `RequireAuth`, `RequirePermission` y `RequireRole` protegen rutas.
+  Un permiso se declara en dos sitios que deben coincidir: la ruta (`routes/router.tsx`) y su entrada del menú
+  (`routes/nav.ts`). **Ocultar es comodidad; la API es quien autoriza.**
+- Los listados se piden con `api.list(path, params)`; el serializador sigue `docs/list-contract.md`. Las cifras del
+  panel salen de `meta.total` de una página de un elemento, sin endpoints nuevos.
+
+## shadcn/ui
+
+Los componentes están copiados en `src/components/ui` con una versión fijada del CLI de shadcn (`shadcn.lock.json`,
+con la licencia y la huella SHA-256 de cada archivo). Para actualizar: `npm run ui:update` (o
+`npm run ui:update -- --version X.Y.Z`), revisa `git diff` y ejecuta `npm run verify`. Para añadir un componente,
+añade su nombre a `components` en el lock y vuelve a ejecutar `ui:update`. Una prueba falla si un archivo copiado
+cambia, sobra o falta, o si una dependencia tiene una licencia no permitida. El registro de shadcn importa `cn` del
+paquete `cn`; `ui:update` lo reencamina a `@/lib/utils` (que lo reexporta) para que puedas personalizarlo en un solo sitio.

@@ -1,4 +1,5 @@
 import js from "@eslint/js";
+import { readFileSync } from "node:fs";
 import { defineConfig, globalIgnores } from "eslint/config";
 import prettier from "eslint-config-prettier";
 import reactHooks from "eslint-plugin-react-hooks";
@@ -6,9 +7,14 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const lockedFiles = Object.keys(
+  JSON.parse(readFileSync(`${import.meta.dirname}/shadcn.lock.json`, "utf8")).files,
+);
+
 export default defineConfig([
   // Lo copiado de shadcn/ui no se edita a mano: lo protege shadcn.lock.json (npm run ui:check).
-  globalIgnores(["dist", "coverage", "src/components/ui", "src/hooks"]),
+  // Se ignoran solo los archivos que el lock lista; el código propio (p. ej. src/hooks) se lintea.
+  globalIgnores(["dist", "coverage", ...lockedFiles]),
   js.configs.recommended,
   tseslint.configs.recommended,
   {

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -66,8 +66,23 @@ describe.each(["hexagonal", "mvc"] as Architecture[])(
       expect(backend.output).toMatch(/Tests\s+\d+ passed/);
       const frontend = await runVerify(join(project, "frontend"));
       expect(frontend.code, frontend.output.split("\n").slice(-40).join("\n")).toBe(0);
-      expect(frontend.output).toMatch(/Tests\s+\d+ passed/);
+      // Pruebas y compilación reales del frontend: la aplicación con login, guards, dashboard y API simulada.
+      const tests = /Tests\s+(\d+) passed/.exec(frontend.output);
+      expect(Number(tests?.[1]), frontend.output.slice(-1500)).toBeGreaterThanOrEqual(50);
       expect(frontend.output).toContain("built in");
+      const assets = readdirSync(join(project, "frontend/dist/assets"));
+      expect(assets.filter((file) => file.endsWith(".js")).length).toBeGreaterThan(3); // carga por ruta
+
+      // El nombre del proyecto sustituye al de la maqueta, y lo copiado de shadcn/ui sigue intacto.
+      const frontendHtml = readFileSync(join(project, "frontend/index.html"), "utf8");
+      expect(frontendHtml).toContain(`<title>${name}</title>`);
+      expect(readFileSync(join(project, "frontend/src/config.ts"), "utf8")).toContain(
+        `APP_NAME = "${name}"`,
+      );
+      const uiCheck = await processRunner.run("npm", ["run", "ui:check"], {
+        cwd: join(project, "frontend"),
+      });
+      expect(uiCheck.code, uiCheck.output).toBe(0);
 
       // Los hooks de git quedaron en la raíz del repositorio, y nada generado se versiona.
       const hooks = await processRunner.run("git", ["config", "core.hooksPath"], { cwd: project });

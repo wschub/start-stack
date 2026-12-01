@@ -1,21 +1,70 @@
+import type { ComponentType } from "react";
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from "react-router";
 import { AppLayout } from "@/components/layout/app-layout";
-import { DashboardPage } from "@/features/dashboard/pages/dashboard-page";
-import { RolesPage } from "@/features/roles/pages/roles-page";
-import { UsersPage } from "@/features/users/pages/users-page";
-import { ForbiddenPage } from "@/pages/forbidden-page";
-import { NotFoundPage } from "@/pages/not-found-page";
+import { RequireAuth, RequirePermission } from "@/features/auth/components/guards";
+import { RouteLoading } from "./route-loading";
 
-/** Las rutas de la aplicación. Modo biblioteca de react-router (sin plugin de Vite ni SSR). */
+/**
+ * Carga por ruta: cada pantalla es su propio trozo del bundle y solo se descarga al visitarla.
+ * `load` es el `import()` del módulo y `name`, el componente que exporta.
+ */
+function page<M extends Record<string, ComponentType>>(
+  load: () => Promise<M>,
+  name: keyof M & string,
+) {
+  return async () => ({ Component: (await load())[name] });
+}
+
+/**
+ * Las rutas de la aplicación (modo biblioteca de react-router, sin plugin de Vite ni SSR).
+ * Un permiso se pide en dos sitios que deben coincidir: aquí (guard) y en NAV_ITEMS (menú).
+ */
 export const routes: RouteObject[] = [
   {
-    element: <AppLayout />,
+    HydrateFallback: RouteLoading,
     children: [
-      { index: true, element: <DashboardPage /> },
-      { path: "users", element: <UsersPage /> },
-      { path: "roles", element: <RolesPage /> },
-      { path: "403", element: <ForbiddenPage /> },
-      { path: "*", element: <NotFoundPage /> },
+      { path: "login", lazy: page(() => import("@/features/auth/pages/login-page"), "LoginPage") },
+      {
+        element: <RequireAuth />,
+        children: [
+          {
+            element: <AppLayout />,
+            children: [
+              {
+                index: true,
+                lazy: page(
+                  () => import("@/features/dashboard/pages/dashboard-page"),
+                  "DashboardPage",
+                ),
+              },
+              {
+                path: "profile",
+                lazy: page(() => import("@/features/profile/pages/profile-page"), "ProfilePage"),
+              },
+              {
+                element: <RequirePermission permission="users:read" />,
+                children: [
+                  {
+                    path: "users",
+                    lazy: page(() => import("@/features/users/pages/users-page"), "UsersPage"),
+                  },
+                ],
+              },
+              {
+                element: <RequirePermission permission="roles:read" />,
+                children: [
+                  {
+                    path: "roles",
+                    lazy: page(() => import("@/features/roles/pages/roles-page"), "RolesPage"),
+                  },
+                ],
+              },
+              { path: "403", lazy: page(() => import("@/pages/forbidden-page"), "ForbiddenPage") },
+              { path: "*", lazy: page(() => import("@/pages/not-found-page"), "NotFoundPage") },
+            ],
+          },
+        ],
+      },
     ],
   },
 ];

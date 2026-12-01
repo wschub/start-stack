@@ -8,11 +8,13 @@ export interface NavItem {
   icon: LucideIcon;
   /** `true` para que «/» solo marque activo en la ruta exacta. */
   end?: boolean;
+  /** Permiso necesario para ver la entrada (se oculta con `can()`); sin él, la ve cualquiera con sesión. */
+  permission?: string;
 }
 
-/** El menú lateral. Cada feature añade aquí su entrada (y su ruta en router.tsx). */
+/** El menú lateral. Cada feature añade aquí su entrada (y su ruta, con el mismo permiso, en router.tsx). */
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/", labelKey: "nav.dashboard", icon: LayoutDashboard, end: true },
-  { to: "/users", labelKey: "nav.users", icon: Users },
-  { to: "/roles", labelKey: "nav.roles", icon: ShieldCheck },
+  { to: "/users", labelKey: "nav.users", icon: Users, permission: "users:read" },
+  { to: "/roles", labelKey: "nav.roles", icon: ShieldCheck, permission: "roles:read" },
 ];

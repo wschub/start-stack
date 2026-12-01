@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { APP_NAME } from "@/config";
 import { i18n } from "@/i18n";
+import { ADMIN } from "./msw/backend";
 import { renderApp } from "./test-utils";
 
 beforeEach(async () => {
@@ -10,42 +11,44 @@ beforeEach(async () => {
 });
 
 describe("estructura de la aplicación", () => {
-  it("muestra el nombre del proyecto en el menú lateral y el panel", () => {
-    renderApp("/");
+  it("muestra el nombre del proyecto en el menú lateral y el panel", async () => {
+    renderApp("/", { signedInAs: ADMIN });
 
+    expect(await screen.findByRole("heading", { name: "Panel" })).toBeInTheDocument();
     expect(screen.getByText(APP_NAME)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Panel" })).toBeInTheDocument();
     const nav = screen.getByRole("link", { name: "Usuarios" });
     expect(nav).toHaveAttribute("href", "/users");
   });
 
   it("navega a Usuarios y a Roles dentro del mismo marco", async () => {
-    renderApp("/");
+    renderApp("/", { signedInAs: ADMIN });
 
-    await userEvent.click(screen.getByRole("link", { name: "Roles" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Roles" }));
     expect(await screen.findByRole("heading", { name: "Roles" })).toBeInTheDocument();
     expect(screen.getByText(APP_NAME)).toBeInTheDocument();
   });
 
-  it("una ruta que no existe muestra el 404, con el marco y un enlace al panel", () => {
-    renderApp("/no-existe");
+  it("una ruta que no existe muestra el 404, con el marco y un enlace al panel", async () => {
+    renderApp("/no-existe", { signedInAs: ADMIN });
 
-    expect(screen.getByRole("heading", { name: "Página no encontrada" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Página no encontrada" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Volver al panel" })).toHaveAttribute("href", "/");
   });
 
-  it("/403 muestra la página de acceso denegado", () => {
-    renderApp("/403");
+  it("/403 muestra la página de acceso denegado", async () => {
+    renderApp("/403", { signedInAs: ADMIN });
 
-    expect(screen.getByRole("heading", { name: "Acceso denegado" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Acceso denegado" })).toBeInTheDocument();
   });
 });
 
 describe("tema", () => {
   it("el selector cambia a oscuro y lo recuerda", async () => {
-    renderApp("/");
+    renderApp("/", { signedInAs: ADMIN });
 
-    await userEvent.click(screen.getByRole("button", { name: "Cambiar tema" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cambiar tema" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Oscuro" }));
 
     await waitFor(() => expect(document.documentElement).toHaveClass("dark"));
@@ -55,9 +58,9 @@ describe("tema", () => {
 
 describe("idioma", () => {
   it("el selector cambia la interfaz a inglés", async () => {
-    renderApp("/");
+    renderApp("/", { signedInAs: ADMIN });
 
-    await userEvent.click(screen.getByRole("button", { name: "Idioma" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Idioma" }));
     await userEvent.click(await screen.findByRole("menuitemradio", { name: "English" }));
 
     expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();

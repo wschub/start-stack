@@ -5,12 +5,14 @@
  */
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 
 export const ROOT = join(import.meta.dirname, "..");
 export const LOCK_PATH = join(ROOT, "shadcn.lock.json");
-/** Carpetas donde shadcn copia código (las rutas de components.json). */
-export const VENDORED_DIRS = ["src/components/ui", "src/hooks"] as const;
+/** Carpeta que es solo de shadcn: cualquier archivo que no esté en el lock es una intrusión. */
+export const UI_DIR = "src/components/ui";
+/** Carpeta compartida con código propio: solo se vigilan los archivos que el lock lista. */
+export const HOOKS_DIR = "src/hooks";
 /** Licencias permitidas para lo copiado y para los paquetes de los que depende. */
 export const ALLOWED_LICENSES = ["MIT", "ISC", "Apache-2.0", "0BSD", "BSD-3-Clause"] as const;
 
@@ -35,9 +37,9 @@ function listFiles(dir: string): string[] {
     .map((entry) => `${dir}/${entry.name}`);
 }
 
-/** Los archivos que shadcn copió (todos los de las carpetas vendored), ordenados. */
+/** Archivos que hoy hay en las carpetas donde shadcn copia código, ordenados. */
 export function vendoredFiles(): string[] {
-  return VENDORED_DIRS.flatMap(listFiles).sort();
+  return [...listFiles(UI_DIR), ...listFiles(HOOKS_DIR)].sort();
 }
 
 export function hashFile(path: string): string {
@@ -46,13 +48,21 @@ export function hashFile(path: string): string {
     .digest("hex");
 }
 
-export function currentHashes(): Record<string, string> {
-  return Object.fromEntries(vendoredFiles().map((file) => [file, hashFile(file)]));
+/** Huellas de lo que shadcn copió: todo `src/components/ui` y, en `src/hooks`, solo lo que el lock lista. */
+export function currentHashes(
+  locked: readonly string[] = Object.keys(readLock().files),
+): Record<string, string> {
+  const wanted = new Set(locked);
+  return Object.fromEntries(
+    vendoredFiles()
+      .filter((file) => file.startsWith(`${UI_DIR}/`) || wanted.has(file))
+      .map((file) => [file, hashFile(file)]),
+  );
 }
 
-/** Diferencias entre el lock y el disco: ediciones, archivos nuevos y archivos que faltan. */
+/** Diferencias entre el lock y el disco: ediciones, archivos nuevos (solo en ui) y archivos que faltan. */
 export function drift(lock: ShadcnLock): { changed: string[]; added: string[]; missing: string[] } {
-  const now = currentHashes();
+  const now = currentHashes(Object.keys(lock.files));
   return {
     changed: Object.keys(lock.files).filter((f) => f in now && now[f] !== lock.files[f]),
     added: Object.keys(now).filter((f) => !(f in lock.files)),
@@ -60,6 +70,7 @@ export function drift(lock: ShadcnLock): { changed: string[]; added: string[]; m
   };
 }
 
-export function relativeToRoot(path: string): string {
-  return relative(ROOT, path);
+/** Los archivos del lock, sin la carpeta entera: lo usa ESLint para ignorar solo lo copiado. */
+export function lockedFiles(): string[] {
+  return Object.keys(readLock().files);
 }

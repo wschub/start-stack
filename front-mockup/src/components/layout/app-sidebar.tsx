@@ -4,6 +4,7 @@ import { Link, matchPath, useLocation } from "react-router";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -14,11 +15,14 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { APP_NAME } from "@/config";
+import { useCan } from "@/app/hooks";
+import { UserMenu } from "./user-menu";
 import { NAV_ITEMS, type NavItem } from "@/routes/nav";
 
 export function AppSidebar() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const can = useCan();
   const isActive = (item: NavItem) =>
     matchPath({ path: item.to, end: item.end ?? false }, pathname) !== null;
 
@@ -37,7 +41,7 @@ export function AppSidebar() {
           <SidebarGroupLabel>{t("nav.main")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV_ITEMS.map((item) => (
+              {NAV_ITEMS.filter((item) => !item.permission || can(item.permission)).map((item) => (
                 <SidebarMenuItem key={item.to}>
                   <SidebarMenuButton asChild isActive={isActive(item)}>
                     <Link to={item.to}>
@@ -51,6 +55,9 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter>
+        <UserMenu />
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );
