@@ -12,6 +12,8 @@ on:
       - "hex-mockup/**"
       - "ddd-mockup/**"
       - "clean-mockup/**"
+      - "mvc-mockup/**"
+      - "front-mockup/**"
       - ".github/workflows/cli-ci.yml"
   push:
     branches: [main]
@@ -21,6 +23,8 @@ on:
       - "hex-mockup/**"
       - "ddd-mockup/**"
       - "clean-mockup/**"
+      - "mvc-mockup/**"
+      - "front-mockup/**"
       - ".github/workflows/cli-ci.yml"
 
 permissions:
