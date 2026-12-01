@@ -72,7 +72,7 @@ describe("create --frontend react-vite", () => {
         ".husky/pre-commit",
         ".github/workflows/ci.yml",
         "backend/docs",
-        "frontend/tests/App.test.tsx",
+        "frontend/tests/app.test.tsx",
       ]) {
         expect(existsSync(join(project, path)), path).toBe(true);
       }

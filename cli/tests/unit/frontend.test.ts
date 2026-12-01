@@ -45,7 +45,10 @@ describe("plantilla del frontend (front-mockup)", () => {
       "index.html",
       "vite.config.ts",
       "src/main.tsx",
-      "tests/App.test.tsx",
+      "components.json",
+      "shadcn.lock.json",
+      "src/components/ui/button.tsx",
+      "tests/app.test.tsx",
       ".husky/pre-commit",
       ".env.example",
     ]) {

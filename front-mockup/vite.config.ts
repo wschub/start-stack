@@ -1,11 +1,14 @@
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 /** Puerto de la API en desarrollo: el mismo que usa el backend por defecto. */
 const API_TARGET = "http://localhost:3000";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     // 5173 es el origen que el backend admite por defecto en CORS_ORIGINS.
     port: 5173,

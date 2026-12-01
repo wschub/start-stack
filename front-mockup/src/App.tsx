@@ -1,13 +1,20 @@
-import { apiUrl } from "./config";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { RouterProvider } from "react-router";
+import { ThemeProvider } from "@/components/theme-provider";
+import { Toaster } from "@/components/ui/sonner";
+import { createAppRouter } from "@/routes/router";
 
-/** Esqueleto mínimo: la aplicación real llega en la fase siguiente. */
 export function App() {
+  const [queryClient] = useState(() => new QueryClient());
+  const [router] = useState(createAppRouter);
+
   return (
-    <main>
-      <h1>front-mockup</h1>
-      <p>
-        API: <code>{apiUrl()}</code>
-      </p>
-    </main>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        <Toaster richColors />
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

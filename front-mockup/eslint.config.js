@@ -7,7 +7,8 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist", "coverage"]),
+  // Lo copiado de shadcn/ui no se edita a mano: lo protege shadcn.lock.json (npm run ui:check).
+  globalIgnores(["dist", "coverage", "src/components/ui", "src/hooks"]),
   js.configs.recommended,
   tseslint.configs.recommended,
   {
