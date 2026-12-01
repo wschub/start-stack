@@ -4,7 +4,7 @@
  *  - listados: GET /users y /roles con page, pageSize, sort, q y filter[...] (docs/list-contract.md)
  *  - errores: application/problem+json con { status, code, detail, errors? }
  */
-import { delay, http, HttpResponse, type HttpHandler } from "msw";
+import { http, HttpResponse, type HttpHandler } from "msw";
 import { runList, type ListSpec } from "./list-engine";
 import type { MeResponse, Role, UserListItem } from "@/lib/api/types";
 
@@ -108,8 +108,16 @@ export const USERS: readonly UserListItem[] = seedUsers();
 /** Los usuarios del servidor simulado (mutables) y los ganchos para provocar fallos y latencia. */
 export const usersState = {
   items: seedUsers(),
-  /** Milisegundos que tardan las escrituras (para ver el estado optimista antes de la respuesta). */
-  delayMs: 0,
+  /** Compuerta de las escrituras: mientras esté cerrada ninguna responde (para ver el estado optimista). */
+  gate: null as Promise<void> | null,
+  release: null as (() => void) | null,
+  /** Cierra la compuerta y devuelve la función que la abre. No depende del reloj: sin carreras. */
+  hold(): () => void {
+    this.gate = new Promise<void>((resolve) => {
+      this.release = resolve;
+    });
+    return () => this.release?.();
+  },
   /** Ids cuyo cambio de estado devolverá 500. */
   failStatusFor: new Set<string>(),
   /** Si es 500, el próximo PATCH /users/:id devuelve 500. */
@@ -117,7 +125,9 @@ export const usersState = {
   requests: [] as { method: string; path: string; body?: unknown }[],
   reset() {
     this.items = seedUsers();
-    this.delayMs = 0;
+    this.release?.();
+    this.gate = null;
+    this.release = null;
     this.failStatusFor = new Set();
     this.failNextUpdate = false;
     this.requests = [];
@@ -266,7 +276,7 @@ export function createBackend() {
         roleIds?: string[];
       };
       usersState.requests.push({ method: "POST", path: "/users", body });
-      await delay(usersState.delayMs);
+      await usersState.gate;
       const invalid: { field: string; code: string }[] = [];
       if (!/^\S+@\S+\.\S+$/.test(body.email))
         invalid.push({ field: "email", code: "INVALID_EMAIL" });
@@ -300,7 +310,7 @@ export function createBackend() {
       if (error) return error;
       const body = (await request.json()) as { firstName?: string; lastName?: string };
       usersState.requests.push({ method: "PATCH", path: `/users/${String(params.id)}`, body });
-      await delay(usersState.delayMs);
+      await usersState.gate;
       if (usersState.failNextUpdate) {
         usersState.failNextUpdate = false;
         return problem(500, "INTERNAL_ERROR");
@@ -320,7 +330,7 @@ export function createBackend() {
         path: `/users/${String(params.id)}/status`,
         body: { status },
       });
-      await delay(usersState.delayMs);
+      await usersState.gate;
       const user = usersState.items.find((item) => item.publicId === params.id);
       if (!user) return problem(404, "USER_NOT_FOUND");
       if (usersState.failStatusFor.has(user.publicId)) return problem(500, "INTERNAL_ERROR");

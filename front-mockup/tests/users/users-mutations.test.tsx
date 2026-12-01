@@ -33,26 +33,28 @@ const stored = (id: string) => usersState.items.find((user) => user.publicId ===
 
 describe("activar/desactivar desde la fila (optimista)", () => {
   it("la fila cambia al instante, antes de que conteste el servidor, y luego se confirma", async () => {
-    usersState.delayMs = 300;
+    const release = usersState.hold();
     await openUsers(ADMIN);
 
     await pickRowAction(ana, "Desactivar");
 
     await waitForStatus(ana, "Inactivo");
     expect(stored("user-2")?.status).toBe("ACTIVE"); // el servidor aún no ha respondido
+    release();
     await waitFor(() => expect(stored("user-2")?.status).toBe("INACTIVE"));
     expect(toast.success).toHaveBeenCalledWith("Usuario desactivado.");
     expect(statusOf(ana)).toBe("Inactivo");
   });
 
   it("con un 500 vuelve atrás y avisa con un mensaje claro", async () => {
-    usersState.delayMs = 150;
+    const release = usersState.hold();
     usersState.failStatusFor.add("user-2");
     await openUsers(ADMIN);
 
     await pickRowAction(ana, "Desactivar");
 
     await waitForStatus(ana, "Inactivo"); // optimista
+    release();
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("El servidor tuvo un problema. Inténtalo de nuevo."),
     );
@@ -87,7 +89,7 @@ describe("el Sheet de edición y la tabla comparten caché", () => {
   }
 
   it("cambiar el estado en el Sheet cambia la fila sin recargar", async () => {
-    usersState.delayMs = 300;
+    const release = usersState.hold();
     await openUsers(ADMIN);
     const dialog = await openEdit();
     expect(within(dialog).getByText("Editar usuario", { selector: "h2" })).toBeInTheDocument();
@@ -97,18 +99,21 @@ describe("el Sheet de edición y la tabla comparten caché", () => {
 
     await waitForStatus(ana, "Inactivo");
     expect(stored("user-2")?.status).toBe("ACTIVE");
+    release();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(stored("user-2")?.status).toBe("INACTIVE");
   });
 
   it("con un 500 la fila vuelve a su estado y el Sheet sigue abierto con el error", async () => {
     usersState.failStatusFor.add("user-2");
-    usersState.delayMs = 150;
+    const release = usersState.hold();
     await openUsers(ADMIN);
     const dialog = await openEdit();
 
     await userEvent.click(within(dialog).getByRole("switch", { name: "Cuenta activa" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+    await waitForStatus(ana, "Inactivo"); // optimista, antes de que el servidor responda
+    release();
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "El servidor tuvo un problema.",
@@ -118,7 +123,7 @@ describe("el Sheet de edición y la tabla comparten caché", () => {
   });
 
   it("editar nombre y apellido: la fila se actualiza al instante y se guarda con PATCH /users/:id", async () => {
-    usersState.delayMs = 300;
+    const release = usersState.hold();
     await openUsers(ADMIN);
     const dialog = await openEdit();
     const first = within(dialog).getByLabelText("Nombre");
@@ -131,6 +136,7 @@ describe("el Sheet de edición y la tabla comparten caché", () => {
       expect(within(rowOf(ana)).getByText("Beatriz Apellido2")).toBeInTheDocument(),
     );
     expect(stored("user-2")?.firstName).toBe("Nombre2");
+    release();
     await waitFor(() => expect(stored("user-2")?.firstName).toBe("Beatriz"));
     expect(usersState.requests.find((r) => r.path === "/users/user-2")?.body).toEqual({
       firstName: "Beatriz",
@@ -320,7 +326,6 @@ describe("acciones masivas (Promise.allSettled)", () => {
 
   it("si uno falla, los demás se aplican: resumen de éxitos y fallos y el fallido vuelve atrás", async () => {
     usersState.failStatusFor.add("user-7");
-    usersState.delayMs = 100;
     await openUsers(ADMIN);
     await select("user6@example.com", "user7@example.com");
 
@@ -378,24 +383,26 @@ describe("el detalle (['users','detail',id]) también se actualiza", () => {
   }
 
   it("cambia de forma optimista y se confirma", async () => {
-    usersState.delayMs = 300;
     await probe();
+    const release = usersState.hold();
 
     await userEvent.click(screen.getByRole("button", { name: "cambiar" }));
 
     await waitFor(() => expect(screen.getByTestId("detail")).toHaveTextContent("INACTIVE"));
     expect(stored("user-2")?.status).toBe("ACTIVE");
+    release();
     await waitFor(() => expect(stored("user-2")?.status).toBe("INACTIVE"));
   });
 
   it("con error vuelve a su valor", async () => {
     usersState.failStatusFor.add("user-2");
-    usersState.delayMs = 150;
     await probe();
+    const release = usersState.hold();
 
     await userEvent.click(screen.getByRole("button", { name: "cambiar" }));
 
     await waitFor(() => expect(screen.getByTestId("detail")).toHaveTextContent("INACTIVE"));
+    release();
     await waitFor(() => expect(screen.getByTestId("detail")).toHaveTextContent(/^ACTIVE$/));
   });
 });
