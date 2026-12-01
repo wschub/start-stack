@@ -18,6 +18,7 @@ import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts"
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
 import { InMemoryRefreshTokenRepository } from "../helpers/session-fakes.ts";
 
+import { registrationPolicy } from "../helpers/settings-fakes.ts";
 const ORIGIN = "https://app.example.com";
 const PASSWORD = "una-clave-bastante-larga";
 const OPEN = { windowMs: 60_000, max: 1000 };
@@ -43,10 +44,11 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
     changePassword: OPEN,
     ...limits,
   };
+  const { policy } = registrationPolicy(true);
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
     changePassword: new ChangePassword({ users, hasher }),
-    registerUser: new RegisterUser({ users, hasher }),
+    registerUser: new RegisterUser({ users, hasher, policy }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess: new GetUserAccess({
@@ -55,7 +57,7 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
     }),
     accessTokens,
     users,
-    publicRegistration: true,
+    registrationPolicy: policy,
     refreshCookie,
     rateLimits,
   });

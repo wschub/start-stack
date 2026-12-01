@@ -27,6 +27,7 @@ import {
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
 import { InMemoryRefreshTokenRepository } from "../helpers/session-fakes.ts";
 
+import { registrationPolicy } from "../helpers/settings-fakes.ts";
 const ORIGIN = "https://app.example.com";
 const CSRF = { "X-CSRF-Protection": "1" };
 const CURRENT = "clave-actual-bastante-larga";
@@ -57,10 +58,11 @@ function build(options: { publicRegistration?: boolean; limits?: Partial<AuthRat
     now,
   });
   const refreshCookie = { secure: false, sameSite: "strict" } as const;
+  const { policy } = registrationPolicy(options.publicRegistration ?? true);
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
     changePassword: new ChangePassword({ users, hasher, now }),
-    registerUser: new RegisterUser({ users, hasher }),
+    registerUser: new RegisterUser({ users, hasher, policy }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess: new GetUserAccess({
@@ -69,7 +71,7 @@ function build(options: { publicRegistration?: boolean; limits?: Partial<AuthRat
     }),
     accessTokens,
     users,
-    publicRegistration: options.publicRegistration ?? true,
+    registrationPolicy: policy,
     refreshCookie,
     rateLimits: { ...DEFAULT_AUTH_RATE_LIMITS, ...options.limits },
   });

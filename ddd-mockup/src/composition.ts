@@ -49,6 +49,19 @@ import { ListUsers } from "./contexts/identity/application/queries/list-users.qu
 import { createUsersRouter } from "./contexts/identity/presentation/routes/users.routes.ts";
 import { InProcessEventBus } from "./shared/events/event-bus.ts";
 import { PermissionRegistry } from "./shared/permissions/permission.ts";
+import { AUTH_SETTING, AUTH_SETTINGS } from "./contexts/identity/application/auth-settings.ts";
+import { defaultRegistrationRoleInspector } from "./contexts/identity/application/services/default-registration-role-inspector.ts";
+import { SettingsRegistrationPolicy } from "./contexts/identity/application/services/settings-registration-policy.ts";
+import { ResetSetting } from "./contexts/settings/application/commands/reset-setting.command.ts";
+import { UpdateSetting } from "./contexts/settings/application/commands/update-setting.command.ts";
+import { SETTINGS_PERMISSIONS } from "./contexts/settings/application/settings-permissions.ts";
+import { ListSettings } from "./contexts/settings/application/queries/list-settings.query.ts";
+import type { SettingInspectors } from "./contexts/settings/application/services/setting-inspector.ts";
+import { SettingViewBuilder } from "./contexts/settings/application/services/setting-view.ts";
+import { SettingsService } from "./contexts/settings/application/services/settings-service.ts";
+import { PrismaSettingsRepository } from "./contexts/settings/infrastructure/database/prisma-settings.repository.ts";
+import { createSettingsRouter } from "./contexts/settings/presentation/routes/settings.routes.ts";
+import { SettingRegistry } from "./shared/settings/setting.ts";
 import { subscribeIdentityEventHandlers } from "./contexts/identity/application/event-handlers/subscribe.ts";
 // start-stack:imports
 
@@ -85,9 +98,41 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const permissions = new PermissionRegistry([
     ...AUTH_PERMISSIONS,
     ...USERS_PERMISSIONS,
+    ...SETTINGS_PERMISSIONS,
     // start-stack:permissions
   ]);
   const roles = new PrismaRoleRepository(prisma);
+
+  // Ajustes de la aplicación: el catálogo vive en el código (cada contexto declara los suyos), la BD guarda solo los
+  // valores que alguien cambió y `.env` aporta el valor inicial de los que lo definen.
+  const settingRegistry = new SettingRegistry([
+    ...AUTH_SETTINGS,
+    // start-stack:settings
+  ]);
+  const settings = new SettingsService({
+    repo: new PrismaSettingsRepository(prisma),
+    registry: settingRegistry,
+    envValues: {
+      ...(env.PUBLIC_REGISTRATION === undefined
+        ? {}
+        : { [AUTH_SETTING.publicRegistration]: env.PUBLIC_REGISTRATION }),
+    },
+    ttlMs: env.SETTINGS_CACHE_TTL_SECONDS * 1000,
+    logger,
+  });
+  // Cada contexto aporta lo que sabe de sus ajustes (el de ajustes no conoce sus modelos).
+  const defaultRoleInspector = defaultRegistrationRoleInspector(roles);
+  const settingInspectors: SettingInspectors = new Map([
+    [AUTH_SETTING.defaultRegistrationRole, defaultRoleInspector],
+    // start-stack:setting-checks
+  ]);
+  const registrationPolicy = new SettingsRegistrationPolicy({
+    settings,
+    roles,
+    inspector: defaultRoleInspector,
+    logger,
+  });
+  const settingViews = new SettingViewBuilder({ inspectors: settingInspectors });
   const getUserAccess = new GetUserAccess({ roles, registry: permissions });
   const authenticate = requireAuth({ accessTokens, users });
   const authorize = createPermissionGuard({ registry: permissions, getUserAccess });
@@ -104,7 +149,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
 
   const updateUserProfile = new UpdateUserProfile({ users });
   const authRouter = createAuthRouter({
-    registerUser: new RegisterUser({ users, hasher }),
+    registerUser: new RegisterUser({ users, hasher, policy: registrationPolicy }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess,
@@ -112,7 +157,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     users,
     updateUserProfile,
     changePassword: new ChangePassword({ users, hasher }),
-    publicRegistration: env.PUBLIC_REGISTRATION,
+    registrationPolicy,
     refreshCookie,
   });
   const sessionRouter = createSessionRouter({
@@ -169,6 +214,20 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     createUserAsAdmin: new CreateUserAsAdmin({ users, roles, hasher, getUserAccess }),
   });
 
+  const settingsRouter = createSettingsRouter({
+    authenticate,
+    authorize,
+    currentUserId: (res) => authenticatedUser(res).publicId,
+    listSettings: new ListSettings({ settings, views: settingViews }),
+    updateSetting: new UpdateSetting({
+      settings,
+      registry: settingRegistry,
+      inspectors: settingInspectors,
+      views: settingViews,
+    }),
+    resetSetting: new ResetSetting({ settings, views: settingViews }),
+  });
+
   // start-stack:wiring
 
   const app = createApp({
@@ -178,6 +237,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
       sessionRouter,
       passwordRouter,
       rolesRouter,
+      settingsRouter,
       // start-stack:read-routes
       usersRouter,
       // start-stack:routers

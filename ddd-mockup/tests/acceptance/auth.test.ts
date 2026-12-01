@@ -16,6 +16,7 @@ import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts"
 import { InMemoryRoleRepository, SUPER_ADMIN_ID, testRegistry } from "../helpers/role-fakes.ts";
 import { InMemoryRefreshTokenRepository } from "../helpers/session-fakes.ts";
 
+import { registrationPolicy } from "../helpers/settings-fakes.ts";
 const PASSWORD = "una-clave-bastante-larga";
 const REFRESH_TTL = 7 * 24 * 3600;
 const tokenOptions = {
@@ -32,8 +33,9 @@ function build(options: { publicRegistration?: boolean; secure?: boolean } = {})
   const roles = new InMemoryRoleRepository();
   const accessTokens = new JoseAccessTokenService(tokenOptions);
   const issueSession = new IssueSession({ tokens, accessTokens, refreshTtlSeconds: REFRESH_TTL });
+  const { policy } = registrationPolicy(options.publicRegistration ?? true);
   const router = createAuthRouter({
-    registerUser: new RegisterUser({ users, hasher }),
+    registerUser: new RegisterUser({ users, hasher, policy }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess: new GetUserAccess({ roles, registry: testRegistry() }),
@@ -41,7 +43,7 @@ function build(options: { publicRegistration?: boolean; secure?: boolean } = {})
     users,
     updateUserProfile: new UpdateUserProfile({ users }),
     changePassword: new ChangePassword({ users, hasher }),
-    publicRegistration: options.publicRegistration ?? true,
+    registrationPolicy: policy,
     refreshCookie: { secure: options.secure ?? false, sameSite: "strict" },
   });
   return { app: createApp({ routers: [router] }), users, tokens, accessTokens, roles };
@@ -278,6 +280,8 @@ describe("GET /auth/me", () => {
       "users:read",
       "users:update",
       "users:manage",
+      "settings:read",
+      "settings:manage",
     ]);
   });
 

@@ -9,6 +9,7 @@ import { FakePasswordHasher, InMemoryUserRepository } from "../../../../../helpe
 import { InMemoryPasswordResetRepository } from "../../../../../helpers/password-reset-fakes.ts";
 import { InMemoryRoleRepository } from "../../../../../helpers/role-fakes.ts";
 
+import { registrationPolicy } from "../../../../../helpers/settings-fakes.ts";
 const NOW = new Date("2026-11-15T10:00:00Z");
 const ADMIN = "99999999-9999-4999-8999-999999999999";
 const input = {
@@ -31,7 +32,7 @@ describe("eventos de dominio que publican los comandos", () => {
     users = new InMemoryUserRepository(events);
     resets = new InMemoryPasswordResetRepository(events);
     hasher = new FakePasswordHasher();
-    register = new RegisterUser({ users, hasher });
+    register = new RegisterUser({ users, hasher, policy: registrationPolicy(true).policy });
   });
 
   it("RegisterUser publica user.registered una vez guardado el usuario", async () => {

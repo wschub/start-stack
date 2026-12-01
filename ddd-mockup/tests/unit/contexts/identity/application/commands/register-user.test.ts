@@ -3,6 +3,7 @@ import { RegisterUser } from "../../../../../../src/contexts/identity/applicatio
 import { AppError } from "../../../../../../src/shared/errors/app-error.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../../../../../helpers/fakes.ts";
 
+import { registrationPolicy } from "../../../../../helpers/settings-fakes.ts";
 const input = {
   email: "Ana@Example.com",
   password: "una-clave-bastante-larga",
@@ -18,7 +19,7 @@ describe("RegisterUser", () => {
   beforeEach(() => {
     users = new InMemoryUserRepository();
     hasher = new FakePasswordHasher();
-    register = new RegisterUser({ users, hasher });
+    register = new RegisterUser({ users, hasher, policy: registrationPolicy(true).policy });
   });
 
   it("registra al usuario y devuelve sus datos públicos, sin el hash", async () => {

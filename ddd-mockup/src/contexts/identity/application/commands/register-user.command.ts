@@ -3,6 +3,7 @@ import { User } from "../../domain/aggregates/user.ts";
 import type { UserRepository } from "../../domain/repositories/user.repository.ts";
 import { assertPasswordPolicy } from "../../domain/services/password-policy.ts";
 import type { PasswordHasher } from "../ports/password-hasher.ts";
+import type { RegistrationPolicy } from "../ports/registration-policy.ts";
 
 export interface RegisterUserInput {
   email: string;
@@ -17,10 +18,17 @@ export interface RegisterUserInput {
 export class RegisterUser {
   private readonly users: UserRepository;
   private readonly hasher: PasswordHasher;
+  private readonly policy: Pick<RegistrationPolicy, "assignDefaultRole">;
 
-  constructor(deps: { users: UserRepository; hasher: PasswordHasher }) {
+  constructor(deps: {
+    users: UserRepository;
+    hasher: PasswordHasher;
+    /** Qué rol reciben las cuentas nuevas (ajuste `default_registration_role`). */
+    policy: Pick<RegistrationPolicy, "assignDefaultRole">;
+  }) {
     this.users = deps.users;
     this.hasher = deps.hasher;
+    this.policy = deps.policy;
   }
 
   async execute(input: RegisterUserInput): Promise<PublicUser> {
@@ -36,6 +44,7 @@ export class RegisterUser {
       locale: input.locale,
     });
     await this.users.add(user);
+    await this.policy.assignDefaultRole(user.publicId);
     return toPublicUser(user);
   }
 }

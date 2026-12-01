@@ -21,7 +21,7 @@
       "auth": {
         "strategy": "jwt",
         "credentials": "password",
-        "publicRegistration": true,
+        "publicRegistration": false,
         "passwordRecovery": ["link", "code"],
         "rbac": true
       },
@@ -31,7 +31,7 @@
         "levels": ["unit", "integration", "acceptance"],
         "runner": "vitest"
       },
-      "contexts": ["identity"]
+      "contexts": ["identity", "settings"]
     }
   ]
 }
