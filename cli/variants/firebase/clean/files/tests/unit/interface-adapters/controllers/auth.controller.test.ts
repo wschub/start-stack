@@ -36,7 +36,27 @@ describe("controlador de autenticación", () => {
     registerUser = StubUseCase.returning(ANA);
     getUserAccess = StubUseCase.returning(ACCESS);
     updateUserProfile = StubUseCase.returning(ANA);
-    deps = { registerUser, getUserAccess, updateUserProfile };
+    deps = { registerUser, getUserAccess, updateUserProfile, publicRegistration: true };
+  });
+
+  describe("config", () => {
+    it("describe lo que admite el backend: firebase, sin recuperar ni cambiar contraseña", async () => {
+      const on = await createAuthController(deps).config(httpRequest());
+      const off = await createAuthController({ ...deps, publicRegistration: false }).config(
+        httpRequest(),
+      );
+
+      expect(on).toEqual({
+        status: 200,
+        body: {
+          authProvider: "firebase",
+          publicRegistration: true,
+          passwordReset: false,
+          passwordChange: false,
+        },
+      });
+      expect(off).toMatchObject({ body: { publicRegistration: false } });
+    });
   });
 
   describe("register", () => {

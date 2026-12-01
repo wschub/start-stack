@@ -179,6 +179,29 @@ describe("POST /auth/password/change", () => {
     expect((await login(app, CURRENT)).res.status).toBe(401);
   });
 
+  it("la sesión nueva del cambio no se revoca a sí misma (el manejador de user.password_changed es síncrono)", async () => {
+    const { app, users } = build();
+    await seed(users, false);
+    const { token } = await login(app);
+
+    const res = await request(app)
+      .post("/auth/password/change")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ currentPassword: CURRENT, newPassword: NEW });
+    // Si la revocación llegara tarde (cola, setTimeout…), se llevaría esta sesión recién emitida.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const fresh = ((res.headers["set-cookie"] as unknown as string[] | undefined) ?? [])
+      .find((c) => c.startsWith("refresh_token="))
+      ?.split(";")[0];
+    const renewed = await request(app)
+      .post("/auth/refresh")
+      .set("Cookie", fresh ?? "")
+      .set("Origin", ORIGIN)
+      .set(CSRF);
+
+    expect(renewed.status).toBe(200);
+  });
+
   it("exige estar autenticado", async () => {
     const { app } = build();
 

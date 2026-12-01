@@ -82,8 +82,9 @@ export function createRolesService(deps: RolesServiceDeps) {
 
     async list(query: ListQuery): Promise<Page<RoleView>> {
       const { items, total } = await roles.search(query);
+      const counts = await roles.countUsers(items.map((role) => role.publicId));
       return buildPage(
-        items.map((role) => toRoleView(role, registry)),
+        items.map((role) => toRoleView(role, registry, counts.get(role.publicId) ?? 0)),
         query,
         total,
       );
@@ -105,14 +106,16 @@ export function createRolesService(deps: RolesServiceDeps) {
     },
 
     async get(publicId: string): Promise<RoleView> {
-      return toRoleView(await find(publicId), registry);
+      const role = await find(publicId);
+      const counts = await roles.countUsers([role.publicId]);
+      return toRoleView(role, registry, counts.get(role.publicId) ?? 0);
     },
 
     async create(input: RoleInput): Promise<RoleView> {
       assertKnownPermissions(input.permissions);
       const role = Role.create(input);
       await roles.add(role);
-      return toRoleView(role, registry);
+      return toRoleView(role, registry, 0);
     },
 
     async update(publicId: string, changes: RoleChangesInput): Promise<RoleView> {
@@ -125,7 +128,8 @@ export function createRolesService(deps: RolesServiceDeps) {
       if (updated.name !== role.name) {
         await deps.sync?.syncUsers(await roles.findUserIdsByRole(role.publicId));
       }
-      return toRoleView(updated, registry);
+      const counts = await roles.countUsers([updated.publicId]);
+      return toRoleView(updated, registry, counts.get(updated.publicId) ?? 0);
     },
 
     async remove(publicId: string): Promise<void> {

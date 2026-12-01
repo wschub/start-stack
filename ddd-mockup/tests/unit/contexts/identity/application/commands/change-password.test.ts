@@ -92,6 +92,33 @@ describe("ChangePassword", () => {
     expect(revoked.map((item) => item.userPublicId)).toEqual([user.publicId, user.publicId]);
   });
 
+  it("el manejador de user.password_changed es SÍNCRONO: al volver el comando las sesiones ya están revocadas y una sesión emitida después no se revoca a sí misma", async () => {
+    // Si el manejador se aplazara (cola, setTimeout, evento asíncrono), las dos comprobaciones fallarían:
+    // la primera porque la revocación aún no habría ocurrido, la segunda porque llegaría tarde y se llevaría
+    // por delante la sesión nueva que el controlador emite justo después del cambio.
+    const issue = new IssueSession({
+      tokens: refreshTokens,
+      accessTokens: new FakeAccessTokenService(),
+      refreshTtlSeconds: 3600,
+    });
+    await issue.execute(user.publicId);
+
+    await change.execute({
+      userPublicId: user.publicId,
+      currentPassword: CURRENT,
+      newPassword: NEW,
+    });
+
+    const revokedNow = refreshTokens.all().filter((item) => item.revokedAt !== null);
+    expect(revokedNow).toHaveLength(1); // sin esperar ni un instante
+    await issue.execute(user.publicId); // la sesión nueva del cambio
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    const rows = refreshTokens.all();
+    expect(rows.filter((item) => item.revokedAt !== null)).toHaveLength(1);
+    expect(rows.filter((item) => item.revokedAt === null)).toHaveLength(1);
+  });
+
   it("rechaza la contraseña actual incorrecta (400, en el campo currentPassword) sin cambiar nada", async () => {
     const error = await failure(
       change.execute({ userPublicId: user.publicId, currentPassword: "otra", newPassword: NEW }),

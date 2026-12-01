@@ -9,7 +9,6 @@ import { type AuthRateLimits, DEFAULT_AUTH_RATE_LIMITS } from "../rate-limits.ts
 export interface AuthRouterDeps extends AuthControllerDeps {
   accessTokens: AccessTokenVerifier;
   users: UserRepository;
-  publicRegistration: boolean;
   rateLimits?: AuthRateLimits;
 }
 
@@ -23,6 +22,8 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     res.set("Cache-Control", "no-store");
     next();
   });
+
+  router.get("/auth/config", controller.config);
 
   if (deps.publicRegistration) {
     // El usuario local aún no existe: basta con que el token sea válido.

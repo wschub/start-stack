@@ -11,6 +11,8 @@ export interface AuthControllerDeps {
   registerUser: RegisterUser;
   getUserAccess: GetUserAccess;
   updateUserProfile: UpdateUserProfile;
+  /** Si `POST /auth/register` está montado (`PUBLIC_REGISTRATION`). */
+  publicRegistration: boolean;
 }
 
 export function createAuthController(deps: AuthControllerDeps) {
@@ -40,5 +42,16 @@ export function createAuthController(deps: AuthControllerDeps) {
     res.json({ user });
   };
 
-  return { register, me, updateMe };
+  /** Qué admite este backend, para que el frontend sepa qué pantallas mostrar. Es público. */
+  const config: RequestHandler = (_req, res) => {
+    res.json({
+      authProvider: "firebase",
+      publicRegistration: deps.publicRegistration,
+      // La contraseña la gestiona Firebase Auth (SDK del cliente), no esta API.
+      passwordReset: false,
+      passwordChange: false,
+    });
+  };
+
+  return { register, me, updateMe, config };
 }

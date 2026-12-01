@@ -76,7 +76,7 @@ Todo lo que no esté en la lista blanca (parámetro, campo de `sort`, filtro, va
 | `GET /roles`           | `name`, `createdAt`, `updatedAt`, `isSystem` (`isSystem:desc,name:asc`)            | `isSystem` (boolean)                                                  | nombre, descripción      |
 | `GET /users/summaries` | `email`, `firstName`, `lastName`, `status` (`email:asc`)                           | `status`                                                              | correo, nombre, apellido |
 
-Cada usuario de `GET /users` trae `roles` (los nombres) y `mustChangePassword`. Cada rol de `GET /roles` trae `permissions` y `userCount` (cuántos usuarios, activos o no, lo tienen). `GET /users/summaries` lee el modelo de lectura del
+Cada usuario de `GET /users` trae `roles` (los nombres) y, en jwt, `mustChangePassword` (opcional: si no viene, es `false`; en firebase no existe). Cada rol de `GET /roles` trae `permissions` y `userCount` (cuántos usuarios, activos o no, lo tienen). `GET /users/summaries` lee el modelo de lectura del
 patrón `cqrs`, que no guarda roles ni fechas de alta, por eso su lista blanca es más corta.
 
 ## Dónde vive en el código

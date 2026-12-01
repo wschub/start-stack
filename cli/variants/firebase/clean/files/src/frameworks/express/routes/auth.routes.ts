@@ -15,7 +15,6 @@ export interface AuthRouterDeps extends AuthControllerDeps {
   authenticate: RequestHandler;
   /** Verifica el ID token del registro (el usuario local aún no existe). */
   verifyIdentity: UseCase<string, VerifiedIdentity>;
-  publicRegistration: boolean;
   rateLimits?: AuthRateLimits;
 }
 
@@ -28,6 +27,8 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     res.set("Cache-Control", "no-store");
     next();
   });
+
+  router.get("/auth/config", adapt(controller.config));
 
   if (deps.publicRegistration) {
     router.post(

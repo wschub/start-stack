@@ -6,7 +6,6 @@ import { type AuthRateLimits, DEFAULT_AUTH_RATE_LIMITS } from "../lib/http/rate-
 
 export interface AuthRouterDeps extends AuthControllerDeps {
   authenticate: RequestHandler;
-  publicRegistration: boolean;
   rateLimits?: AuthRateLimits;
 }
 
@@ -19,6 +18,8 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     res.set("Cache-Control", "no-store");
     next();
   });
+
+  router.get("/auth/config", controller.config);
 
   if (deps.publicRegistration) {
     // El usuario local aún no existe: basta con que el token sea válido.

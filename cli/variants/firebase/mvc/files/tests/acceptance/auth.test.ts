@@ -191,6 +191,41 @@ describe("POST /auth/register", () => {
   });
 });
 
+describe("GET /auth/config", () => {
+  it("es público y dice que la contraseña la gestiona Firebase: sin recuperar ni cambiar", async () => {
+    const { app } = build();
+
+    const res = await request(app).get("/auth/config");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.body).toEqual({
+      authProvider: "firebase",
+      publicRegistration: true,
+      passwordReset: false,
+      passwordChange: false,
+    });
+  });
+
+  it("refleja PUBLIC_REGISTRATION=false (y entonces /auth/register no existe)", async () => {
+    const { app } = build({ publicRegistration: false });
+
+    const config = await request(app).get("/auth/config");
+    const register = await request(app).post("/auth/register").send({});
+
+    expect(config.body.publicRegistration).toBe(false);
+    expect(register.status).toBe(404);
+  });
+
+  it("no hay rutas de contraseña propias: /auth/login y /auth/password/* no existen", async () => {
+    const { app } = build();
+
+    for (const path of ["/auth/login", "/auth/password/change", "/auth/password/forgot"]) {
+      expect((await request(app).post(path).send({})).status, path).toBe(404);
+    }
+  });
+});
+
 describe("GET /auth/me", () => {
   it("devuelve el usuario autenticado con un token válido", async () => {
     const ctx = build();

@@ -39,22 +39,24 @@ export class ManageRoles {
 
   async list(query: ListQuery): Promise<Page<RoleView>> {
     const { items, total } = await this.roles.search(query);
+    const counts = await this.roles.countUsers(items.map((role) => role.publicId));
     return buildPage(
-      items.map((role) => toRoleView(role, this.registry)),
+      items.map((role) => toRoleView(role, this.registry, counts.get(role.publicId) ?? 0)),
       query,
       total,
     );
   }
 
   async get(publicId: string): Promise<RoleView> {
-    return toRoleView(await this.find(publicId), this.registry);
+    const role = await this.find(publicId);
+    return toRoleView(role, this.registry, await this.userCountOf(role));
   }
 
   async create(input: RoleInput): Promise<RoleView> {
     this.assertKnownPermissions(input.permissions);
     const role = Role.create(input);
     await this.roles.add(role);
-    return toRoleView(role, this.registry);
+    return toRoleView(role, this.registry, 0);
   }
 
   async update(publicId: string, changes: RoleChangesInput): Promise<RoleView> {
@@ -65,7 +67,7 @@ export class ManageRoles {
     await this.roles.update(updated);
     // Los claims llevan solo el nombre: cambiar permisos o descripción no los afecta.
     if (updated.name !== role.name) await this.syncMembers(role.publicId);
-    return toRoleView(updated, this.registry);
+    return toRoleView(updated, this.registry, await this.userCountOf(updated));
   }
 
   async remove(publicId: string): Promise<void> {
@@ -79,6 +81,10 @@ export class ManageRoles {
   private async syncMembers(rolePublicId: string): Promise<void> {
     if (!this.claims) return;
     await this.claims.syncUsers(await this.roles.findUserIdsByRole(rolePublicId));
+  }
+
+  private async userCountOf(role: Role): Promise<number> {
+    return (await this.roles.countUsers([role.publicId])).get(role.publicId) ?? 0;
   }
 
   private async find(publicId: string): Promise<Role> {

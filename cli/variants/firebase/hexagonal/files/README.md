@@ -100,8 +100,13 @@ cuál. `.env.example` las documenta todas y una prueba comprueba que no se desin
 | `POST /auth/register` | Crea el usuario local de una cuenta de Firebase ya creada. Solo existe si `PUBLIC_REGISTRATION=true`                    |
 | `GET /auth/me`        | Perfil del usuario autenticado, con sus roles y permisos                                                                |
 | `PATCH /auth/me`      | Edita su propio perfil (nombre, apellido, país, teléfono, idioma). El correo no se puede cambiar; no toca Firebase Auth |
+| `GET /auth/config`    | Público. Qué admite este backend: `{ authProvider, publicRegistration, passwordReset, passwordChange }`                 |
 
 Las rutas protegidas esperan `Authorization: Bearer <ID token de Firebase>`. El inicio de sesión, la
+
+**Cambio de contraseña obligatorio.** No existe con Firebase: la contraseña la gestiona Firebase Auth (`GET /auth/config` devuelve `passwordReset` y `passwordChange` en `false`).
+
+**Registro público (decisión a revisar).** `PUBLIC_REGISTRATION` vale `true` por defecto: cualquiera puede crear una cuenta, que nace **sin roles ni permisos** (puede entrar y ver su perfil, nada más) hasta que un administrador le asigne un rol. En un sistema interno, ponlo en `false` (`GET /auth/config` lo refleja y el frontend oculta el registro).
 renovación del token y la recuperación de contraseña los hace el front con el SDK de Firebase: esta API no
 tiene `login`, `refresh`, `logout` ni recuperación de contraseña.
 
@@ -117,6 +122,8 @@ tiene `login`, `refresh`, `logout` ni recuperación de contraseña.
 | `DELETE /roles/:id`    | `roles:manage` | Borra el rol y lo retira de quienes lo tenían        |
 | `GET /users/:id/roles` | `roles:read`   | Roles y permisos de un usuario                       |
 | `PUT /users/:id/roles` | `roles:assign` | Sustituye los roles de un usuario: `{ roleIds: [] }` |
+
+Cada rol trae `userCount` (usuarios que lo tienen, activos o no): borrarlo se lo quita a todos.
 
 ### Usuarios
 

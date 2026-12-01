@@ -22,6 +22,8 @@ export interface RoleRepository {
   setUserRoles(userPublicId: string, rolePublicIds: readonly string[]): Promise<void>;
   /** publicId de todos los usuarios que tienen el rol (activos o no). */
   findUserIdsByRole(rolePublicId: string): Promise<string[]>;
+  /** Cuántos usuarios (activos o no) tiene cada rol; un rol sin usuarios figura con 0. */
+  countUsers(rolePublicIds: readonly string[]): Promise<Map<string, number>>;
   /** Cuántos usuarios activos tienen el rol. */
   countActiveUsersWithRole(rolePublicId: string): Promise<number>;
 }

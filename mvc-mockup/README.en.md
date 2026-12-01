@@ -234,6 +234,7 @@ Every error is `application/problem+json`:
 ## Security
 
 - Passwords hashed with Argon2id; 12 characters minimum.
+- After changing or resetting the password, earlier access tokens stop working (`passwordChangedAt`, compared in seconds) and every refresh token is revoked. **1-second window:** an access token issued in the same second as the change stays valid until it expires (`ACCESS_TOKEN_EXPIRATION_TIME`, 60 min by default); comparing in seconds is what keeps the new session issued by the change from rejecting itself.
 - Strict request bodies: an unknown field is a 400.
 - In-memory rate limits: login 20/15 min per IP and 5/15 min per account (failures only), sign-up 10/h,
   refresh 60/15 min, recovery 10/h per IP and 3/h per account. Several instances need a shared store.

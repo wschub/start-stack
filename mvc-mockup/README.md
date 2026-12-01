@@ -235,6 +235,7 @@ Todos los errores son `application/problem+json`:
 ## Seguridad
 
 - Contraseñas con Argon2id; mínimo 12 caracteres.
+- Tras cambiar o restablecer la contraseña, los access tokens anteriores dejan de valer (`passwordChangedAt`, comparado en segundos) y todos los refresh tokens se revocan. **Ventana de 1 s:** un access token emitido en el mismo segundo que el cambio sigue valiendo hasta que caduque (`ACCESS_TOKEN_EXPIRATION_TIME`, 60 min por defecto); la comparación en segundos es lo que evita que la sesión nueva del propio cambio se rechace a sí misma.
 - Cuerpos de petición estrictos: un campo desconocido es un 400.
 - Límites de intentos en memoria: login 20/15 min por IP y 5/15 min por cuenta (solo fallos), registro
   10/h, renovación 60/15 min, recuperación 10/h por IP y 3/h por cuenta. Con varias instancias hace falta

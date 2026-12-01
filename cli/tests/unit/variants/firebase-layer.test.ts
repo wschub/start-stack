@@ -86,6 +86,36 @@ describe("capas firebase", () => {
       }
     });
 
+    it("Fase 5: sin mustChangePassword, passwordChangedAt ni rutas de contraseña; con /auth/config y userCount", () => {
+      const tree = render(architecture, true);
+      const files = [...tree.entries()].filter(([path]) => /^(src|prisma|tests)\//.test(path));
+
+      // La columna no existe y el usuario público no la lleva (en el contrato es opcional: ausente = false).
+      for (const [path, content] of files) {
+        if (!/\.(ts|prisma|sql)$/.test(path)) continue;
+        // En las pruebas se admite nombrar las rutas que NO existen; en el código y el esquema, nada.
+        const forbidden = path.startsWith("tests/")
+          ? /mustChangePassword|passwordChangedAt|PASSWORD_CHANGE_REQUIRED|PASSWORD_CHANGED/
+          : /mustChangePassword|passwordChangedAt|PASSWORD_CHANGE_REQUIRED|PASSWORD_CHANGED|password\/change|ChangePassword/;
+        expect(content.toString("utf8"), path).not.toMatch(forbidden);
+      }
+      expect(text(tree, "prisma/schema.prisma")).not.toMatch(/mustChange|passwordChanged/i);
+      expect([...tree.keys()].filter((path) => /change-password|password-change/.test(path))).toEqual(
+        [],
+      );
+      expect([...tree.keys()].filter((path) => /add_password_change_tracking/.test(path))).toEqual(
+        [],
+      );
+      // /auth/config: Firebase gestiona la contraseña, así que ni recuperar ni cambiar.
+      const sources = files.map(([, content]) => content.toString("utf8")).join("\n");
+      expect(sources).toMatch(/authProvider: "firebase"/);
+      expect(sources).toMatch(/passwordReset: false/);
+      expect(sources).toMatch(/passwordChange: false/);
+      // userCount llega a todos los roles, igual que en jwt.
+      expect(sources).toMatch(/userCount/);
+      expect(sources).toMatch(/countUsers/);
+    });
+
     it("el .env.example lleva las variables de Firebase vacías y el .env generado no lleva secretos", () => {
       const tree = render(architecture, true);
 
