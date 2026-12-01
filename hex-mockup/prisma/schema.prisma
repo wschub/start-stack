@@ -30,6 +30,8 @@ model User {
   status             UserStatus @default(ACTIVE)
   // La contraseña la fijó otra persona (alta por un administrador): hay que cambiarla antes de seguir.
   mustChangePassword Boolean    @default(false)
+  // Cuándo se cambió la contraseña por última vez: los access tokens anteriores dejan de valer.
+  passwordChangedAt  DateTime?
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
 

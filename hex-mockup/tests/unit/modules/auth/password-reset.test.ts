@@ -140,6 +140,12 @@ describe("recuperación de contraseña", () => {
       expect(stored?.updatedAt).toEqual(START);
     });
 
+    it("anota passwordChangedAt: los access tokens anteriores dejan de valer", async () => {
+      await reset.execute({ method: "link", token, password: NEW_PASSWORD });
+
+      expect((await users.findByEmail("ana@example.com"))?.passwordChangedAt).toEqual(START);
+    });
+
     it("quita la marca de cambio obligatorio: la persona acaba de elegir su contraseña", async () => {
       await users.update(User.restore({ ...user.toProps(), mustChangePassword: true }));
 

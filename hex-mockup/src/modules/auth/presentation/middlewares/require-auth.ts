@@ -26,10 +26,16 @@ export function requireAuth(
     const token = BEARER.exec(req.get("authorization") ?? "")?.[1];
     if (!token) throw new AppError("unauthenticated");
 
-    const { subject } = await deps.accessTokens.verify(token);
+    const { subject, issuedAt } = await deps.accessTokens.verify(token);
     const user = await deps.users.findByPublicId(subject);
     if (!user) throw new AppError("unauthenticated", { code: "INVALID_TOKEN" });
     if (!user.isActive()) throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
+    // El usuario se lee de la base en cada petición: desactivarlo, la marca de cambio obligatorio y un
+    // cambio de contraseña (que invalida los tokens anteriores) se aplican al instante, no al caducar el token.
+    // Se compara en segundos para que la sesión emitida en el propio cambio no se rechace a sí misma.
+    if (user.passwordChangedAt && issuedAt < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+      throw new AppError("unauthenticated", { code: "PASSWORD_CHANGED" });
+    }
     if (user.mustChangePassword && !options.allowPasswordChangePending) {
       throw new AppError("forbidden", { code: "PASSWORD_CHANGE_REQUIRED" });
     }

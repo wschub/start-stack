@@ -48,7 +48,10 @@ describe("PrismaUserRepository (Postgres real)", () => {
 
     await repository.update(flagged.changePassword("otro-hash"));
 
-    expect((await repository.findByEmail("flag@example.com"))?.mustChangePassword).toBe(false);
+    const after = await repository.findByEmail("flag@example.com");
+    expect(after?.mustChangePassword).toBe(false);
+    expect(after?.passwordChangedAt).toBeInstanceOf(Date);
+    expect((await repository.findByEmail("plain@example.com"))?.passwordChangedAt).toBeNull();
   });
 
   it("lo recupera por publicId", async () => {

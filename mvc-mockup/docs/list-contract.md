@@ -103,7 +103,8 @@ La lista blanca de cada recurso se declara junto a sus esquemas de entrada (`use
   que el frontend consulta para saber qué pantallas mostrar; en firebase `passwordReset` y `passwordChange` son `false`.
 - `POST /auth/password/change` (jwt): `{ currentPassword, newPassword }` → `200 { accessToken, tokenType, expiresIn }` y la
   cookie de refresh nueva. Cierra las demás sesiones. Errores `400` con `errors[{ field, code }]`: `INVALID_CURRENT_PASSWORD`
-  (`currentPassword`), `SAME_PASSWORD` (`newPassword`) y `WEAK_PASSWORD`.
+  (`currentPassword`), `SAME_PASSWORD` (`newPassword`) y `WEAK_PASSWORD`. Los access tokens emitidos antes del cambio (o
+  de un reset) dejan de valer: `401 PASSWORD_CHANGED`; la sesión nueva que devuelve el cambio sí vale.
 - `mustChangePassword` (jwt): el alta por un administrador (`POST /users`) deja el usuario con la marca. Mientras esté, solo
   pasan `GET /auth/me`, `POST /auth/password/change`, `POST /auth/refresh` y `POST /auth/logout`; el resto es
   `403 PASSWORD_CHANGE_REQUIRED`. En firebase no existe.

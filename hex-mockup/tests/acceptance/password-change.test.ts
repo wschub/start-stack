@@ -38,12 +38,21 @@ function build(options: { publicRegistration?: boolean; limits?: Partial<AuthRat
   const users = new InMemoryUserRepository();
   const hasher = new FakePasswordHasher();
   const tokens = new InMemoryRefreshTokenRepository();
-  const accessTokens = new JoseAccessTokenService(tokenOptions);
-  const issueSession = new IssueSession({ tokens, accessTokens, refreshTtlSeconds: 7 * 24 * 3600 });
+  // Reloj de las pruebas: los tokens llevan `iat` en segundos, así que «antes» y «después» del cambio
+  // de contraseña se separan avanzando el reloj, sin esperar de verdad.
+  const clock = { now: new Date("2026-12-01T10:00:00Z") };
+  const now = () => clock.now;
+  const accessTokens = new JoseAccessTokenService({ ...tokenOptions, now });
+  const issueSession = new IssueSession({
+    tokens,
+    accessTokens,
+    refreshTtlSeconds: 7 * 24 * 3600,
+    now,
+  });
   const refreshCookie = { secure: false, sameSite: "strict" } as const;
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
-    changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher }),
+    changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher, now }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
@@ -68,7 +77,14 @@ function build(options: { publicRegistration?: boolean; limits?: Partial<AuthRat
   probe.get("/probe", requireAuth({ accessTokens, users }), (_req, res) => {
     res.json({ ok: true });
   });
-  return { app: createApp({ routers: [authRouter, sessionRouter, probe] }), users };
+  return {
+    app: createApp({ routers: [authRouter, sessionRouter, probe] }),
+    users,
+    clock,
+    advance: (seconds: number) => {
+      clock.now = new Date(clock.now.getTime() + seconds * 1000);
+    },
+  };
 }
 
 async function seed(users: InMemoryUserRepository, mustChangePassword: boolean): Promise<User> {
@@ -314,5 +330,112 @@ describe("cambio obligatorio de contraseña (mustChangePassword)", () => {
     expect(change.status).toBe(200);
     expect(probe.status).toBe(200);
     expect(me.body.user.mustChangePassword).toBe(false);
+  });
+});
+
+describe("tokens de acceso y cambio de contraseña (passwordChangedAt)", () => {
+  const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  it("tras cambiar la contraseña, los access tokens anteriores dejan de valer (401 PASSWORD_CHANGED)", async () => {
+    const { app, users, advance } = build();
+    await seed(users, false);
+    const { token: other } = await login(app); // «otro dispositivo»
+    const { token: current } = await login(app);
+    advance(5);
+
+    const change = await request(app)
+      .post("/auth/password/change")
+      .set(bearer(current))
+      .send({ currentPassword: CURRENT, newPassword: NEW });
+
+    expect(change.status).toBe(200);
+    for (const stale of [other, current]) {
+      const probe = await request(app).get("/probe").set(bearer(stale));
+      const me = await request(app).get("/auth/me").set(bearer(stale));
+      expect(probe.status).toBe(401);
+      expect(probe.body.code).toBe("PASSWORD_CHANGED");
+      expect(me.status).toBe(401);
+    }
+  });
+
+  it("la sesión emitida en el propio cambio es válida (se compara en segundos, no se rechaza a sí misma)", async () => {
+    const { app, users, advance } = build();
+    await seed(users, false);
+    const { token } = await login(app);
+    advance(5);
+
+    const change = await request(app)
+      .post("/auth/password/change")
+      .set(bearer(token))
+      .send({ currentPassword: CURRENT, newPassword: NEW });
+    const probe = await request(app)
+      .get("/probe")
+      .set(bearer(change.body.accessToken as string));
+
+    expect(probe.status).toBe(200);
+  });
+
+  it("un token emitido después del cambio (otra sesión nueva) también vale", async () => {
+    const { app, users, advance } = build();
+    await seed(users, false);
+    const { token } = await login(app);
+    advance(5);
+    await request(app)
+      .post("/auth/password/change")
+      .set(bearer(token))
+      .send({ currentPassword: CURRENT, newPassword: NEW });
+    advance(60);
+
+    const fresh = await login(app, NEW);
+    const probe = await request(app).get("/probe").set(bearer(fresh.token));
+
+    expect(probe.status).toBe(200);
+  });
+
+  it("un restablecimiento (reset) invalida igual los tokens previos: la entidad anota passwordChangedAt", async () => {
+    const { app, users, advance, clock } = build();
+    const user = await seed(users, false);
+    const { token } = await login(app);
+    advance(5);
+
+    // Lo que hace ResetPassword: user.changePassword(hash, now) y guardar.
+    await users.update(user.changePassword("hashed:otra-clave-bastante-larga", () => clock.now));
+    const probe = await request(app).get("/probe").set(bearer(token));
+
+    expect(probe.status).toBe(401);
+    expect(probe.body.code).toBe("PASSWORD_CHANGED");
+  });
+});
+
+describe("la puerta lee al usuario de la base en cada petición, no un claim del token", () => {
+  const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  it("desactivar al usuario se aplica al instante, con el mismo token (no a los 60 min)", async () => {
+    const { app, users } = build();
+    const user = await seed(users, false);
+    const { token } = await login(app);
+    expect((await request(app).get("/probe").set(bearer(token))).status).toBe(200);
+
+    await users.update(user.deactivate());
+    const probe = await request(app).get("/probe").set(bearer(token));
+
+    expect(probe.status).toBe(403);
+    expect(probe.body.code).toBe("ACCOUNT_INACTIVE");
+  });
+
+  it("activar mustChangePassword en la base bloquea al instante un token ya emitido; quitarlo lo libera", async () => {
+    const { app, users } = build();
+    const user = await seed(users, false);
+    const { token } = await login(app);
+    expect((await request(app).get("/probe").set(bearer(token))).status).toBe(200);
+
+    await users.update(User.restore({ ...user.toProps(), mustChangePassword: true }));
+    const blocked = await request(app).get("/probe").set(bearer(token));
+    await users.update(User.restore({ ...user.toProps(), mustChangePassword: false }));
+    const freed = await request(app).get("/probe").set(bearer(token));
+
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe("PASSWORD_CHANGE_REQUIRED");
+    expect(freed.status).toBe(200);
   });
 });

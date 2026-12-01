@@ -47,7 +47,7 @@ export class JoseAccessTokenService implements AccessTokenService {
     return { token, expiresInSeconds: this.ttlSeconds };
   }
 
-  async verify(token: string): Promise<{ subject: string }> {
+  async verify(token: string): Promise<{ subject: string; issuedAt: number }> {
     try {
       const { payload } = await jwtVerify(token, this.key, {
         algorithms: ["HS256"],
@@ -55,8 +55,10 @@ export class JoseAccessTokenService implements AccessTokenService {
         audience: this.audience,
         currentDate: this.now(),
       });
-      if (!payload.sub) throw new Error("token without subject");
-      return { subject: payload.sub };
+      if (!payload.sub || typeof payload.iat !== "number") {
+        throw new Error("token without subject or issue time");
+      }
+      return { subject: payload.sub, issuedAt: payload.iat };
     } catch (error) {
       if (error instanceof errors.JWTExpired) {
         throw new AppError("unauthenticated", { code: "TOKEN_EXPIRED", cause: error });

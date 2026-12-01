@@ -16,6 +16,8 @@ export interface UserProps {
   status: UserStatus;
   /** La contraseña actual la fijó otra persona: debe cambiarla antes de usar el resto de la API. */
   mustChangePassword: boolean;
+  /** Último cambio de contraseña (null si nunca se ha cambiado): los access tokens anteriores no valen. */
+  passwordChangedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -101,6 +103,7 @@ export class User {
   readonly locale: Locale;
   readonly status: UserStatus;
   readonly mustChangePassword: boolean;
+  readonly passwordChangedAt: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 
@@ -115,6 +118,7 @@ export class User {
     this.locale = props.locale;
     this.status = props.status;
     this.mustChangePassword = props.mustChangePassword;
+    this.passwordChangedAt = props.passwordChangedAt;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
     Object.freeze(this);
@@ -134,6 +138,7 @@ export class User {
       locale: normalizeLocale(input.locale),
       status: "ACTIVE",
       mustChangePassword: input.mustChangePassword ?? false,
+      passwordChangedAt: null,
       createdAt: now,
       updatedAt: now,
     });
@@ -181,13 +186,18 @@ export class User {
     });
   }
 
-  /** Nueva contraseña elegida por la propia persona: ya no tiene que cambiarla. */
+  /**
+   * Nueva contraseña elegida por la propia persona: ya no tiene que cambiarla y se anota cuándo, para que
+   * los access tokens emitidos antes dejen de valer.
+   */
   changePassword(passwordHash: string, now: () => Date = () => new Date()): User {
+    const at = now();
     return new User({
       ...this.toProps(),
       passwordHash,
       mustChangePassword: false,
-      updatedAt: now(),
+      passwordChangedAt: at,
+      updatedAt: at,
     });
   }
 
@@ -203,6 +213,7 @@ export class User {
       locale: this.locale,
       status: this.status,
       mustChangePassword: this.mustChangePassword,
+      passwordChangedAt: this.passwordChangedAt,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
     };

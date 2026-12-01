@@ -11,6 +11,7 @@ import {
 
 const CURRENT = "clave-actual-bastante-larga";
 const NEW = "clave-nueva-bastante-larga";
+const NOW = new Date("2026-12-01T10:00:00Z");
 
 async function failure(promise: Promise<unknown>): Promise<AppError> {
   try {
@@ -33,7 +34,7 @@ describe("ChangePassword", () => {
     users = new InMemoryUserRepository();
     refreshTokens = new InMemoryRefreshTokenRepository();
     hasher = new FakePasswordHasher();
-    change = new ChangePassword({ users, refreshTokens, hasher });
+    change = new ChangePassword({ users, refreshTokens, hasher, now: () => NOW });
     user = User.create({
       email: "ana@example.com",
       passwordHash: await hasher.hash(CURRENT),
@@ -54,6 +55,7 @@ describe("ChangePassword", () => {
     const stored = await users.findByPublicId(user.publicId);
     expect(stored?.passwordHash).toBe(await hasher.hash(NEW));
     expect(stored?.mustChangePassword).toBe(false);
+    expect(stored?.passwordChangedAt).toEqual(NOW);
   });
 
   it("cierra todas las sesiones del usuario y deja intactas las de otros", async () => {

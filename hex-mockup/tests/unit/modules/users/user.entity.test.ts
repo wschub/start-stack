@@ -161,3 +161,21 @@ describe("User.mustChangePassword", () => {
     expect(user.changePassword("nuevo-hash").mustChangePassword).toBe(false);
   });
 });
+
+describe("User.passwordChangedAt", () => {
+  it("empieza en null y viaja en toProps/restore", () => {
+    const user = User.create(base);
+
+    expect(user.passwordChangedAt).toBeNull();
+    expect(User.restore(user.toProps()).passwordChangedAt).toBeNull();
+  });
+
+  it("changePassword anota cuándo; el perfil y el estado no lo tocan", () => {
+    const changed = User.create(base).changePassword("nuevo-hash", february);
+
+    expect(changed.passwordChangedAt).toEqual(february());
+    expect(changed.updateProfile({ firstName: "Bea" }).passwordChangedAt).toEqual(february());
+    expect(changed.deactivate().passwordChangedAt).toEqual(february());
+    expect(User.restore(changed.toProps()).passwordChangedAt).toEqual(february());
+  });
+});
