@@ -13,6 +13,8 @@ export interface ListSpec {
   sortable: readonly string[];
   defaultSort: readonly SortCriterion[];
   filters: Readonly<Record<string, FilterSpec>>;
+  /** `false`: el recurso no tiene campos de texto donde buscar y `q` es un 400. Por defecto, `true`. */
+  searchable?: boolean;
 }
 
 interface Issue {
@@ -148,6 +150,10 @@ export function parseListQuery(query: unknown, spec: ListSpec): ListQuery {
         break;
       }
       default: {
+        if (spec.searchable === false) {
+          fail(key, "unrecognized_key");
+          break;
+        }
         const text = raw.trim();
         if (text.length > MAX_Q) fail(key, "too_big");
         else result.q = text === "" ? undefined : text;

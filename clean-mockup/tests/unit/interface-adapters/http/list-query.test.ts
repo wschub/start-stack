@@ -16,9 +16,9 @@ const spec: ListSpec = {
   },
 };
 
-function issuesOf(query: unknown): { field: string; code: string }[] {
+function issuesOf(query: unknown, listSpec: ListSpec = spec): { field: string; code: string }[] {
   try {
-    parseListQuery(query, spec);
+    parseListQuery(query, listSpec);
   } catch (error) {
     if (error instanceof AppError) {
       expect([error.kind, error.code]).toEqual(["validation", "VALIDATION_ERROR"]);
@@ -44,6 +44,13 @@ describe("parseListQuery", () => {
     const query = parseListQuery({ page: "3", pageSize: "50", q: "  ana " }, spec);
 
     expect([query.page, query.pageSize, query.q]).toEqual([3, 50, "ana"]);
+  });
+
+  it("con searchable: false, q es un 400 (el recurso no tiene dónde buscar)", () => {
+    expect(issuesOf({ q: "ana" }, { ...spec, searchable: false })).toEqual([
+      { field: "q", code: "unrecognized_key" },
+    ]);
+    expect(parseListQuery({ page: "2" }, { ...spec, searchable: false }).q).toBeUndefined();
   });
 
   it("una q vacía cuenta como ausente", () => {

@@ -61,11 +61,12 @@ Todo lo que no esté en la lista blanca (parámetro, campo de `sort`, filtro, va
 {
   "code": "VALIDATION_ERROR",
   "message": "…",
-  "errors": [{ "field": "sort", "code": "invalid" }]
+  "errors": [{ "field": "sort", "code": "invalid_value" }]
 }
 ```
 
-`errors[].code` es uno de `unknown`, `invalid`, `duplicate`; nunca incluye el valor recibido.
+`errors[].code` es uno de `unrecognized_key` (parámetro, campo o filtro que no está en la lista blanca), `invalid_value`,
+`invalid_range`, `too_big` o `duplicate`; nunca incluye el valor recibido.
 
 ## Listas blancas por recurso
 
