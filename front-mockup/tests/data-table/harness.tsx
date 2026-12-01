@@ -10,8 +10,11 @@ import { i18n } from "@/i18n";
 import { API } from "../msw/backend";
 
 /** Pinta un componente suelto con router (la tabla guarda su estado en la URL), API simulada y i18n. */
-export function renderAt(element: ReactNode, url = "/") {
-  const services = createServices({ baseUrl: API });
+export function renderAt(
+  element: ReactNode,
+  url = "/",
+  services = createServices({ baseUrl: API }),
+) {
   const router = createMemoryRouter([{ path: "*", element }], { initialEntries: [url] });
   const queryClient = createQueryClient();
   const view = render(

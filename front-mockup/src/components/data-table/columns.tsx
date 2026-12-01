@@ -1,4 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import type { ReactNode } from "react";
 import { BadgeCell, BooleanCell, DateCell, NumberCell, TextCell, type BadgeStyle } from "./cells";
 import type { FilterDeclaration, FilterKind, OptionsSource, ResourceDefinition } from "./types";
 
@@ -21,9 +22,9 @@ type FieldFor<K extends string, F extends Filters, Kind extends FilterKind> = [
 
 export type FilterOption<K extends string, F extends Filters, Q extends boolean> =
   | (Q extends true ? { type: "text" } : never)
-  | ({ type: "select"; options: OptionsSource } & FieldFor<K, F, "select">)
-  | ({ type: "boolean" } & FieldFor<K, F, "boolean">)
-  | ({ type: "date-range" } & FieldFor<K, F, "date-range">);
+  | ({ type: "select"; options: OptionsSource; label?: string } & FieldFor<K, F, "select">)
+  | ({ type: "boolean"; label?: string } & FieldFor<K, F, "boolean">)
+  | ({ type: "date-range"; label?: string } & FieldFor<K, F, "date-range">);
 
 /** Ordenable: por la propia clave si está en la lista blanca, o por `sortBy` (otro campo de la lista). */
 type SortOptions<K extends string, S extends string> = K extends S
@@ -49,7 +50,7 @@ function build<Row, K extends string>(
     hideable?: boolean;
     sortable?: boolean;
     sortBy?: string;
-    filter?: { type: string; field?: string; options?: OptionsSource };
+    filter?: { type: string; field?: string; options?: OptionsSource; label?: string };
   },
   cell: (value: unknown) => React.ReactNode,
 ): ColumnDef<Row, unknown> {
@@ -64,12 +65,12 @@ function build<Row, K extends string>(
             type: "select",
             field: raw.field ?? key,
             options: raw.options ?? [],
-            label: options.label,
+            label: raw.label ?? options.label,
           }
         : {
             type: raw.type as "boolean" | "date-range",
             field: raw.field ?? key,
-            label: options.label,
+            label: raw.label ?? options.label,
           };
 
   return {
@@ -116,6 +117,22 @@ export function createColumns<Row>() {
         build<Row, K>(key, options, (value) => (
           <NumberCell value={value} options={options.format} />
         )),
+
+      /**
+       * Columna calculada (p. ej. nombre + apellido). Puede ordenar por un campo de la lista blanca
+       * con `sortBy`; no tiene filtro propio.
+       */
+      custom: (
+        id: string,
+        options: { label: string; sortBy?: S; hideable?: boolean; render: (row: Row) => ReactNode },
+      ): ColumnDef<Row, unknown> => ({
+        id,
+        header: options.label,
+        cell: ({ row }) => options.render(row.original),
+        enableSorting: options.sortBy !== undefined,
+        enableHiding: options.hideable !== false,
+        meta: { label: options.label, sortField: options.sortBy, hideable: options.hideable },
+      }),
 
       boolean: <K extends Key>(key: K, options: Opts<K>) =>
         build<Row, K>(key, options, (value) => <BooleanCell value={value} />),

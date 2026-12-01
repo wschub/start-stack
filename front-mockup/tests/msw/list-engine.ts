@@ -11,7 +11,13 @@ export interface ListSpec<T> {
   search: readonly (keyof T & string)[];
   filters: Record<
     string,
-    { kind: "enum" | "boolean" | "date-range"; field: keyof T & string; values?: readonly string[] }
+    {
+      kind: "enum" | "string" | "boolean" | "date-range";
+      field: keyof T & string;
+      values?: readonly string[];
+      /** Para filtros que no son una igualdad con el campo (p. ej. «el rol está en roles»). */
+      match?: (row: T, value: string) => boolean;
+    }
   >;
   /** Campo de desempate (estable). */
   id: keyof T & string;
@@ -32,11 +38,7 @@ const bad = (errors: { field: string; code: string }[]) =>
 
 const KNOWN = /^(page|pageSize|sort|q|filter\[[^\]]+\](\[(from|to)\])?)$/;
 
-export function runList<T extends Record<string, unknown>>(
-  items: readonly T[],
-  url: URL,
-  spec: ListSpec<T>,
-) {
+export function runList<T extends object>(items: readonly T[], url: URL, spec: ListSpec<T>) {
   const p = url.searchParams;
   const errors: { field: string; code: string }[] = [];
   for (const key of new Set(p.keys())) {
@@ -57,12 +59,12 @@ export function runList<T extends Record<string, unknown>>(
     for (const part of sortParam.split(",")) {
       const [field = "", dir = "asc"] = part.split(":");
       if (
-        !spec.sort.includes(field) ||
+        !(spec.sort as readonly string[]).includes(field) ||
         sorts.some((s) => s.field === field) ||
         (dir !== "asc" && dir !== "desc")
       ) {
         errors.push({ field: "sort", code: "invalid_value" });
-      } else sorts.push({ field, dir: dir === "asc" ? 1 : -1 });
+      } else sorts.push({ field: field as keyof T & string, dir: dir === "asc" ? 1 : -1 });
     }
     if (sorts.length > 3) errors.push({ field: "sort", code: "too_big" });
   }
@@ -81,34 +83,46 @@ export function runList<T extends Record<string, unknown>>(
       }
       if (from && to && from > to) errors.push({ field: `filter[${name}]`, code: "invalid_range" });
       rows = rows.filter((row) => {
-        const day = String(row[def.field]).slice(0, 10);
+        const day = String((row as Record<string, unknown>)[def.field]).slice(0, 10);
         return (!from || day >= from) && (!to || day <= to);
       });
       continue;
     }
     const value = p.get(`filter[${name}]`);
     if (value === null) continue;
-    if (def.kind === "enum" && !def.values?.includes(value))
+    if (def.kind === "enum" && def.values && !def.values.includes(value))
       errors.push({ field: `filter[${name}]`, code: "invalid_value" });
     if (def.kind === "boolean" && value !== "true" && value !== "false")
       errors.push({ field: `filter[${name}]`, code: "invalid_value" });
-    rows = rows.filter((row) => String(row[def.field]) === value);
+    rows = rows.filter((row) =>
+      def.match
+        ? def.match(row, value)
+        : String((row as Record<string, unknown>)[def.field]) === value,
+    );
   }
   if (errors.length > 0) return bad(errors);
 
   const q = p.get("q")?.toLowerCase();
   if (q)
-    rows = rows.filter((row) => spec.search.some((f) => String(row[f]).toLowerCase().includes(q)));
+    rows = rows.filter((row) =>
+      spec.search.some((f) =>
+        String((row as Record<string, unknown>)[f])
+          .toLowerCase()
+          .includes(q),
+      ),
+    );
 
   rows.sort((a, b) => {
     for (const { field, dir } of sorts) {
-      const x = a[field];
-      const y = b[field];
+      const x = (a as Record<string, unknown>)[field];
+      const y = (b as Record<string, unknown>)[field];
       const order =
         typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
       if (order !== 0) return order * dir;
     }
-    return String(a[spec.id]).localeCompare(String(b[spec.id]));
+    return String((a as Record<string, unknown>)[spec.id]).localeCompare(
+      String((b as Record<string, unknown>)[spec.id]),
+    );
   });
 
   const total = rows.length;

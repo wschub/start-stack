@@ -66,9 +66,9 @@ describe.each(["hexagonal", "mvc"] as Architecture[])(
       expect(backend.output).toMatch(/Tests\s+\d+ passed/);
       const frontend = await runVerify(join(project, "frontend"));
       expect(frontend.code, frontend.output.split("\n").slice(-40).join("\n")).toBe(0);
-      // Pruebas y compilación reales del frontend: la aplicación con login, guards, dashboard y API simulada.
+      // Pruebas y compilación reales del frontend: la aplicación con login, guards, dashboard, tabla de usuarios y API simulada.
       const tests = /Tests\s+(\d+) passed/.exec(frontend.output);
-      expect(Number(tests?.[1]), frontend.output.slice(-1500)).toBeGreaterThanOrEqual(50);
+      expect(Number(tests?.[1]), frontend.output.slice(-1500)).toBeGreaterThanOrEqual(100);
       expect(frontend.output).toContain("built in");
       const assets = readdirSync(join(project, "frontend/dist/assets"));
       expect(assets.filter((file) => file.endsWith(".js")).length).toBeGreaterThan(3); // carga por ruta

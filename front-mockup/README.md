@@ -3,7 +3,7 @@
 > 🇬🇧 [English version](README.en.md)
 
 Aplicación web en **React + Vite + TypeScript**, el frontend de referencia de start-stack: inicio de sesión contra la
-API, rutas protegidas por permiso, panel con cifras reales, perfil, tema claro/oscuro y español/inglés. Con
+API, rutas protegidas por permiso, panel con cifras reales, tabla de usuarios, perfil, tema claro/oscuro y español/inglés. Con
 `start-stack create <nombre> --frontend react-vite` se genera en la carpeta `frontend/` de un repositorio que
 también lleva el backend en `backend/`.
 
@@ -90,6 +90,47 @@ tests/             pruebas; tests/msw/backend.ts es la API simulada
   (`routes/nav.ts`). **Ocultar es comodidad; la API es quien autoriza.**
 - Los listados se piden con `api.list(path, params)`; el serializador sigue `docs/list-contract.md`. Las cifras del
   panel salen de `meta.total` de una página de un elemento, sin endpoints nuevos.
+
+## Tabla de usuarios y componentes de tabla
+
+`/users` (permiso `users:read`) es una tabla dirigida por el servidor: columnas correo, nombre, roles, estado y alta;
+orden por `createdAt`, `updatedAt`, `email`, `firstName`, `lastName` y `status` (hasta 3 criterios); filtros `q`,
+`filter[status]`, `filter[role]` (las opciones salen de `GET /roles?pageSize=100`) y `filter[createdAt]` (rango).
+Todo el estado va en la URL (`?page=2&sort=email:desc&filter[status]=ACTIVE`): sobrevive a recargar y se comparte.
+
+- **Acciones** (con `can()`): editar y activar/desactivar (`users:update`), alta (`users:manage`). No hay borrado.
+  No puedes desactivarte a ti mismo ni tocar a un superadministrador sin serlo (la acción sale deshabilitada); el
+  último superadministrador activo lo protege la API y se explica con un aviso.
+- **Un solo Sheet** crea y edita (`useResourceSheet`): el correo no se edita; los errores de la API se asignan a su
+  campo (`409 EMAIL_ALREADY_EXISTS` → campo correo) y el resto sale como aviso con texto traducido.
+- **Acciones masivas** (activar/desactivar seleccionados): una petición por usuario con `Promise.allSettled`, con
+  resumen de éxitos y fallos; después se limpia la selección.
+- **Sincronización tabla ↔ Sheet:** ambos leen la caché de TanStack Query (claves en `features/users/queryKeys.ts`:
+  `['users','list',params]`, `['users','detail',id]`). Las mutaciones son optimistas (`onMutate` actualiza todas las
+  listas cacheadas y el detalle), vuelven atrás en `onError` (con aviso) y refrescan en `onSettled`; si con el filtro
+  activo la fila deja de cumplirlo, sale tras el refetch. No se recarga la página ni se copian datos a `useState`.
+
+Los componentes genéricos están en `src/components/data-table/` y no saben de usuarios:
+
+```ts
+const productsResource = defineResource({            // lo que admite la API de ese recurso
+  sortable: ["name", "price"], filters: { category: "select" }, search: true,
+});
+const col = createColumns<Product>()(productsResource);
+const columns = [
+  col.text("name", { label: "Nombre", sortable: true, filter: { type: "text" } }), // «text» = búsqueda global q
+  col.badge("category", { label: "Categoría", filter: { type: "select", options } }),
+  col.number("price", { label: "Precio", sortable: true }),
+  // col.text("secret", { sortable: true })  ← error de compilación: no está en la lista blanca
+];
+<DataTable tableId="products" resource={productsResource} path="/products"
+  queryKey={(params) => ["products", "list", params]} columns={columns} getRowId={(r) => r.id} />
+```
+
+`DataTable` (servidor) y `DataTableLocal` (en memoria) comparten interfaz y columnas: paginación (10/20/50/100),
+orden, filtros (`text`, `select`, `boolean`, `date-range`), columnas visibles, selección de filas, acciones por fila y
+masivas. `useResourceSheet` pinta el formulario con un `ResourcePresenter` (hoy solo el Sheet; un modal o una página
+aparte serían otro presentador). Limitación: una tabla por URL (los parámetros no llevan prefijo).
 
 ## shadcn/ui
 

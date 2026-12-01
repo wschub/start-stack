@@ -3,7 +3,7 @@
 > 🇪🇸 [Versión en español](README.md)
 
 Web application in **React + Vite + TypeScript**, the reference frontend of start-stack: sign-in against the API,
-permission-protected routes, a dashboard with real numbers, a profile page, light/dark theme and Spanish/English.
+permission-protected routes, a dashboard with real numbers, a users table, a profile page, light/dark theme and Spanish/English.
 `start-stack create <name> --frontend react-vite` generates it in the `frontend/` folder of a repository that also
 holds the backend in `backend/`.
 
@@ -13,6 +13,7 @@ holds the backend in `backend/`.
 | -------------- | ---------------------------------------------------------------------- |
 | Runtime        | Node.js 24 (LTS), ESM                                                  |
 | UI             | React 19, Tailwind CSS 4, shadcn/ui (Radix), lucide                    |
+| Tables         | TanStack Table 8 (server-driven)                                       |
 | Routing        | react-router 7 in library mode, per-route loading (`lazy`)             |
 | Data and state | TanStack Query (server), Zustand (session), hand-written typed `fetch` |
 | Forms          | react-hook-form + zod                                                  |
@@ -90,6 +91,47 @@ tests/             tests; tests/msw/backend.ts is the simulated API
   (`routes/nav.ts`). **Hiding is a convenience; the API is what authorises.**
 - Lists are requested with `api.list(path, params)`; the serializer follows `docs/list-contract.md`. The dashboard
   numbers come from `meta.total` of a one-item page, with no new endpoints.
+
+## Users table and table components
+
+`/users` (permission `users:read`) is a server-driven table: columns email, name, roles, status and created date; sort
+by `createdAt`, `updatedAt`, `email`, `firstName`, `lastName` and `status` (up to 3 criteria); filters `q`,
+`filter[status]`, `filter[role]` (options come from `GET /roles?pageSize=100`) and `filter[createdAt]` (range). All the
+state lives in the URL (`?page=2&sort=email:desc&filter[status]=ACTIVE`): it survives a reload and can be shared.
+
+- **Actions** (with `can()`): edit and activate/deactivate (`users:update`), create (`users:manage`). There is no
+  delete. You cannot deactivate yourself or touch a super administrator unless you are one (the action is disabled);
+  the last active super administrator is protected by the API and explained with a notice.
+- **A single Sheet** creates and edits (`useResourceSheet`): the email is not editable; API errors are assigned to
+  their field (`409 EMAIL_ALREADY_EXISTS` → email field) and anything else shows as a translated notice.
+- **Bulk actions** (activate/deactivate selected): one request per user with `Promise.allSettled`, with a summary of
+  successes and failures; the selection is cleared afterwards.
+- **Table ↔ Sheet sync:** both read the TanStack Query cache (keys in `features/users/queryKeys.ts`:
+  `['users','list',params]`, `['users','detail',id]`). Mutations are optimistic (`onMutate` updates every cached list and
+  the detail), roll back in `onError` (with a notice) and refetch in `onSettled`; if the row no longer matches the
+  active filter it leaves after the refetch. No page reload and no data copied into `useState`.
+
+The generic components live in `src/components/data-table/` and know nothing about users:
+
+```ts
+const productsResource = defineResource({            // what that resource's API admits
+  sortable: ["name", "price"], filters: { category: "select" }, search: true,
+});
+const col = createColumns<Product>()(productsResource);
+const columns = [
+  col.text("name", { label: "Name", sortable: true, filter: { type: "text" } }), // «text» = global search q
+  col.badge("category", { label: "Category", filter: { type: "select", options } }),
+  col.number("price", { label: "Price", sortable: true }),
+  // col.text("secret", { sortable: true })  ← compile error: not in the whitelist
+];
+<DataTable tableId="products" resource={productsResource} path="/products"
+  queryKey={(params) => ["products", "list", params]} columns={columns} getRowId={(r) => r.id} />
+```
+
+`DataTable` (server) and `DataTableLocal` (in memory) share UI and columns: pagination (10/20/50/100), sorting,
+filters (`text`, `select`, `boolean`, `date-range`), visible columns, row selection, row and bulk actions.
+`useResourceSheet` renders the form through a `ResourcePresenter` (today only the Sheet; a modal or a separate page
+would be another presenter). Limitation: one table per URL (the parameters have no prefix).
 
 ## shadcn/ui
 

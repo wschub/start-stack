@@ -7,6 +7,7 @@ import { SheetPresenter, type ResourcePresenter } from "./sheet-presenter";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { ApiError } from "@/lib/api/errors";
+import { apiErrorText, errorText } from "@/lib/api/error-messages";
 
 export type ResourceMode = "create" | "edit";
 
@@ -19,7 +20,8 @@ export interface FieldFailure<Values extends FieldValues> {
 export interface UseResourceSheetOptions<Row, Values extends FieldValues> {
   /** Nombre singular del recurso, ya traducido («usuario»): sale en el título. */
   name: string;
-  schema: z.ZodType<Values, Values>;
+  /** El esquema de zod, o uno por modo (crear y editar suelen pedir campos distintos). */
+  schema: z.ZodType<Values, Values> | ((mode: ResourceMode) => z.ZodType<Values, Values>);
   /** Valores iniciales: `null` al crear, la fila al editar. */
   defaultValues: (row: Row | null) => Values;
   /** Los campos del formulario (con los componentes `FormField` de shadcn). */
@@ -61,7 +63,11 @@ export function useResourceSheet<Row, Values extends FieldValues>(
   });
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<Values>({
-    resolver: zodResolver(options.schema),
+    resolver: (values, context, resolverOptions) => {
+      const schema =
+        typeof options.schema === "function" ? options.schema(state.mode) : options.schema;
+      return zodResolver(schema)(values, context, resolverOptions);
+    },
     defaultValues: options.defaultValues(null) as never,
   });
   const submitting = form.formState.isSubmitting;
@@ -84,7 +90,7 @@ export function useResourceSheet<Row, Values extends FieldValues>(
       for (const failure of failures) {
         form.setError(failure.field, { type: "server", message: failure.message });
       }
-      if (failures.length === 0) setFormError(t("sheet.errorGeneric"));
+      if (failures.length === 0) setFormError(errorText(error));
     }
   });
 
@@ -147,5 +153,5 @@ function defaultFailures<Values extends FieldValues>(
   const known = Object.keys(form.getValues());
   return error.errors
     .filter((item) => known.includes(item.field))
-    .map((item) => ({ field: item.field as Path<Values>, message: item.code }));
+    .map((item) => ({ field: item.field as Path<Values>, message: apiErrorText(item.code) }));
 }

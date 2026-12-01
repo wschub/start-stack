@@ -4,7 +4,8 @@
  *  - listados: GET /users y /roles con page, pageSize, sort, q y filter[...] (docs/list-contract.md)
  *  - errores: application/problem+json con { status, code, detail, errors? }
  */
-import { http, HttpResponse, type HttpHandler } from "msw";
+import { delay, http, HttpResponse, type HttpHandler } from "msw";
+import { runList, type ListSpec } from "./list-engine";
 import type { MeResponse, Role, UserListItem } from "@/lib/api/types";
 
 export const API = "http://api.test";
@@ -34,7 +35,7 @@ function makeUser(n: number, status: "ACTIVE" | "INACTIVE", roles: string[]): Us
     mobilePhone: null,
     locale: "es",
     status,
-    createdAt: "2026-01-15T10:00:00.000Z",
+    createdAt: `2026-01-${String(10 + (n % 15)).padStart(2, "0")}T10:00:00.000Z`,
     roles,
   };
 }
@@ -43,8 +44,9 @@ export const ADMIN: Account = {
   email: "admin@example.com",
   password: "admin-password",
   me: {
+    // Es la primera fila de USERS: el administrador que usa la aplicación también sale en la tabla.
     user: {
-      ...makeUser(0, "ACTIVE", []),
+      ...makeUser(1, "ACTIVE", []),
       email: "admin@example.com",
       firstName: "Ada",
       lastName: "Admin",
@@ -86,8 +88,13 @@ export const NOBODY: Account = {
   },
 };
 
-export const USERS: UserListItem[] = [
-  makeUser(1, "ACTIVE", ["SUPER_ADMIN"]),
+const seedUsers = (): UserListItem[] => [
+  {
+    ...makeUser(1, "ACTIVE", ["SUPER_ADMIN"]),
+    email: "admin@example.com",
+    firstName: "Ada",
+    lastName: "Admin",
+  },
   makeUser(2, "ACTIVE", ["Soporte"]),
   makeUser(3, "ACTIVE", ["Soporte"]),
   makeUser(4, "ACTIVE", []),
@@ -95,6 +102,27 @@ export const USERS: UserListItem[] = [
   makeUser(6, "INACTIVE", []),
   makeUser(7, "INACTIVE", ["Soporte"]),
 ];
+
+export const USERS: readonly UserListItem[] = seedUsers();
+
+/** Los usuarios del servidor simulado (mutables) y los ganchos para provocar fallos y latencia. */
+export const usersState = {
+  items: seedUsers(),
+  /** Milisegundos que tardan las escrituras (para ver el estado optimista antes de la respuesta). */
+  delayMs: 0,
+  /** Ids cuyo cambio de estado devolverá 500. */
+  failStatusFor: new Set<string>(),
+  /** Si es 500, el próximo PATCH /users/:id devuelve 500. */
+  failNextUpdate: false,
+  requests: [] as { method: string; path: string; body?: unknown }[],
+  reset() {
+    this.items = seedUsers();
+    this.delayMs = 0;
+    this.failStatusFor = new Set();
+    this.failNextUpdate = false;
+    this.requests = [];
+  },
+};
 
 export const ROLES: Role[] = ["SUPER_ADMIN", "Soporte", "Ventas"].map((name, i) => ({
   publicId: `role-${i}`,
@@ -119,33 +147,23 @@ const problem = (status: number, code: string, errors?: { field: string; code: s
     { status, headers: { "Content-Type": "application/problem+json" } },
   );
 
-/** `GET /users?...` con la paginación, el filtro y el `meta` del contrato. */
-function paginate<T extends object>(items: T[], url: URL, filters: Record<string, keyof T>) {
-  const param = (name: string) => url.searchParams.get(name);
-  const page = Number(param("page") ?? 1);
-  const pageSize = Number(param("pageSize") ?? 20);
-  if (
-    !Number.isInteger(page) ||
-    page < 1 ||
-    !Number.isInteger(pageSize) ||
-    pageSize < 1 ||
-    pageSize > 100
-  ) {
-    return problem(400, "VALIDATION_ERROR", [{ field: "page", code: "invalid_value" }]);
-  }
-  let rows = items;
-  for (const [name, key] of Object.entries(filters)) {
-    const wanted = param(`filter[${name}]`);
-    if (wanted !== null) rows = rows.filter((row) => String(row[key]) === wanted);
-  }
-  const q = param("q")?.toLowerCase();
-  if (q) rows = rows.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
-  const total = rows.length;
-  return HttpResponse.json({
-    data: rows.slice((page - 1) * pageSize, page * pageSize),
-    meta: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
-  });
-}
+const usersSpec: ListSpec<UserListItem> = {
+  sort: ["createdAt", "updatedAt", "email", "firstName", "lastName", "status"] as never,
+  search: ["email", "firstName", "lastName"],
+  filters: {
+    status: { kind: "enum", field: "status", values: ["ACTIVE", "INACTIVE"] },
+    role: { kind: "string", field: "roles", match: (row, value) => row.roles.includes(value) },
+    createdAt: { kind: "date-range", field: "createdAt" },
+  },
+  id: "publicId",
+};
+
+const rolesSpec: ListSpec<Role> = {
+  sort: ["name", "createdAt", "updatedAt", "isSystem"],
+  search: ["name", "description"] as never,
+  filters: { isSystem: { kind: "boolean", field: "isSystem" } },
+  id: "publicId",
+};
 
 /** El estado del servidor simulado. Una instancia por archivo de pruebas; `reset()` entre pruebas. */
 export function createBackend() {
@@ -227,14 +245,102 @@ export function createBackend() {
       const url = new URL(request.url);
       state.requests.push({ method: "GET", path: "/users", search: url.search });
       const { error } = guard(request, "users:read");
-      return error ?? paginate(USERS, url, { status: "status" });
+      return error ?? runList(usersState.items, url, usersSpec);
+    }),
+
+    http.get(`${API}/users/:id`, ({ request, params }) => {
+      const { error } = guard(request, "users:read");
+      if (error) return error;
+      const user = usersState.items.find((item) => item.publicId === params.id);
+      return user ? HttpResponse.json({ user }) : problem(404, "USER_NOT_FOUND");
+    }),
+
+    http.post(`${API}/users`, async ({ request }) => {
+      const { error } = guard(request, "users:manage");
+      if (error) return error;
+      const body = (await request.json()) as {
+        email: string;
+        password: string;
+        firstName: string;
+        lastName: string;
+        roleIds?: string[];
+      };
+      usersState.requests.push({ method: "POST", path: "/users", body });
+      await delay(usersState.delayMs);
+      const invalid: { field: string; code: string }[] = [];
+      if (!/^\S+@\S+\.\S+$/.test(body.email))
+        invalid.push({ field: "email", code: "INVALID_EMAIL" });
+      if (body.password.length < 12 || body.password.length > 128)
+        invalid.push({ field: "password", code: "WEAK_PASSWORD" });
+      const unknown = (body.roleIds ?? []).filter(
+        (id) => !ROLES.some((role) => role.publicId === id),
+      );
+      if (unknown.length > 0) invalid.push({ field: "roleIds", code: "UNKNOWN_ROLE" });
+      if (invalid.length > 0) return problem(400, "VALIDATION_ERROR", invalid);
+      if (usersState.items.some((u) => u.email.toLowerCase() === body.email.toLowerCase())) {
+        return problem(409, "EMAIL_ALREADY_EXISTS");
+      }
+      const user: UserListItem = {
+        ...makeUser(
+          100 + usersState.items.length,
+          "ACTIVE",
+          (body.roleIds ?? []).map((id) => ROLES.find((r) => r.publicId === id)?.name ?? ""),
+        ),
+        email: body.email,
+        firstName: body.firstName,
+        lastName: body.lastName,
+        createdAt: new Date().toISOString(),
+      };
+      usersState.items.push(user);
+      return HttpResponse.json({ user }, { status: 201 });
+    }),
+
+    http.patch(`${API}/users/:id`, async ({ request, params }) => {
+      const { error } = guard(request, "users:update");
+      if (error) return error;
+      const body = (await request.json()) as { firstName?: string; lastName?: string };
+      usersState.requests.push({ method: "PATCH", path: `/users/${String(params.id)}`, body });
+      await delay(usersState.delayMs);
+      if (usersState.failNextUpdate) {
+        usersState.failNextUpdate = false;
+        return problem(500, "INTERNAL_ERROR");
+      }
+      const user = usersState.items.find((item) => item.publicId === params.id);
+      if (!user) return problem(404, "USER_NOT_FOUND");
+      Object.assign(user, body);
+      return HttpResponse.json({ user });
+    }),
+
+    http.patch(`${API}/users/:id/status`, async ({ request, params }) => {
+      const { account, error } = guard(request, "users:update");
+      if (error) return error;
+      const { status } = (await request.json()) as { status: "ACTIVE" | "INACTIVE" };
+      usersState.requests.push({
+        method: "PATCH",
+        path: `/users/${String(params.id)}/status`,
+        body: { status },
+      });
+      await delay(usersState.delayMs);
+      const user = usersState.items.find((item) => item.publicId === params.id);
+      if (!user) return problem(404, "USER_NOT_FOUND");
+      if (usersState.failStatusFor.has(user.publicId)) return problem(500, "INTERNAL_ERROR");
+      // Las mismas reglas del backend: no desactivarse y no dejar sin superadministrador activo.
+      if (status === "INACTIVE" && user.publicId === account?.me.user.publicId)
+        return problem(409, "CANNOT_DEACTIVATE_SELF");
+      const activeAdmins = usersState.items.filter(
+        (u) => u.status === "ACTIVE" && u.roles.includes("SUPER_ADMIN"),
+      );
+      if (status === "INACTIVE" && user.roles.includes("SUPER_ADMIN") && activeAdmins.length <= 1)
+        return problem(409, "LAST_SUPER_ADMIN");
+      user.status = status;
+      return HttpResponse.json({ user });
     }),
 
     http.get(`${API}/roles`, ({ request }) => {
       const url = new URL(request.url);
       state.requests.push({ method: "GET", path: "/roles", search: url.search });
       const { error } = guard(request, "roles:read");
-      return error ?? paginate(ROLES, url, { isSystem: "isSystem" });
+      return error ?? runList(ROLES, url, rolesSpec);
     }),
   ];
 
@@ -255,6 +361,7 @@ export function createBackend() {
       state.counter = 0;
       state.refreshCalls = 0;
       state.requests = [];
+      usersState.reset();
       state.refreshDelayMs = 0;
       state.refreshFailure = null;
     },

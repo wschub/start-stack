@@ -83,12 +83,14 @@ describe("useResourceSheet: un solo Sheet por página", () => {
 
   it("un error de campo de la API ({field, code}) se muestra en ese campo y el panel sigue abierto", async () => {
     const dialog = await openCreate();
-    productsState.rejectWrite = [{ field: "name", code: "duplicate" }];
+    productsState.rejectWrite = [{ field: "name", code: "INVALID_NAME" }];
 
     await userEvent.type(within(dialog).getByLabelText("Nombre"), "Repetido");
     await userEvent.click(within(dialog).getByRole("button", { name: "Crear" }));
 
-    expect(await within(dialog).findByText("duplicate")).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText("El nombre o el apellido no son válidos."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
@@ -100,7 +102,7 @@ describe("useResourceSheet: un solo Sheet por página", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Crear" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "No se pudo guardar. Inténtalo de nuevo.",
+      "Algunos datos no son válidos.",
     );
   });
 });
