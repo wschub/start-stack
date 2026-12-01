@@ -12,6 +12,7 @@ import { JoseAccessTokenService } from "../../src/frameworks/security/jose-acces
 import type { AuthRateLimits } from "../../src/frameworks/express/auth-rate-limits.ts";
 import { createAuthRouter } from "../../src/frameworks/express/routes/auth.routes.ts";
 import { createSessionRouter } from "../../src/frameworks/express/routes/session.routes.ts";
+import { UpdateUserProfile } from "../../src/use-cases/users/update-user-profile.use-case.ts";
 import { User } from "../../src/entities/user.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
@@ -42,6 +43,7 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
     ...limits,
   };
   const authRouter = createAuthRouter({
+    updateUserProfile: new UpdateUserProfile({ users }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,

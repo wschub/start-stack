@@ -1,3 +1,4 @@
+import type { ListQuery } from "../../../../src/use-cases/pagination/pagination.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { GetRole } from "../../../../src/use-cases/auth/get-role.use-case.ts";
 import { ListRoles } from "../../../../src/use-cases/auth/list-roles.use-case.ts";
@@ -9,7 +10,14 @@ import {
   testRegistry,
 } from "../../../helpers/role-fakes.ts";
 
-const ALL = ["roles:read", "roles:manage", "roles:assign", "users:read", "users:update"];
+const ALL = [
+  "roles:read",
+  "roles:manage",
+  "roles:assign",
+  "users:read",
+  "users:update",
+  "users:manage",
+];
 const T0 = new Date("2026-11-15T10:00:00Z");
 
 let roles: InMemoryRoleRepository;
@@ -29,22 +37,35 @@ beforeEach(() => {
   getRole = new GetRole({ roles, registry });
 });
 
+const LIST = (overrides: Partial<ListQuery> = {}): ListQuery => ({
+  page: 1,
+  pageSize: 20,
+  sort: [
+    { field: "isSystem", direction: "desc" },
+    { field: "name", direction: "asc" },
+  ],
+  q: undefined,
+  filters: {},
+  ...overrides,
+});
+
 describe("ListRoles", () => {
   it("lista primero el rol de sistema, con todos los permisos del catálogo", async () => {
     await add("Ventas", ["roles:read"]);
     await add("Soporte", ["users:read"]);
 
-    const list = await listRoles.execute();
+    const page = await listRoles.execute(LIST());
 
-    expect(list.map((role) => role.name)).toEqual(["SUPER_ADMIN", "Soporte", "Ventas"]);
-    expect(list[0]).toMatchObject({ isSystem: true, permissions: ALL });
-    expect(list[1]).toMatchObject({ isSystem: false, permissions: ["users:read"] });
+    expect(page.data.map((role) => role.name)).toEqual(["SUPER_ADMIN", "Soporte", "Ventas"]);
+    expect(page.data[0]).toMatchObject({ isSystem: true, permissions: ALL });
+    expect(page.data[1]).toMatchObject({ isSystem: false, permissions: ["users:read"] });
+    expect(page.meta).toEqual({ page: 1, pageSize: 20, total: 3, totalPages: 1 });
   });
 
   it("no muestra los permisos guardados que ya no existen en el catálogo", async () => {
     await add("Viejo", ["users:read", "legacy:thing"]);
 
-    const [, viejo] = await listRoles.execute();
+    const [, viejo] = (await listRoles.execute(LIST())).data;
 
     expect(viejo?.permissions).toEqual(["users:read"]);
   });

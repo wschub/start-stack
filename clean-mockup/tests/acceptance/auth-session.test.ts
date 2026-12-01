@@ -11,6 +11,7 @@ import { RevokeSession } from "../../src/use-cases/auth/revoke-session.use-case.
 import { JoseAccessTokenService } from "../../src/frameworks/security/jose-access-token-service.ts";
 import { createAuthRouter } from "../../src/frameworks/express/routes/auth.routes.ts";
 import { createSessionRouter } from "../../src/frameworks/express/routes/session.routes.ts";
+import { UpdateUserProfile } from "../../src/use-cases/users/update-user-profile.use-case.ts";
 import { User } from "../../src/entities/user.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
@@ -34,6 +35,7 @@ function build() {
   const issueSession = new IssueSession({ tokens, accessTokens, refreshTtlSeconds: 7 * 24 * 3600 });
   const refreshCookie = { secure: false, sameSite: "strict" } as const;
   const authRouter = createAuthRouter({
+    updateUserProfile: new UpdateUserProfile({ users }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,

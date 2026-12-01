@@ -1,3 +1,4 @@
+import type { ListQuery, Page } from "../../../../src/use-cases/pagination/pagination.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AppError } from "../../../../src/entities/errors/app-error.ts";
 import {
@@ -41,6 +42,7 @@ const TARGET = "22222222-2222-4222-8222-222222222222";
 describe("controlador de roles", () => {
   let createRole: StubUseCase<CreateRoleInput, RoleView>;
   let updateRole: StubUseCase<UpdateRoleInput, RoleView>;
+  let listRoles: StubUseCase<ListQuery, Page<RoleView>>;
   let deleteRole: StubUseCase<string, void>;
   let getRole: StubUseCase<string, RoleView>;
   let getUser: StubUseCase<string, PublicUser>;
@@ -49,6 +51,10 @@ describe("controlador de roles", () => {
   let deps: RolesControllerDeps;
 
   beforeEach(() => {
+    listRoles = StubUseCase.returning({
+      data: [ROLE],
+      meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+    });
     createRole = StubUseCase.returning(ROLE);
     updateRole = StubUseCase.returning(ROLE);
     deleteRole = StubUseCase.returning(undefined);
@@ -58,7 +64,7 @@ describe("controlador de roles", () => {
     assignUserRoles = StubUseCase.returning(ACCESS);
     deps = {
       listPermissions: StubUseCase.returning(GROUPS),
-      listRoles: StubUseCase.returning([ROLE]),
+      listRoles,
       getRole,
       createRole,
       updateRole,
@@ -91,7 +97,25 @@ describe("controlador de roles", () => {
   it("list y get devuelven los roles tal como los entrega el caso de uso", async () => {
     const controller = createRolesController(deps);
 
-    expect(await controller.list(httpRequest())).toEqual({ status: 200, body: { roles: [ROLE] } });
+    const response = await controller.list(
+      httpRequest({
+        query: { pageSize: "5", "filter[isSystem]": "false", sort: "name:desc", q: "so" },
+      }),
+    );
+
+    expect(listRoles.calls).toEqual([
+      {
+        page: 1,
+        pageSize: 5,
+        sort: [{ field: "name", direction: "desc" }],
+        q: "so",
+        filters: { isSystem: false },
+      },
+    ]);
+    expect(response).toMatchObject({ status: 200, body: { data: [ROLE], meta: { total: 1 } } });
+    await expect(controller.list(httpRequest({ query: { search: "x" } }))).rejects.toMatchObject({
+      kind: "validation",
+    });
     expect(await controller.get(httpRequest({ params: { id: "role-1" } }))).toEqual({
       status: 200,
       body: { role: ROLE },

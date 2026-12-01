@@ -8,6 +8,7 @@ import type { AuthenticateUserInput } from "../../../../src/use-cases/auth/authe
 import type { UserAccess } from "../../../../src/use-cases/auth/get-user-access.use-case.ts";
 import type { SessionTokens } from "../../../../src/use-cases/auth/issue-session.use-case.ts";
 import type { RegisterUserInput } from "../../../../src/use-cases/auth/register-user.use-case.ts";
+import type { UpdateUserProfileInput } from "../../../../src/use-cases/users/update-user-profile.use-case.ts";
 import type { PublicUser } from "../../../../src/use-cases/users/public-user.ts";
 import { ANA, httpRequest } from "../../../helpers/http-request.ts";
 import { StubUseCase } from "../../../helpers/use-case-fakes.ts";
@@ -36,6 +37,7 @@ describe("controlador de autenticación", () => {
   let authenticateUser: StubUseCase<AuthenticateUserInput, PublicUser>;
   let issueSession: StubUseCase<string, SessionTokens>;
   let getUserAccess: StubUseCase<string, UserAccess>;
+  let updateUserProfile: StubUseCase<UpdateUserProfileInput, PublicUser>;
   let deps: AuthControllerDeps;
 
   beforeEach(() => {
@@ -43,11 +45,13 @@ describe("controlador de autenticación", () => {
     authenticateUser = StubUseCase.returning(ANA);
     issueSession = StubUseCase.returning(SESSION);
     getUserAccess = StubUseCase.returning(ACCESS);
+    updateUserProfile = StubUseCase.returning(ANA);
     deps = {
       registerUser,
       authenticateUser,
       issueSession,
       getUserAccess,
+      updateUserProfile,
       refreshCookie: { secure: true, sameSite: "strict" },
     };
   });
@@ -124,6 +128,37 @@ describe("controlador de autenticación", () => {
         createAuthController(deps).login(httpRequest({ body: credentials })),
       ).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
       expect(issueSession.calls).toEqual([]);
+    });
+  });
+
+  describe("updateMe", () => {
+    it("edita el perfil de quien hace la petición y rechaza correo, estado, credenciales y cuerpo vacío", async () => {
+      const controller = createAuthController(deps);
+
+      const response = await controller.updateMe(
+        httpRequest({ user: ANA, body: { firstName: "Anita", locale: "en" } }),
+      );
+
+      expect(updateUserProfile.calls).toEqual([
+        { userPublicId: ANA.publicId, changes: { firstName: "Anita", locale: "en" } },
+      ]);
+      expect(response).toEqual({ status: 200, body: { user: ANA } });
+      for (const body of [
+        { email: "x@example.com" },
+        { status: "INACTIVE" },
+        { password: "x" },
+        {},
+      ]) {
+        await expect(controller.updateMe(httpRequest({ user: ANA, body }))).rejects.toMatchObject({
+          kind: "validation",
+        });
+      }
+    });
+
+    it("sin usuario autenticado es un 401", async () => {
+      await expect(
+        createAuthController(deps).updateMe(httpRequest({ body: { firstName: "X" } })),
+      ).rejects.toMatchObject({ kind: "unauthenticated" });
     });
   });
 

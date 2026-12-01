@@ -6,11 +6,13 @@ import { GetUserAccess } from "../../src/use-cases/auth/get-user-access.use-case
 import { ProtectSuperAdmins } from "../../src/use-cases/auth/protect-super-admins.use-case.ts";
 import { Role } from "../../src/entities/role.ts";
 import { ChangeUserStatus } from "../../src/use-cases/users/change-user-status.use-case.ts";
+import { CreateUserAsAdmin } from "../../src/use-cases/auth/create-user-as-admin.use-case.ts";
+import { UpdateUserProfile } from "../../src/use-cases/users/update-user-profile.use-case.ts";
 import { GetUser } from "../../src/use-cases/users/get-user.use-case.ts";
 import { ListUsers } from "../../src/use-cases/users/list-users.use-case.ts";
 import { User } from "../../src/entities/user.ts";
 import { createUsersRouter } from "../../src/frameworks/express/routes/users.routes.ts";
-import { InMemoryUserRepository } from "../helpers/fakes.ts";
+import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, SUPER_ADMIN_ID, testRegistry } from "../helpers/role-fakes.ts";
 
 const MISSING = "00000000-0000-4000-8000-00000000dead";
@@ -28,6 +30,13 @@ async function build() {
     changeUserStatus: new ChangeUserStatus({
       users,
       guard: new ProtectSuperAdmins({ getUserAccess }),
+    }),
+    updateUserProfile: new UpdateUserProfile({ users }),
+    createUserAsAdmin: new CreateUserAsAdmin({
+      users,
+      roles,
+      hasher: new FakePasswordHasher(),
+      getUserAccess,
     }),
   });
 
@@ -50,7 +59,7 @@ async function build() {
   };
 
   const root = await userWith("root@example.com", "SUPER_ADMIN");
-  return { app: createApp({ routers: [router] }), users, userWith, root };
+  return { app: createApp({ routers: [router] }), users, roles, userWith, root };
 }
 
 describe("GET /users", () => {
@@ -65,7 +74,7 @@ describe("GET /users", () => {
     expect([forbidden.status, forbidden.body.code]).toEqual([403, "PERMISSION_DENIED"]);
   });
 
-  it("lista los usuarios paginados, sin hash de contraseña", async () => {
+  it("responde el sobre { data, meta }, paginado y sin datos privados", async () => {
     const { app, userWith, root } = await build();
     await userWith("ana@example.com", []);
     await userWith("beto@example.com", []);
@@ -73,35 +82,226 @@ describe("GET /users", () => {
     const res = await request(app).get("/users?page=1&pageSize=2").set("Authorization", root.auth);
 
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ page: 1, pageSize: 2, total: 3 });
-    expect(res.body.items.map((user: { email: string }) => user.email)).toEqual([
+    expect(res.body.meta).toEqual({ page: 1, pageSize: 2, total: 3, totalPages: 2 });
+    expect(res.body.data.map((user: { email: string }) => user.email)).toEqual([
       "ana@example.com",
       "beto@example.com",
     ]);
-    expect(JSON.stringify(res.body)).not.toMatch(/secreto|hash/i);
+    expect(res.body).not.toHaveProperty("items");
+    expect(JSON.stringify(res.body)).not.toMatch(/uid-|firebaseUid|hash/i);
   });
 
-  it("filtra con search", async () => {
+  it("cada elemento trae sus roles, por nombre", async () => {
     const { app, userWith, root } = await build();
-    await userWith("ana@example.com", []);
+    await userWith("ana@example.com", ["users:read"]);
 
-    const res = await request(app).get("/users?search=ROOT").set("Authorization", root.auth);
+    const res = await request(app).get("/users?q=ana").set("Authorization", root.auth);
 
-    expect(res.body.total).toBe(1);
-    expect(res.body.items[0].email).toBe("root@example.com");
+    expect(res.body.data[0].roles).toEqual(["Rol de ana"]);
+    const rootItem = (await request(app).get("/users?q=root").set("Authorization", root.auth)).body
+      .data[0];
+    expect(rootItem.roles).toEqual(["SUPER_ADMIN"]);
   });
 
-  it.each(["page=0", "pageSize=101", "page=abc", "orden=email"])(
-    "rechaza la consulta ?%s",
-    async (query) => {
-      const { app, root } = await build();
+  it("busca con q, ordena con sort y filtra con filter[...]", async () => {
+    const { app, userWith, root, users } = await build();
+    await userWith("ana@example.com", []);
+    const { user: beto } = await userWith("beto@example.com", ["users:read"]);
+    await users.update(beto.deactivate());
 
-      const res = await request(app).get(`/users?${query}`).set("Authorization", root.auth);
+    const search = await request(app).get("/users?q=ROOT").set("Authorization", root.auth);
+    const sorted = await request(app).get("/users?sort=email:desc").set("Authorization", root.auth);
+    const inactive = await request(app)
+      .get("/users?filter[status]=INACTIVE")
+      .set("Authorization", root.auth);
+    const byRole = await request(app)
+      .get("/users?filter[role]=rol%20de%20beto")
+      .set("Authorization", root.auth);
 
-      expect(res.status).toBe(400);
-      expect(res.body.code).toBe("VALIDATION_ERROR");
-    },
-  );
+    const emailsOf = (res: request.Response) =>
+      res.body.data.map((user: { email: string }) => user.email);
+    expect(emailsOf(search)).toEqual(["root@example.com"]);
+    expect(emailsOf(sorted)).toEqual(["root@example.com", "beto@example.com", "ana@example.com"]);
+    expect(emailsOf(inactive)).toEqual(["beto@example.com"]);
+    expect(emailsOf(byRole)).toEqual(["beto@example.com"]);
+  });
+
+  it("filtra por rango de fecha de alta", async () => {
+    const { app, root } = await build();
+
+    const future = await request(app)
+      .get("/users?filter[createdAt][from]=2999-01-01")
+      .set("Authorization", root.auth);
+    const all = await request(app)
+      .get("/users?filter[createdAt][from]=2000-01-01&filter[createdAt][to]=2999-01-01")
+      .set("Authorization", root.auth);
+
+    expect(future.body.meta.total).toBe(0);
+    expect(all.body.meta.total).toBe(1);
+  });
+
+  it("una página más allá del final responde 200 con data vacío y el meta correcto", async () => {
+    const { app, root } = await build();
+
+    const res = await request(app).get("/users?page=9").set("Authorization", root.auth);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      data: [],
+      meta: { page: 9, pageSize: 20, total: 1, totalPages: 1 },
+    });
+  });
+
+  it.each([
+    "page=0",
+    "pageSize=101",
+    "page=abc",
+    "orden=email",
+    "search=ana",
+    "sort=password:asc",
+    "sort=email:up",
+    "filter[status]=BANEADO",
+    "filter[password]=x",
+    "filter[createdAt][from]=ayer",
+    "page=1&page=2",
+  ])("rechaza la consulta ?%s con 400", async (query) => {
+    const { app, root } = await build();
+
+    const res = await request(app).get(`/users?${query}`).set("Authorization", root.auth);
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe("VALIDATION_ERROR");
+    expect(res.body.errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe("POST /users", () => {
+  const body = {
+    email: "Nuevo@Example.com",
+    password: "una-clave-bastante-larga",
+    firstName: "Nuevo",
+    lastName: "Usuario",
+  };
+
+  it("exige autenticación y el permiso users:manage", async () => {
+    const { app, userWith } = await build();
+    const { auth } = await userWith("ana@example.com", ["users:update"]);
+
+    const anonymous = await request(app).post("/users").send(body);
+    const forbidden = await request(app).post("/users").set("Authorization", auth).send(body);
+
+    expect(anonymous.status).toBe(401);
+    expect([forbidden.status, forbidden.body.code]).toEqual([403, "PERMISSION_DENIED"]);
+  });
+
+  it("crea el usuario con roles, responde 201 y no devuelve credenciales", async () => {
+    const { app, roles, root } = await build();
+    const support = Role.create({ name: "Soporte", permissions: ["users:read"] });
+    await roles.add(support);
+
+    const res = await request(app)
+      .post("/users")
+      .set("Authorization", root.auth)
+      .send({ ...body, roleIds: [support.publicId] });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user).toMatchObject({ email: "nuevo@example.com", status: "ACTIVE" });
+    expect(JSON.stringify(res.body)).not.toMatch(/una-clave|hash/i);
+    const listed = await request(app).get("/users?q=nuevo").set("Authorization", root.auth);
+    expect(listed.body.data[0].roles).toEqual(["Soporte"]);
+  });
+
+  it("un correo repetido es 409 EMAIL_ALREADY_EXISTS", async () => {
+    const { app, root } = await build();
+    await request(app).post("/users").set("Authorization", root.auth).send(body);
+
+    const res = await request(app).post("/users").set("Authorization", root.auth).send(body);
+
+    expect([res.status, res.body.code]).toEqual([409, "EMAIL_ALREADY_EXISTS"]);
+  });
+
+  it("rechaza una contraseña débil y campos desconocidos (como el estado)", async () => {
+    const { app, root } = await build();
+
+    const weak = await request(app)
+      .post("/users")
+      .set("Authorization", root.auth)
+      .send({ ...body, password: "corta" });
+    const extra = await request(app)
+      .post("/users")
+      .set("Authorization", root.auth)
+      .send({ ...body, status: "INACTIVE" });
+
+    expect([weak.status, weak.body.code]).toEqual([400, "WEAK_PASSWORD"]);
+    expect(extra.status).toBe(400);
+  });
+});
+
+describe("PATCH /users/:id", () => {
+  it("exige users:update", async () => {
+    const { app, userWith, root } = await build();
+    const { auth } = await userWith("ana@example.com", ["users:read"]);
+
+    const res = await request(app)
+      .patch(`/users/${root.user.publicId}`)
+      .set("Authorization", auth)
+      .send({ firstName: "X" });
+
+    expect([res.status, res.body.code]).toEqual([403, "PERMISSION_DENIED"]);
+  });
+
+  it("edita el perfil y devuelve el usuario actualizado", async () => {
+    const { app, userWith, root } = await build();
+    const { user } = await userWith("ana@example.com", []);
+
+    const res = await request(app)
+      .patch(`/users/${user.publicId}`)
+      .set("Authorization", root.auth)
+      .send({ firstName: "Anita", mobilePhone: "+573001234567", locale: "en" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({
+      publicId: user.publicId,
+      email: "ana@example.com",
+      firstName: "Anita",
+      mobilePhone: "+573001234567",
+      locale: "en",
+    });
+  });
+
+  it.each([
+    [{ email: "otro@example.com" }, "el correo es inmutable"],
+    [{ status: "INACTIVE" }, "el estado tiene su propia ruta"],
+    [{ password: "x" }, "no toca credenciales"],
+    [{}, "sin cambios"],
+  ])("rechaza %j (%s) con 400", async (payload, _motivo) => {
+    const { app, userWith, root } = await build();
+    const { user } = await userWith("ana@example.com", []);
+
+    const res = await request(app)
+      .patch(`/users/${user.publicId}`)
+      .set("Authorization", root.auth)
+      .send(payload);
+
+    expect([res.status, res.body.code]).toEqual([400, "VALIDATION_ERROR"]);
+  });
+
+  it("un valor inválido da su código y un usuario inexistente da 404", async () => {
+    const { app, userWith, root } = await build();
+    const { user } = await userWith("ana@example.com", []);
+
+    const invalid = await request(app)
+      .patch(`/users/${user.publicId}`)
+      .set("Authorization", root.auth)
+      .send({ mobilePhone: "123" });
+    const missing = await request(app)
+      .patch(`/users/${MISSING}`)
+      .set("Authorization", root.auth)
+      .send({ firstName: "X" });
+
+    expect([invalid.status, invalid.body.code]).toEqual([400, "INVALID_PHONE"]);
+    expect([missing.status, missing.body.code]).toEqual([404, "USER_NOT_FOUND"]);
+  });
 });
 
 describe("GET /users/:id", () => {
@@ -182,6 +382,32 @@ describe("PATCH /users/:id/status", () => {
       expect([res.status, res.body.code]).toEqual([400, "VALIDATION_ERROR"]);
     },
   );
+
+  it("siempre queda un superadministrador activo: uno desactiva al otro, pero nadie al último", async () => {
+    const { app, userWith, root } = await build();
+    const second = await userWith("segundo@example.com", "SUPER_ADMIN");
+
+    const off = await request(app)
+      .patch(`/users/${second.user.publicId}/status`)
+      .set("Authorization", root.auth)
+      .send({ status: "INACTIVE" });
+    const last = await request(app)
+      .patch(`/users/${root.user.publicId}/status`)
+      .set("Authorization", root.auth)
+      .send({ status: "INACTIVE" });
+    const byInactive = await request(app)
+      .patch(`/users/${root.user.publicId}/status`)
+      .set("Authorization", second.auth)
+      .send({ status: "INACTIVE" });
+
+    expect(off.status).toBe(200);
+    expect([last.status, last.body.code]).toEqual([409, "CANNOT_DEACTIVATE_SELF"]);
+    expect([byInactive.status, byInactive.body.code]).toEqual([403, "ACCOUNT_INACTIVE"]);
+    expect(
+      (await request(app).get("/users?filter[status]=ACTIVE").set("Authorization", root.auth)).body
+        .meta.total,
+    ).toBe(1);
+  });
 
   it("responde 404 si el usuario no existe", async () => {
     const { app, root } = await build();

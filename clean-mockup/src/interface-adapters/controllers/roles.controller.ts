@@ -9,14 +9,21 @@ import type { PublicUser } from "../../use-cases/users/public-user.ts";
 import { currentUser } from "../http/current-user.ts";
 import { type Controller, created, noContent, ok } from "../http/http.ts";
 import { negotiateLocale } from "../http/negotiate-locale.ts";
+import { parseListQuery } from "../http/list-query.ts";
+import type { ListQuery, Page } from "../../use-cases/pagination/pagination.ts";
 import { parseBody } from "../http/parse-body.ts";
 import { presentUserRoles } from "../presenters/access.presenter.ts";
 import { presentPermissionCatalog } from "../presenters/permissions.presenter.ts";
-import { assignRolesSchema, createRoleSchema, updateRoleSchema } from "../schemas/role.schemas.ts";
+import {
+  assignRolesSchema,
+  createRoleSchema,
+  roleListSpec,
+  updateRoleSchema,
+} from "../schemas/role.schemas.ts";
 
 export interface RolesControllerDeps {
   listPermissions: UseCase<void, PermissionGroup[]>;
-  listRoles: UseCase<void, RoleView[]>;
+  listRoles: UseCase<ListQuery, Page<RoleView>>;
   getRole: UseCase<string, RoleView>;
   createRole: UseCase<CreateRoleInput, RoleView>;
   updateRole: UseCase<UpdateRoleInput, RoleView>;
@@ -32,7 +39,8 @@ export function createRolesController(deps: RolesControllerDeps) {
     return ok(presentPermissionCatalog(await deps.listPermissions.execute(), locale));
   };
 
-  const list: Controller = async () => ok({ roles: await deps.listRoles.execute() });
+  const list: Controller = async (request) =>
+    ok(await deps.listRoles.execute(parseListQuery(request.query, roleListSpec)));
 
   const get: Controller = async (request) =>
     ok({ role: await deps.getRole.execute(request.params.id ?? "") });

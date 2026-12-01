@@ -17,10 +17,13 @@ export function createUsersRouter(deps: UsersRouterDeps): Router {
   const router = Router();
   const controller = createUsersController(deps);
   const read = [deps.authenticate, deps.authorize(USERS_PERMISSION.read)];
+  const manage = [deps.authenticate, deps.authorize(USERS_PERMISSION.manage)];
   const update = [deps.authenticate, deps.authorize(USERS_PERMISSION.update)];
 
   router.get("/users", read, adapt(controller.list));
+  router.post("/users", manage, adapt(controller.create));
   router.get("/users/:id", read, adapt(controller.get));
+  router.patch("/users/:id", update, adapt(controller.update));
   router.patch("/users/:id/status", update, adapt(controller.changeStatus));
 
   return router;

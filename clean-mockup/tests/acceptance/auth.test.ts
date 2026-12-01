@@ -10,6 +10,7 @@ import { Role } from "../../src/entities/role.ts";
 import { hashRefreshToken } from "../../src/entities/rules/refresh-token-hash.ts";
 import { JoseAccessTokenService } from "../../src/frameworks/security/jose-access-token-service.ts";
 import { createAuthRouter } from "../../src/frameworks/express/routes/auth.routes.ts";
+import { UpdateUserProfile } from "../../src/use-cases/users/update-user-profile.use-case.ts";
 import { User } from "../../src/entities/user.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, SUPER_ADMIN_ID, testRegistry } from "../helpers/role-fakes.ts";
@@ -32,6 +33,7 @@ function build(options: { publicRegistration?: boolean; secure?: boolean } = {})
   const accessTokens = new JoseAccessTokenService(tokenOptions);
   const issueSession = new IssueSession({ tokens, accessTokens, refreshTtlSeconds: REFRESH_TTL });
   const router = createAuthRouter({
+    updateUserProfile: new UpdateUserProfile({ users }),
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
@@ -273,6 +275,7 @@ describe("GET /auth/me", () => {
       "roles:assign",
       "users:read",
       "users:update",
+      "users:manage",
     ]);
   });
 
@@ -323,5 +326,73 @@ describe("GET /auth/me", () => {
     users.byEmail.clear();
     const res = await request(app).get("/auth/me").set("Authorization", `Bearer ${token}`);
     expect(res.status).toBe(401);
+  });
+});
+
+describe("PATCH /auth/me", () => {
+  async function signedIn(inactive = false) {
+    const ctx = build();
+    const user = await seedUser(ctx.users, inactive);
+    const { token } = await ctx.accessTokens.issue(user.publicId);
+    return { ...ctx, user, auth: `Bearer ${token}` };
+  }
+
+  it("edita el perfil de quien hace la petición y devuelve el usuario", async () => {
+    const { app, auth, user, users } = await signedIn();
+
+    const res = await request(app)
+      .patch("/auth/me")
+      .set("Authorization", auth)
+      .send({ firstName: "Anita", countryDefault: "co", locale: "en" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({
+      publicId: user.publicId,
+      email: "ana@example.com",
+      firstName: "Anita",
+      countryDefault: "CO",
+      locale: "en",
+    });
+    expect((await users.findByPublicId(user.publicId))?.firstName).toBe("Anita");
+    expect(JSON.stringify(res.body)).not.toMatch(/hash/i);
+  });
+
+  it("responde 401 sin token y 403 si la cuenta está inactiva", async () => {
+    const anonymous = await request(build().app).patch("/auth/me").send({ firstName: "X" });
+    const { app, auth } = await signedIn(true);
+
+    const inactive = await request(app)
+      .patch("/auth/me")
+      .set("Authorization", auth)
+      .send({ firstName: "X" });
+
+    expect(anonymous.status).toBe(401);
+    expect([inactive.status, inactive.body.code]).toEqual([403, "ACCOUNT_INACTIVE"]);
+  });
+
+  it.each([
+    [{ email: "otro@example.com" }],
+    [{ status: "INACTIVE" }],
+    [{ password: "una-clave-bastante-larga" }],
+    [{ publicId: "x" }],
+    [{}],
+  ])("rechaza %j con 400 y no cambia nada", async (payload) => {
+    const { app, auth, user, users } = await signedIn();
+
+    const res = await request(app).patch("/auth/me").set("Authorization", auth).send(payload);
+
+    expect([res.status, res.body.code]).toEqual([400, "VALIDATION_ERROR"]);
+    expect((await users.findByPublicId(user.publicId))?.firstName).toBe("Ana");
+  });
+
+  it("un valor inválido da su código", async () => {
+    const { app, auth } = await signedIn();
+
+    const res = await request(app)
+      .patch("/auth/me")
+      .set("Authorization", auth)
+      .send({ locale: "fr" });
+
+    expect([res.status, res.body.code]).toEqual([400, "INVALID_LOCALE"]);
   });
 });

@@ -34,6 +34,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     adapt(controller.login),
   );
   router.get("/auth/me", deps.authenticate, adapt(controller.me));
+  router.patch("/auth/me", deps.authenticate, adapt(controller.updateMe));
 
   return router;
 }

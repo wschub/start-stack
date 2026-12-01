@@ -2,6 +2,7 @@ import type { AuthenticateUserInput } from "../../use-cases/auth/authenticate-us
 import type { UserAccess } from "../../use-cases/auth/get-user-access.use-case.ts";
 import type { SessionTokens } from "../../use-cases/auth/issue-session.use-case.ts";
 import type { RegisterUserInput } from "../../use-cases/auth/register-user.use-case.ts";
+import type { UpdateUserProfileInput } from "../../use-cases/users/update-user-profile.use-case.ts";
 import type { UseCase } from "../../use-cases/use-case.ts";
 import type { PublicUser } from "../../use-cases/users/public-user.ts";
 import { currentUser } from "../http/current-user.ts";
@@ -10,13 +11,14 @@ import { parseBody } from "../http/parse-body.ts";
 import { refreshCookie, type RefreshCookieConfig } from "../http/refresh-cookie.ts";
 import { presentProfile } from "../presenters/access.presenter.ts";
 import { presentSession } from "../presenters/session.presenter.ts";
-import { loginSchema, registerSchema } from "../schemas/auth.schemas.ts";
+import { loginSchema, registerSchema, updateMeSchema } from "../schemas/auth.schemas.ts";
 
 export interface AuthControllerDeps {
   registerUser: UseCase<RegisterUserInput, PublicUser>;
   authenticateUser: UseCase<AuthenticateUserInput, PublicUser>;
   issueSession: UseCase<string, SessionTokens>;
   getUserAccess: UseCase<string, UserAccess>;
+  updateUserProfile: UseCase<UpdateUserProfileInput, PublicUser>;
   refreshCookie: RefreshCookieConfig;
 }
 
@@ -45,5 +47,14 @@ export function createAuthController(deps: AuthControllerDeps) {
     return ok(presentProfile(user, await deps.getUserAccess.execute(user.publicId)));
   };
 
-  return { register, login, me };
+  /** Edita el perfil de quien hace la petición. Es la única ruta que no pide un permiso: es lo suyo. */
+  const updateMe: Controller = async (request) => {
+    const user = await deps.updateUserProfile.execute({
+      userPublicId: currentUser(request).publicId,
+      changes: parseBody(updateMeSchema, request.body),
+    });
+    return ok({ user });
+  };
+
+  return { register, login, me, updateMe };
 }

@@ -57,6 +57,7 @@ describe("ListPermissions", () => {
     expect(groups[1]?.permissions.map((permission) => permission.key)).toEqual([
       "users:read",
       "users:update",
+      "users:manage",
     ]);
     expect(groups[0]?.permissions[0]?.label).toEqual({
       es: expect.any(String),

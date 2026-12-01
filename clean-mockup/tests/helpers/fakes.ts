@@ -25,19 +25,52 @@ export class InMemoryUserRepository implements UserRepository {
     return [...this.byEmail.values()].find((user) => user.publicId === publicId) ?? null;
   }
 
+  /** Nombres de los roles de un usuario; `InMemoryRoleRepository` lo conecta a sus asignaciones. */
+  roleNamesOf: (userPublicId: string) => string[] = () => [];
+
   async list(query: UserListQuery): Promise<UserPage> {
-    const search = query.search?.toLowerCase();
+    const needle = query.q?.toLowerCase();
+    const status = query.filters.status;
+    const role =
+      typeof query.filters.role === "string" ? query.filters.role.toLowerCase() : undefined;
+    const created = query.filters.createdAt;
+    const range = typeof created === "object" ? created : undefined;
+    const compare = (a: User, b: User): number => {
+      for (const { field, direction } of query.sort) {
+        const key = field as
+          "email" | "firstName" | "lastName" | "status" | "createdAt" | "updatedAt";
+        const left = a[key];
+        const right = b[key];
+        const order =
+          left instanceof Date && right instanceof Date
+            ? left.getTime() - right.getTime()
+            : String(left).localeCompare(String(right));
+        if (order !== 0) return direction === "asc" ? order : -order;
+      }
+      return a.publicId.localeCompare(b.publicId);
+    };
     const matches = [...this.byEmail.values()]
       .filter(
         (user) =>
-          !search ||
-          [user.email, user.firstName, user.lastName].some((value) =>
-            value.toLowerCase().includes(search),
-          ),
+          (!needle ||
+            [user.email, user.firstName, user.lastName].some((value) =>
+              value.toLowerCase().includes(needle),
+            )) &&
+          (status === undefined || user.status === status) &&
+          (role === undefined ||
+            this.roleNamesOf(user.publicId).some((name) => name.toLowerCase() === role)) &&
+          (!range?.from || user.createdAt >= range.from) &&
+          (!range?.to || user.createdAt <= range.to),
       )
-      .sort((a, b) => a.email.localeCompare(b.email));
+      .sort(compare);
     const start = (query.page - 1) * query.pageSize;
-    return { items: matches.slice(start, start + query.pageSize), total: matches.length };
+    return {
+      items: matches.slice(start, start + query.pageSize).map((user) => ({
+        user,
+        roles: this.roleNamesOf(user.publicId),
+      })),
+      total: matches.length,
+    };
   }
 
   async update(user: User): Promise<void> {

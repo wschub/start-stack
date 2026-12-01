@@ -41,6 +41,8 @@ import { requireAuth } from "./frameworks/express/middlewares/require-auth.ts";
 import { createPermissionGuard } from "./frameworks/express/middlewares/require-permission.ts";
 import { createRolesRouter } from "./frameworks/express/routes/roles.routes.ts";
 import { USERS_PERMISSIONS } from "./use-cases/users/permissions.ts";
+import { CreateUserAsAdmin } from "./use-cases/auth/create-user-as-admin.use-case.ts";
+import { UpdateUserProfile } from "./use-cases/users/update-user-profile.use-case.ts";
 import { ChangeUserStatus } from "./use-cases/users/change-user-status.use-case.ts";
 import { GetUser } from "./use-cases/users/get-user.use-case.ts";
 import { ListUsers } from "./use-cases/users/list-users.use-case.ts";
@@ -103,12 +105,14 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     sameSite: env.COOKIE_SAME_SITE,
   } as const;
 
+  const updateUserProfile = new UpdateUserProfile({ users });
   const authRouter = createAuthRouter({
     registerUser: new RegisterUser({ users, hasher }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess,
     authenticate,
+    updateUserProfile,
     publicRegistration: env.PUBLIC_REGISTRATION,
     refreshCookie,
   });
@@ -160,6 +164,8 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
       users,
       guard: new ProtectSuperAdmins({ getUserAccess }),
     }),
+    updateUserProfile,
+    createUserAsAdmin: new CreateUserAsAdmin({ users, roles, hasher, getUserAccess }),
   });
 
   // start-stack:wiring

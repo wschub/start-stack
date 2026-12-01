@@ -1,10 +1,11 @@
 import type { UseCase } from "../use-case.ts";
 import type { PermissionRegistry } from "../permissions/permission.ts";
+import { buildPage, type ListQuery, type Page } from "../pagination/pagination.ts";
 import type { RoleRepository } from "./ports/role.repository.ts";
 import { type RoleView, toRoleView } from "./role-view.ts";
 
-/** Todos los roles: primero los de sistema y después el resto por nombre. */
-export class ListRoles implements UseCase<void, RoleView[]> {
+/** Una página de roles según la consulta (por defecto, primero los de sistema y después el resto por nombre). */
+export class ListRoles implements UseCase<ListQuery, Page<RoleView>> {
   private readonly roles: RoleRepository;
   private readonly registry: PermissionRegistry;
 
@@ -13,8 +14,12 @@ export class ListRoles implements UseCase<void, RoleView[]> {
     this.registry = deps.registry;
   }
 
-  async execute(): Promise<RoleView[]> {
-    const roles = await this.roles.list();
-    return roles.map((role) => toRoleView(role, this.registry));
+  async execute(query: ListQuery): Promise<Page<RoleView>> {
+    const { items, total } = await this.roles.search(query);
+    return buildPage(
+      items.map((role) => toRoleView(role, this.registry)),
+      query,
+      total,
+    );
   }
 }
