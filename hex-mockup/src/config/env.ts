@@ -34,6 +34,14 @@ function isHttpUrl(value: string): boolean {
   return URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
 }
 
+/** Booleano con valor por defecto. Lo usan los patrones que añaden variables (p. ej. outbox: OUTBOX_WORKER). */
+export function booleanFlag(fallback: "true" | "false") {
+  return z.preprocess(
+    (value) => value ?? fallback,
+    z.enum(["true", "false"]).transform((value) => value === "true"),
+  );
+}
+
 /** Booleano opcional: sin definir queda `undefined` (no hay valor inicial), con un valor que no sea true/false falla. */
 function optionalBooleanFlag() {
   return z
