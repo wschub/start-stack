@@ -36,7 +36,7 @@ export const MODULE_LAYOUT: Record<
 > = {
   hexagonal: {
     dir: "src/modules",
-    base: ["auth", "users"],
+    base: ["auth", "users", "settings"],
     ignore: ["health", "messaging"],
     list: "modules",
   },
