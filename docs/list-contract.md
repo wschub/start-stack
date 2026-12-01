@@ -1,0 +1,94 @@
+# Contrato de listados
+
+Una sola forma de pedir y recibir listas en las cuatro arquitecturas (hexagonal, DDD, Clean y MVC), con jwt o
+con firebase. Es la fuente que usa el frontend: si algo aquí cambia, cambia en las cuatro a la vez (hay pruebas
+que lo vigilan en cada una).
+
+Cubre `GET /users`, `GET /roles`, `GET /users/summaries` (patrón `cqrs`) y el listado de los módulos generados
+con `add module`.
+
+## Petición
+
+```text
+GET /users?page=1&pageSize=20&sort=createdAt:desc,email:asc&q=ana
+          &filter[status]=ACTIVE&filter[role]=Soporte
+          &filter[createdAt][from]=2026-01-01&filter[createdAt][to]=2026-01-31
+```
+
+| Parámetro      | Tipo / valores                      | Por defecto            | Notas                                                                 |
+| -------------- | ----------------------------------- | ---------------------- | --------------------------------------------------------------------- |
+| `page`         | entero ≥ 1 (máx. 100 000)           | `1`                    | `page < 1` es un 400.                                                 |
+| `pageSize`     | entero de 1 a 100                   | `20`                   |                                                                       |
+| `sort`         | `campo:asc\|desc`, separados por coma | orden por defecto del recurso | Hasta 3 criterios, sin campos repetidos. Sin dirección vale `asc`. |
+| `q`            | texto, máx. 100                     | sin búsqueda           | Sin distinguir mayúsculas; `%` y `_` se toman como texto.             |
+| `filter[campo]` | según el campo (ver abajo)         | sin filtro             | Solo los campos de la lista blanca del recurso.                       |
+
+Tipos de filtro:
+
+- **enum** y **boolean**: `filter[status]=ACTIVE`, `filter[isSystem]=true`.
+- **string**: `filter[role]=Soporte` (máx. 100).
+- **date-range**: `filter[createdAt][from]=2026-01-01` y/o `filter[createdAt][to]=2026-01-31`. Una fecha sin hora
+  en `from` es el inicio de ese día y en `to` el final del día (UTC); también se acepta ISO con hora y zona.
+
+Los corchetes llegan a Express 5 como claves planas (`"filter[status]"`); los lee `parseListQuery`, no el
+parser de Express. Un parámetro repetido es un error.
+
+## Respuesta
+
+```json
+{
+  "data": [ { "...": "..." } ],
+  "meta": { "page": 1, "pageSize": 20, "total": 42, "totalPages": 3 }
+}
+```
+
+- `totalPages = max(1, ceil(total / pageSize))`: una lista vacía tiene 1 página.
+- Una `page` mayor que `totalPages` es válida: **200** con `data: []` y el `meta` correcto.
+- El empate de orden se resuelve siempre de forma estable (por identificador), así la paginación no repite ni
+  salta filas.
+- No hay alias de la forma anterior: `items` y `search` ya no existen.
+
+## Errores
+
+Todo lo que no esté en la lista blanca (parámetro, campo de `sort`, filtro, valor de enum, fecha inválida,
+`page < 1`, parámetro repetido, demasiados criterios) es un **400**:
+
+```json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "…",
+  "errors": [ { "field": "sort", "code": "invalid" } ]
+}
+```
+
+`errors[].code` es uno de `unknown`, `invalid`, `duplicate`; nunca incluye el valor recibido.
+
+## Listas blancas por recurso
+
+| Recurso                | `sort` (por defecto)                                                            | `filter`                                                | `q` busca en                          |
+| ---------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------- |
+| `GET /users`           | `createdAt`, `updatedAt`, `email`, `firstName`, `lastName`, `status` (`email:asc`) | `status` (`ACTIVE`\|`INACTIVE`), `role` (nombre), `createdAt` (rango) | correo, nombre, apellido              |
+| `GET /roles`           | `name`, `createdAt`, `updatedAt`, `isSystem` (`isSystem:desc,name:asc`)          | `isSystem` (boolean)                                    | nombre, descripción                   |
+| `GET /users/summaries` | `email`, `firstName`, `lastName`, `status` (`email:asc`)                         | `status`                                                | correo, nombre, apellido              |
+
+Cada usuario de `GET /users` trae `roles` (los nombres). `GET /users/summaries` lee el modelo de lectura del
+patrón `cqrs`, que no guarda roles ni fechas de alta, por eso su lista blanca es más corta.
+
+## Dónde vive en el código
+
+|              | Tipos y `buildPage`                  | `parseListQuery`                              | `escapeLike`                              |
+| ------------ | ------------------------------------ | --------------------------------------------- | ----------------------------------------- |
+| Hexagonal, DDD | `src/shared/pagination.ts`         | `src/shared/http/list-query.ts`               | `src/shared/database/escape-like.ts`      |
+| Clean        | `src/use-cases/pagination/pagination.ts` | `src/interface-adapters/http/list-query.ts` | `src/frameworks/database/escape-like.ts`  |
+| MVC          | `src/lib/pagination.ts`              | `src/lib/http/list-query.ts`                  | `src/lib/database/escape-like.ts`         |
+
+La lista blanca de cada recurso se declara junto a sus esquemas de entrada (`userListSpec`, `roleListSpec`,
+`userSummaryListSpec`).
+
+## Endpoints relacionados
+
+- `POST /users` (`users:manage`): alta por un administrador. En jwt, la contraseña inicial la elige quien da de
+  alta y se entrega por otro canal.
+- `PATCH /users/:id` (`users:update`): perfil (nombre, apellido, país, teléfono, idioma). El correo, el estado y las
+  credenciales no se editan por aquí.
+- `PATCH /auth/me`: lo mismo, sobre el propio usuario.
