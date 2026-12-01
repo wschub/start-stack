@@ -32,7 +32,7 @@ describe("loadEnv", () => {
       JWT_AUDIENCE: "hex-mockup-api",
       PASSWORD_RESET_EXPIRATION_TIME: 1800,
       PASSWORD_RESET_URL: "http://localhost:5173/reset-password",
-      PUBLIC_REGISTRATION: true,
+      SETTINGS_CACHE_TTL_SECONDS: 5,
       COOKIE_SAME_SITE: "strict",
       CORS_ORIGINS: [],
       TRUST_PROXY: 0,

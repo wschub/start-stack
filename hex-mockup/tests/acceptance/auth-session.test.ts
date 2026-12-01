@@ -15,6 +15,7 @@ import { UpdateUserProfile } from "../../src/modules/users/application/use-cases
 import { User } from "../../src/modules/users/domain/entities/user.entity.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
+import { registrationPolicy } from "../helpers/settings-fakes.ts";
 import { InMemoryRefreshTokenRepository } from "../helpers/session-fakes.ts";
 
 const ORIGIN = "https://app.example.com";
@@ -34,10 +35,11 @@ function build() {
   const accessTokens = new JoseAccessTokenService(tokenOptions);
   const issueSession = new IssueSession({ tokens, accessTokens, refreshTtlSeconds: 7 * 24 * 3600 });
   const refreshCookie = { secure: false, sameSite: "strict" } as const;
+  const { policy } = registrationPolicy(true);
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
     changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher }),
-    registerUser: new RegisterUser({ users, hasher }),
+    registerUser: new RegisterUser({ users, hasher, policy }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess: new GetUserAccess({
@@ -46,7 +48,7 @@ function build() {
     }),
     accessTokens,
     users,
-    publicRegistration: true,
+    registrationPolicy: policy,
     refreshCookie,
   });
   const sessionRouter = createSessionRouter({

@@ -14,6 +14,7 @@ import { UpdateUserProfile } from "../../src/modules/users/application/use-cases
 import { User } from "../../src/modules/users/domain/entities/user.entity.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, SUPER_ADMIN_ID, testRegistry } from "../helpers/role-fakes.ts";
+import { registrationPolicy } from "../helpers/settings-fakes.ts";
 import { InMemoryRefreshTokenRepository } from "../helpers/session-fakes.ts";
 
 const PASSWORD = "una-clave-bastante-larga";
@@ -32,8 +33,9 @@ function build(options: { publicRegistration?: boolean; secure?: boolean } = {})
   const roles = new InMemoryRoleRepository();
   const accessTokens = new JoseAccessTokenService(tokenOptions);
   const issueSession = new IssueSession({ tokens, accessTokens, refreshTtlSeconds: REFRESH_TTL });
+  const { policy } = registrationPolicy(options.publicRegistration ?? true);
   const router = createAuthRouter({
-    registerUser: new RegisterUser({ users, hasher }),
+    registerUser: new RegisterUser({ users, hasher, policy }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess: new GetUserAccess({ roles, registry: testRegistry() }),
@@ -41,7 +43,7 @@ function build(options: { publicRegistration?: boolean; secure?: boolean } = {})
     users,
     updateUserProfile: new UpdateUserProfile({ users }),
     changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher }),
-    publicRegistration: options.publicRegistration ?? true,
+    registrationPolicy: policy,
     refreshCookie: { secure: options.secure ?? false, sameSite: "strict" },
   });
   return { app: createApp({ routers: [router] }), users, tokens, accessTokens, roles };
@@ -130,7 +132,7 @@ describe("POST /auth/register", () => {
     expect(en.body.detail).toBe("An account with this email address already exists.");
   });
 
-  it("no existe cuando el registro no es público, pero el login sigue funcionando", async () => {
+  it("responde 404 REGISTRATION_DISABLED cuando el registro no es público, pero el login sigue funcionando", async () => {
     const { app, users } = build({ publicRegistration: false });
     await seedUser(users);
     const register = await request(app).post("/auth/register").send(registration);
@@ -138,6 +140,7 @@ describe("POST /auth/register", () => {
       .post("/auth/login")
       .send({ email: "ana@example.com", password: PASSWORD });
     expect(register.status).toBe(404);
+    expect(register.body.code).toBe("REGISTRATION_DISABLED");
     expect(login.status).toBe(200);
   });
 });
@@ -278,6 +281,8 @@ describe("GET /auth/me", () => {
       "users:read",
       "users:update",
       "users:manage",
+      "settings:read",
+      "settings:manage",
     ]);
   });
 

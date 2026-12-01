@@ -2,6 +2,7 @@ import type { ListQuery } from "../../src/shared/pagination.ts";
 import { Role, roleNameKey } from "../../src/modules/auth/domain/entities/role.ts";
 import type { RoleRepository } from "../../src/modules/auth/domain/repositories/role.repository.ts";
 import { AUTH_PERMISSIONS } from "../../src/modules/auth/application/permissions.ts";
+import { SETTINGS_PERMISSIONS } from "../../src/modules/settings/application/permissions.ts";
 import { USERS_PERMISSIONS } from "../../src/modules/users/application/permissions.ts";
 import { AppError } from "../../src/shared/errors/app-error.ts";
 import { PermissionRegistry } from "../../src/shared/permissions/permission.ts";
@@ -10,7 +11,11 @@ import type { InMemoryUserRepository } from "./fakes.ts";
 export const SUPER_ADMIN_ID = "00000000-0000-4000-8000-000000000001";
 
 export function testRegistry(): PermissionRegistry {
-  return new PermissionRegistry([...AUTH_PERMISSIONS, ...USERS_PERMISSIONS]);
+  return new PermissionRegistry([
+    ...AUTH_PERMISSIONS,
+    ...USERS_PERMISSIONS,
+    ...SETTINGS_PERMISSIONS,
+  ]);
 }
 
 /** Igual que la base real tras las migraciones: nace con el rol de sistema SUPER_ADMIN. */

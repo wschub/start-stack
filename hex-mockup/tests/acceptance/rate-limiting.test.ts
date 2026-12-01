@@ -16,6 +16,7 @@ import { UpdateUserProfile } from "../../src/modules/users/application/use-cases
 import { User } from "../../src/modules/users/domain/entities/user.entity.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
+import { registrationPolicy } from "../helpers/settings-fakes.ts";
 import { InMemoryRefreshTokenRepository } from "../helpers/session-fakes.ts";
 
 const ORIGIN = "https://app.example.com";
@@ -43,10 +44,11 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
     changePassword: OPEN,
     ...limits,
   };
+  const { policy } = registrationPolicy(true);
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
     changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher }),
-    registerUser: new RegisterUser({ users, hasher }),
+    registerUser: new RegisterUser({ users, hasher, policy }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess: new GetUserAccess({
@@ -55,7 +57,7 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
     }),
     accessTokens,
     users,
-    publicRegistration: true,
+    registrationPolicy: policy,
     refreshCookie,
     rateLimits,
   });

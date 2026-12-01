@@ -21,6 +21,7 @@ import { UpdateUserProfile } from "../../src/modules/users/application/use-cases
 import { User } from "../../src/modules/users/domain/entities/user.entity.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
+import { registrationPolicy } from "../helpers/settings-fakes.ts";
 import { InMemoryRefreshTokenRepository } from "../helpers/session-fakes.ts";
 
 const ORIGIN = "https://app.example.com";
@@ -50,10 +51,11 @@ function build(options: { publicRegistration?: boolean; limits?: Partial<AuthRat
     now,
   });
   const refreshCookie = { secure: false, sameSite: "strict" } as const;
+  const { policy } = registrationPolicy(options.publicRegistration ?? true);
   const authRouter = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
     changePassword: new ChangePassword({ users, refreshTokens: tokens, hasher, now }),
-    registerUser: new RegisterUser({ users, hasher }),
+    registerUser: new RegisterUser({ users, hasher, policy }),
     authenticateUser: new AuthenticateUser({ users, hasher }),
     issueSession,
     getUserAccess: new GetUserAccess({
@@ -62,7 +64,7 @@ function build(options: { publicRegistration?: boolean; limits?: Partial<AuthRat
     }),
     accessTokens,
     users,
-    publicRegistration: options.publicRegistration ?? true,
+    registrationPolicy: policy,
     refreshCookie,
     rateLimits: { ...DEFAULT_AUTH_RATE_LIMITS, ...options.limits },
   });
@@ -123,7 +125,7 @@ describe("GET /auth/config", () => {
     });
   });
 
-  it("refleja PUBLIC_REGISTRATION=false (y entonces /auth/register no existe)", async () => {
+  it("refleja el ajuste public_registration=false (y entonces /auth/register responde 404)", async () => {
     const { app } = build({ publicRegistration: false });
 
     const config = await request(app).get("/auth/config");

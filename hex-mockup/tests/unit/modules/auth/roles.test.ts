@@ -32,6 +32,8 @@ const ALL = [
   "users:read",
   "users:update",
   "users:manage",
+  "settings:read",
+  "settings:manage",
 ];
 
 async function codeOf(promise: Promise<unknown>): Promise<string> {

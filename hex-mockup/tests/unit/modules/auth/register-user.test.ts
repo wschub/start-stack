@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { RegisterUser } from "../../../../src/modules/auth/application/use-cases/register-user.use-case.ts";
 import { AppError } from "../../../../src/shared/errors/app-error.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../../../helpers/fakes.ts";
+import { registrationPolicy } from "../../../helpers/settings-fakes.ts";
 
 const input = {
   email: "Ana@Example.com",
@@ -18,7 +19,7 @@ describe("RegisterUser", () => {
   beforeEach(() => {
     users = new InMemoryUserRepository();
     hasher = new FakePasswordHasher();
-    register = new RegisterUser({ users, hasher });
+    register = new RegisterUser({ users, hasher, policy: registrationPolicy(true).policy });
   });
 
   it("el registro público no obliga a cambiar la contraseña (la eligió la propia persona)", async () => {

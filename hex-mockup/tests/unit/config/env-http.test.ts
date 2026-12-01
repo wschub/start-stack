@@ -17,8 +17,8 @@ function variablesOf(source: NodeJS.ProcessEnv): readonly string[] {
 }
 
 describe("PUBLIC_REGISTRATION", () => {
-  it("es true por defecto y acepta true o false", () => {
-    expect(loadEnv(valid).PUBLIC_REGISTRATION).toBe(true);
+  it("es opcional (sin definir no hay valor inicial: el ajuste vale false) y acepta true o false", () => {
+    expect(loadEnv(valid).PUBLIC_REGISTRATION).toBeUndefined();
     expect(loadEnv({ ...valid, PUBLIC_REGISTRATION: "false" }).PUBLIC_REGISTRATION).toBe(false);
     expect(loadEnv({ ...valid, PUBLIC_REGISTRATION: "true" }).PUBLIC_REGISTRATION).toBe(true);
   });
@@ -120,4 +120,22 @@ describe("recuperación de contraseña", () => {
       expect(variablesOf({ ...base, PASSWORD_RESET_URL: url })).toEqual(["PASSWORD_RESET_URL"]);
     },
   );
+});
+
+describe("SETTINGS_CACHE_TTL_SECONDS", () => {
+  it("vale 5 por defecto y acepta de 0 a 300", () => {
+    expect(loadEnv(valid).SETTINGS_CACHE_TTL_SECONDS).toBe(5);
+    expect(loadEnv({ ...valid, SETTINGS_CACHE_TTL_SECONDS: "0" }).SETTINGS_CACHE_TTL_SECONDS).toBe(
+      0,
+    );
+    expect(
+      loadEnv({ ...valid, SETTINGS_CACHE_TTL_SECONDS: "300" }).SETTINGS_CACHE_TTL_SECONDS,
+    ).toBe(300);
+  });
+
+  it.each(["-1", "301", "1.5", "abc"])("rechaza SETTINGS_CACHE_TTL_SECONDS=%j", (value) => {
+    expect(variablesOf({ ...valid, SETTINGS_CACHE_TTL_SECONDS: value })).toEqual([
+      "SETTINGS_CACHE_TTL_SECONDS",
+    ]);
+  });
 });

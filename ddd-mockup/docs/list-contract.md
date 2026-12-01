@@ -101,6 +101,16 @@ La lista blanca de cada recurso se declara junto a sus esquemas de entrada (`use
 - `PATCH /auth/me`: lo mismo, sobre el propio usuario.
 - `GET /auth/config` (público): `{ authProvider: "jwt" | "firebase", publicRegistration, passwordReset, passwordChange }`. Es lo
   que el frontend consulta para saber qué pantallas mostrar; en firebase `passwordReset` y `passwordChange` son `false`.
+- `GET /settings` (`settings:read`) → `{ data: [ajuste] }` (sin paginar: son pocos). Cada ajuste: `{ key, group, type, value,
+valueLabel?, default, source, label, description, options?, envVar?, warning?, updatedAt, updatedBy }`. `type` es
+  `boolean | string | number | enum | role` (`role`: `value` es el `publicId` de un rol o `null`, y `valueLabel` su nombre).
+  `source` es `db | env | default` (de dónde sale el valor vigente: BD → `.env` → default). `label` y `description` salen en
+  el idioma de `Accept-Language`. `warning` indica que el valor guardado dejó de cumplir sus reglas (p. ej. `ROLE_NOT_READ_ONLY`).
+  `PATCH /settings/:key` (`settings:manage`) `{ value }` → `200 { setting }`; clave desconocida `404 SETTING_NOT_FOUND`; valor
+  inválido `400` con `errors[{ field: "value", code }]` (`INVALID_SETTING_VALUE`, `UNKNOWN_ROLE`, `SYSTEM_ROLE_NOT_ALLOWED`,
+  `ROLE_NOT_READ_ONLY`). `DELETE /settings/:key` (`settings:manage`) quita el valor guardado y devuelve `200 { setting }`.
+  `public_registration` es un ajuste: `POST /auth/register` existe siempre y responde `404 REGISTRATION_DISABLED` si está
+  cerrado; `GET /auth/config` lo lee del mismo ajuste.
 - `POST /auth/password/change` (jwt): `{ currentPassword, newPassword }` → `200 { accessToken, tokenType, expiresIn }` y la
   cookie de refresh nueva. Cierra las demás sesiones. Errores `400` con `errors[{ field, code }]`: `INVALID_CURRENT_PASSWORD`
   (`currentPassword`), `SAME_PASSWORD` (`newPassword`) y `WEAK_PASSWORD`. Los access tokens emitidos antes del cambio (o

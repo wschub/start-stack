@@ -32,6 +32,9 @@ describe("flujo de autenticación completo (Postgres real, Argon2 real)", () => 
       JWT_ACCESS_SECRET: "0123456789abcdef0123456789abcdef-e2e",
       CORS_ORIGINS: ORIGIN,
       LOG_LEVEL: "silent",
+      // El registro nace cerrado: este flujo lo abre con el valor inicial de .env.
+      PUBLIC_REGISTRATION: "true",
+      SETTINGS_CACHE_TTL_SECONDS: "0",
     });
     const composed = composeApp(env, { passwordResetNotifier: notifier });
     app = composed.app;
