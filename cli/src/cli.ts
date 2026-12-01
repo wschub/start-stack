@@ -158,13 +158,7 @@ async function create(
   // La variante de autenticación va antes que los patrones: estos se insertan sobre sus archivos.
   if (options.auth === "firebase")
     template = applyVariant(template, "firebase", options.architecture);
-  await applyPatternsToTree(
-    template,
-    options.patterns,
-    options.architecture,
-    new Date(),
-    options.auth,
-  );
+  await applyPatternsToTree(template, options.patterns, options.architecture, new Date());
   const tree = renderProject(template, {
     name: options.name,
     architecture: options.architecture,

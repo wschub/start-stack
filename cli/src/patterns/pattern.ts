@@ -13,8 +13,6 @@ export interface PatternContext {
   /** Carpetas que ya hay en `prisma/migrations`, para que la nueva quede la última. */
   migrations: readonly string[];
   now: Date;
-  /** Cómo se identifica a los usuarios del proyecto. Por defecto, `jwt`. */
-  auth?: "jwt" | "firebase";
 }
 
 /** Algo que debe seguir existiendo en el proyecto para que el patrón funcione; lo revisa `doctor`. */

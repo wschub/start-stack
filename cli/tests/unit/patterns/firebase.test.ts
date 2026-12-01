@@ -8,79 +8,44 @@ const NOW = new Date("2026-11-30T10:00:00Z");
 const text = (tree: Tree, path: string) => tree.get(path)?.toString("utf8") ?? "";
 const count = (haystack: string, needle: string) => haystack.split(needle).length - 1;
 
-describe.each(supportedArchitectures("firebase", ARCHITECTURES))(
-  "patrones sobre la variante firebase: %s",
+describe.each(ARCHITECTURES)(
+  "los patrones no dependen de cómo se identifica a los usuarios: %s",
   (architecture) => {
-    const build = async (ids: ("outbox" | "cqrs")[], auth: "jwt" | "firebase" = "firebase") => {
-      const base = readTemplate(architecture);
-      const tree = auth === "firebase" ? applyVariant(base, "firebase", architecture) : base;
-      await applyPatternsToTree(tree, ids, architecture, NOW, auth);
-      return tree;
-    };
+    const variants = [
+      { auth: "jwt", build: () => readTemplate(architecture) },
+      ...(supportedArchitectures("firebase", ARCHITECTURES).includes(architecture)
+        ? [
+            {
+              auth: "firebase",
+              build: () => applyVariant(readTemplate(architecture), "firebase", architecture),
+            },
+          ]
+        : []),
+    ];
 
-    it("outbox: el worker usa scheduleEvery y main.ts lo importa una sola vez", async () => {
-      const main = text(await build(["outbox"]), "src/main.ts");
+    describe.each(variants)("$auth", ({ build }) => {
+      it("outbox trae su propia importación del planificador, una sola vez", async () => {
+        const tree = build();
+        await applyPatternsToTree(tree, ["outbox"], architecture, NOW);
+        const main = text(tree, "src/main.ts");
 
-      expect(main).toContain("scheduleEvery(");
-      expect(count(main, 'import { scheduleEvery } from "./shared/scheduler.ts"')).toBe(1);
-    });
+        expect(count(main, "scheduleEvery as scheduleOutboxWorker")).toBe(1);
+        expect(main).toContain("scheduleOutboxWorker(");
+      });
 
-    it("con jwt, outbox no duplica la importación que la plantilla ya trae", async () => {
-      const main = text(await build(["outbox"], "jwt"), "src/main.ts");
-
-      expect(count(main, 'import { scheduleEvery } from "./shared/scheduler.ts"')).toBe(1);
-    });
-
-    it("cqrs: las pruebas que trae el patrón no mencionan passwordHash ni publicId en el token", async () => {
-      const tree = await build(["outbox", "cqrs"]);
-      const offenders = [...tree.keys()]
-        .filter(
+      it("las pruebas de cqrs usan el helper de identidad y no mencionan passwordHash", async () => {
+        if (architecture === "mvc") return; // cqrs no aplica en MVC
+        const tree = build();
+        await applyPatternsToTree(tree, ["outbox", "cqrs"], architecture, NOW);
+        const tests = [...tree.keys()].filter(
           (path) =>
-            path.startsWith("tests/") && /user-summar|identity-events|read-model/.test(path),
-        )
-        .filter((path) => /passwordHash|access:\$\{user\.publicId\}/.test(text(tree, path)));
+            path.startsWith("tests/") && /user-summar|identity-events|composition-route/.test(path),
+        );
 
-      expect(offenders).toEqual([]);
-    });
-
-    it("cqrs: los usuarios de prueba se crean con uid único por correo", async () => {
-      const tree = await build(["outbox", "cqrs"]);
-      const acceptance = [...tree.keys()].find((path) =>
-        path.endsWith("tests/acceptance/user-summaries.test.ts"),
-      );
-
-      expect(text(tree, acceptance ?? "")).toContain("firebaseUid: `uid-${email}`");
-    });
-
-    it("cqrs: la prueba de la app compuesta usa el proveedor en memoria, no el login", async () => {
-      const tree = await build(["outbox", "cqrs"]);
-      const path = [...tree.keys()].find((file) =>
-        file.endsWith("composition-route-order.test.ts"),
-      );
-      const test = text(tree, path ?? "");
-
-      expect(test).toContain("new FakeIdentityProvider()");
-      expect(test).not.toMatch(/auth\/login|JWT_ACCESS_SECRET/);
-      expect([...tree.keys()].some((file) => file.includes("_firebase"))).toBe(false);
-    });
-
-    it("con jwt, cqrs conserva su prueba de la app compuesta con login", async () => {
-      const tree = await build(["outbox", "cqrs"], "jwt");
-      const path = [...tree.keys()].find((file) =>
-        file.endsWith("composition-route-order.test.ts"),
-      );
-
-      expect(text(tree, path ?? "")).toContain("/auth/login");
-      expect([...tree.keys()].some((file) => file.includes("_firebase"))).toBe(false);
-    });
-
-    it("con jwt, cqrs conserva sus pruebas tal cual", async () => {
-      const tree = await build(["outbox", "cqrs"], "jwt");
-      const acceptance = [...tree.keys()].find((path) =>
-        path.endsWith("tests/acceptance/user-summaries.test.ts"),
-      );
-
-      expect(text(tree, acceptance ?? "")).toContain('passwordHash: "x"');
+        expect(tests.length).toBeGreaterThan(0);
+        for (const path of tests)
+          expect(text(tree, path), path).not.toMatch(/passwordHash|access:\$\{/);
+      });
     });
   },
 );

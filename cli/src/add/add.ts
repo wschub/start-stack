@@ -140,12 +140,6 @@ export function manifestWith(
   return `${JSON.stringify(copy, null, 2)}\n`;
 }
 
-/** Estrategia de autenticación que declara el manifiesto; `jwt` si no dice nada (proyectos antiguos). */
-export function authOf(manifest: Manifest): "jwt" | "firebase" {
-  const auth = manifest.apps?.[0]?.["auth"] as { strategy?: unknown } | undefined;
-  return auth?.strategy === "firebase" ? "firebase" : "jwt";
-}
-
 /** `start-stack add module <nombre>`: crea un módulo (o contexto, o funcionalidad) completo y lo conecta. */
 export async function addModule(flags: AddFlags, deps: AddDeps): Promise<void> {
   const { manifest, architecture } = readManifest(deps.cwd);
@@ -163,7 +157,6 @@ export async function addModule(flags: AddFlags, deps: AddDeps): Promise<void> {
     entity: flags.entity,
     path: flags.path,
     fields: flags.fields,
-    auth: authOf(manifest),
   });
   const rendered = RENDERERS[architecture](spec);
   const plan = planChanges(rendered, (path) => readIfExists(deps.cwd, path));

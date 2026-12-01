@@ -22,7 +22,6 @@ export async function applyPatternsToTree(
   ids: readonly PatternId[],
   architecture: Architecture,
   now: Date,
-  auth: "jwt" | "firebase" = "jwt",
 ): Promise<void> {
   const text = (path: string): string | undefined => tree.get(path)?.toString("utf8");
 
@@ -31,7 +30,6 @@ export async function applyPatternsToTree(
       architecture,
       migrations: migrationsIn(tree.keys()),
       now,
-      auth,
     });
     const plan = planChanges(rendered, text);
 

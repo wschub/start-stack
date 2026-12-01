@@ -5,7 +5,6 @@ import { Role } from "../../src/modules/auth/domain/entities/role.ts";
 import { requireAuth } from "../../src/modules/auth/presentation/middlewares/require-auth.ts";
 import { createPermissionGuard } from "../../src/modules/auth/presentation/middlewares/require-permission.ts";
 import { GetUserAccess } from "../../src/modules/auth/application/use-cases/get-user-access.use-case.ts";
-import { User } from "../../src/modules/users/domain/entities/user.entity.ts";
 import { ListUserSummaries } from "../../src/modules/read-models/application/use-cases/list-user-summaries.use-case.ts";
 import type {
   UserChange,
@@ -15,6 +14,7 @@ import type {
 } from "../../src/modules/read-models/application/ports/user-summary-store.ts";
 import { createUserSummariesRouter } from "../../src/modules/read-models/presentation/routes/user-summaries.routes.ts";
 import { InMemoryUserRepository } from "../helpers/fakes.ts";
+import { bearerFor, makeUser } from "../helpers/identity.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
 import { FakeAccessTokenService } from "../helpers/session-fakes.ts";
 
@@ -59,12 +59,12 @@ async function build() {
     authorize: createPermissionGuard({ registry, getUserAccess }),
   });
   const userWith = async (email: string, permissions: string[]) => {
-    const user = User.create({ email, passwordHash: "x", firstName: "Ana", lastName: "Gómez" });
+    const user = makeUser({ email });
     await users.add(user);
     const role = Role.create({ name: `Rol de ${email.split("@")[0]}`, permissions });
     await roles.add(role);
     await roles.setUserRoles(user.publicId, [role.publicId]);
-    return `Bearer access:${user.publicId}`;
+    return bearerFor(user);
   };
   return { app: createApp({ routers: [router] }), userWith };
 }

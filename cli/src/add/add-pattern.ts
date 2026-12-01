@@ -6,7 +6,6 @@ import { patternById } from "../patterns/registry.ts";
 import { checkPatterns } from "../patterns/rules.ts";
 import {
   type AddDeps,
-  authOf,
   manifestWith,
   readIfExists,
   readManifest,
@@ -52,7 +51,6 @@ export async function addPattern(flags: AddPatternFlags, deps: AddDeps): Promise
       existingMigrations(deps.cwd).map((dir) => `prisma/migrations/${dir}/migration.sql`),
     ),
     now: new Date(),
-    auth: authOf(manifest),
   });
   const plan = planChanges(rendered, (path) => readIfExists(deps.cwd, path));
   plan.updated.set(

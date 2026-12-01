@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { User } from "../../../../src/contexts/identity/domain/aggregates/user.ts";
 import { PrismaUserRepository } from "../../../../src/contexts/identity/infrastructure/database/prisma-user.repository.ts";
+import { makeUser } from "../../../helpers/identity.ts";
 import { startTestDatabase, type TestDatabase } from "../../../helpers/postgres.ts";
 
 /**
@@ -29,12 +29,7 @@ describe("eventos de identity en el outbox (Postgres real)", () => {
 
   it("el alta anota user.registered con email, nombre, apellido y estado", async () => {
     await users.add(
-      User.create({
-        email: "ana@example.com",
-        passwordHash: "h",
-        firstName: "Ana",
-        lastName: "Gómez",
-      }),
+      makeUser({ firstName: "Ana" }),
     );
 
     const [row] = await db.prisma.outboxMessage.findMany({ where: { topic: "user.registered" } });
@@ -48,12 +43,7 @@ describe("eventos de identity en el outbox (Postgres real)", () => {
   });
 
   it("desactivar anota user.status_changed con el estado completo", async () => {
-    const ana = User.create({
-      email: "ana@example.com",
-      passwordHash: "h",
-      firstName: "Ana",
-      lastName: "Gómez",
-    });
+    const ana = makeUser({ firstName: "Ana" });
     await users.add(ana);
 
     const stored = await users.findByPublicId(ana.publicId);
@@ -73,22 +63,12 @@ describe("eventos de identity en el outbox (Postgres real)", () => {
   });
 
   it("si la escritura del usuario falla, no queda ningún evento en el outbox", async () => {
-    const ana = User.create({
-      email: "ana@example.com",
-      passwordHash: "h",
-      firstName: "Ana",
-      lastName: "Gómez",
-    });
+    const ana = makeUser({ firstName: "Ana" });
     await users.add(ana);
 
     await expect(
       users.add(
-        User.create({
-          email: "ana@example.com",
-          passwordHash: "h",
-          firstName: "Otra",
-          lastName: "Gómez",
-        }),
+        makeUser({ firstName: "Otra" }),
       ),
     ).rejects.toThrow();
 

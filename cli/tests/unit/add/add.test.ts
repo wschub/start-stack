@@ -26,39 +26,47 @@ async function create(architecture: string): Promise<void> {
   project = join(cwd, "shop");
 }
 
-describe("add module en un proyecto firebase", () => {
-  async function createFirebase(): Promise<void> {
-    const code = await main(
-      ["create", "shop", "-y", "--auth", "firebase", "--no-git", "--no-install"],
-      dependencies({ cwd }),
-    );
-    expect(code).toBe(0);
-    project = join(cwd, "shop");
-  }
-
-  it("las pruebas del módulo crean usuarios con uid de Firebase y usan el mismo helper de tokens", async () => {
-    await createFirebase();
-
-    const code = await main(["add", "module", "products"], dependencies({ cwd: project }));
-
-    expect(code).toBe(0);
-    const acceptance = readFileSync(join(project, "tests/acceptance/products.test.ts"), "utf8");
-    expect(acceptance).toContain("firebaseUid:");
-    expect(acceptance).toContain("access:${user.firebaseUid}");
-    expect(acceptance).not.toContain("passwordHash");
-    expect(acceptance).toContain("new FakeAccessTokenService()");
-  });
-
-  it("en un proyecto jwt sigue igual que siempre", async () => {
-    await create("hexagonal");
+describe.each(ARCHITECTURES)("las pruebas que genera add module en %s", (architecture) => {
+  it("usan solo el helper de identidad: nada de passwordHash ni de firebaseUid en la plantilla", async () => {
+    await create(architecture);
 
     await main(["add", "module", "products"], dependencies({ cwd: project }));
 
     const acceptance = readFileSync(join(project, "tests/acceptance/products.test.ts"), "utf8");
-    expect(acceptance).toContain('passwordHash: "x"');
-    expect(acceptance).toContain("access:${user.publicId}");
+    expect(acceptance).toContain('import { bearerFor, makeUser } from "../helpers/identity.ts"');
+    expect(acceptance).toContain("makeUser({ email })");
+    expect(acceptance).toContain("bearerFor(user)");
+    expect(acceptance).not.toMatch(/passwordHash|firebaseUid|User\.create|access:/);
+    expect(existsSync(join(project, "tests/helpers/identity.ts"))).toBe(true);
+  });
+
+  it("son idénticas en un proyecto firebase (lo que cambia es el helper de la capa)", async () => {
+    await create(architecture);
+    const jwt = await generatedAcceptance();
+    rmSync(project, { recursive: true, force: true });
+    const code = await main(
+      [
+        "create",
+        "shop",
+        "-y",
+        "--auth",
+        "firebase",
+        "--architecture",
+        architecture,
+        "--no-git",
+        "--no-install",
+      ],
+      dependencies({ cwd }),
+    );
+    if (code !== 0) return; // la arquitectura todavía no tiene la capa firebase
+    expect(await generatedAcceptance()).toBe(jwt);
   });
 });
+
+async function generatedAcceptance(): Promise<string> {
+  await main(["add", "module", "products"], dependencies({ cwd: project }));
+  return readFileSync(join(project, "tests/acceptance/products.test.ts"), "utf8");
+}
 
 describe.each(ARCHITECTURES)("add module en %s", (architecture) => {
   it("crea los archivos, conecta la composición y anota el manifiesto", async () => {

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaUserSummaryStore } from "../../../../src/contexts/identity/infrastructure/database/prisma-user-summary-store.ts";
+import { userRow } from "../../../helpers/identity.ts";
 import { startTestDatabase, type TestDatabase } from "../../../helpers/postgres.ts";
 
 const ANA = "11111111-1111-4111-8111-111111111111";
@@ -107,10 +108,7 @@ describe("PrismaUserSummaryStore (Postgres real)", () => {
     await db.prisma.user.create({
       data: {
         publicId: LUIS,
-        email: "previo@example.com",
-        passwordHash: "x",
-        firstName: "Luis",
-        lastName: "Pérez",
+        ...userRow({ email: "previo@example.com", firstName: "Luis", lastName: "Pérez" }),
       },
     });
     const migrations = join(process.cwd(), "prisma", "migrations");

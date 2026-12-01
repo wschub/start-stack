@@ -19,6 +19,14 @@ interface Layout {
 
 const CLIENT = "src/generated/prisma/client.ts";
 
+/** Dónde está el planificador que importa `main.ts`, por arquitectura. */
+const SCHEDULER: Record<Architecture, string> = {
+  hexagonal: "./shared/scheduler.ts",
+  ddd: "./shared/scheduler.ts",
+  clean: "./frameworks/scheduler.ts",
+  mvc: "./lib/scheduler.ts",
+};
+
 const LAYOUTS: Record<Architecture, Layout> = {
   hexagonal: {
     ports: "src/modules/messaging/application/ports",
@@ -949,15 +957,19 @@ function render(context: PatternContext): Rendered {
       lines: [`    unitOfWork,`, `    messageBroker,`, `    dispatchOutbox,`],
     },
     {
+      // El patrón trae su propia importación: no depende de lo que `main.ts` ya importe.
+      path: "src/main.ts",
+      marker: "imports",
+      lines: [
+        `import { scheduleEvery as scheduleOutboxWorker } from "${SCHEDULER[context.architecture]}";`,
+      ],
+    },
+    {
       path: "src/main.ts",
       marker: "workers",
       lines: [
-        // La variante firebase no tiene tareas periódicas propias y su main.ts no importa el planificador.
-        ...(context.auth === "firebase"
-          ? [`import { scheduleEvery } from "./shared/scheduler.ts";`, ``]
-          : []),
         `const outboxWorker = env.OUTBOX_WORKER`,
-        `  ? scheduleEvery(`,
+        `  ? scheduleOutboxWorker(`,
         `      env.OUTBOX_POLL_INTERVAL_MS,`,
         `      async () => {`,
         `        const result = await composed.dispatchOutbox.execute();`,

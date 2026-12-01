@@ -492,8 +492,8 @@ import type { ProductRepository } from "../../src/modules/products/domain/reposi
 import { createProductsRouter } from "../../src/modules/products/presentation/routes/products.routes.ts";
 import { PRODUCTS_PERMISSIONS } from "../../src/modules/products/application/permissions.ts";
 import { PermissionRegistry } from "../../src/shared/permissions/permission.ts";
-import { User } from "../../src/modules/users/domain/entities/user.entity.ts";
 import { InMemoryUserRepository } from "../helpers/fakes.ts";
+import { bearerFor, makeUser } from "../helpers/identity.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
 import { FakeAccessTokenService } from "../helpers/session-fakes.ts";
 
@@ -524,18 +524,12 @@ async function build() {
 
   /** Crea un usuario con un rol hecho a medida y devuelve su cabecera de autenticación. */
   const userWith = async (email: string, permissions: string[]) => {
-    const user = User.create({
-      email,
-      firebaseUid: `uid-${email}`,
-      authProvider: "password",
-      firstName: "Ana",
-      lastName: "Gómez",
-    });
+    const user = makeUser({ email });
     await users.add(user);
     const role = Role.create({ name: `Rol de ${email.split("@")[0]}`, permissions });
     await roles.add(role);
     await roles.setUserRoles(user.publicId, [role.publicId]);
-    return `Bearer access:${user.firebaseUid}`;
+    return bearerFor(user);
   };
 
   return { app: createApp({ routers: [router] }), userWith };

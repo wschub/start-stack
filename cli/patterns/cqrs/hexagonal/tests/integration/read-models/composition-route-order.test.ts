@@ -1,10 +1,7 @@
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { composeApp } from "../../../src/composition.ts";
-import { loadEnv } from "../../../src/config/env.ts";
+import { composeTestApp, superAdminAuth } from "../../helpers/identity.ts";
 import { startTestDatabase, type TestDatabase } from "../../helpers/postgres.ts";
-
-const PASSWORD = "una-clave-bastante-larga";
 
 /**
  * La app compuesta, como arranca en producción: `GET /users/summaries` tiene que llegar a su propia ruta y no a
@@ -12,18 +9,11 @@ const PASSWORD = "una-clave-bastante-larga";
  */
 describe("GET /users/summaries con la app compuesta (Postgres real)", () => {
   let db: TestDatabase;
-  let composed: ReturnType<typeof composeApp>;
+  let composed: ReturnType<typeof composeTestApp>;
 
   beforeAll(async () => {
     db = await startTestDatabase();
-    composed = composeApp(
-      loadEnv({
-        NODE_ENV: "test",
-        DATABASE_URL: db.url,
-        JWT_ACCESS_SECRET: "0123456789abcdef0123456789abcdef-summaries",
-        LOG_LEVEL: "silent",
-      }),
-    );
+    composed = composeTestApp(db.url);
   });
 
   afterAll(async () => {
@@ -32,17 +22,7 @@ describe("GET /users/summaries con la app compuesta (Postgres real)", () => {
   });
 
   it("con permiso responde la lista del modelo de lectura, no el detalle de un usuario", async () => {
-    await composed.createSuperAdmin.execute({
-      email: "root@example.com",
-      password: PASSWORD,
-      firstName: "Root",
-      lastName: "Admin",
-    });
-    const login = await request(composed.app)
-      .post("/auth/login")
-      .send({ email: "root@example.com", password: PASSWORD });
-    expect(login.status).toBe(200);
-    const auth = `Bearer ${login.body.accessToken}`;
+    const auth = await superAdminAuth(composed, db);
 
     const list = await request(composed.app).get("/users/summaries").set("Authorization", auth);
 

@@ -17,8 +17,6 @@ export interface ModuleSpec {
   /** Ruta HTTP: `/orders`. Por defecto, el nombre del módulo. */
   path: string;
   fields: Field[];
-  /** Cómo se identifica a los usuarios del proyecto: cambia cómo las pruebas generadas crean usuarios. */
-  auth: "jwt" | "firebase";
 }
 
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -101,7 +99,6 @@ export function buildSpec(input: {
   entity?: string | undefined;
   path?: string | undefined;
   fields: readonly string[];
-  auth?: "jwt" | "firebase" | undefined;
 }): ModuleSpec {
   assertKebab(input.module, "module name");
   if (RESERVED_MODULES.has(input.module)) {
@@ -121,7 +118,7 @@ export function buildSpec(input: {
     if (seen.has(field.name)) throw new UserError(`The field "${field.name}" is repeated.`);
     seen.add(field.name);
   }
-  return { module: input.module, entity, path, fields, auth: input.auth ?? "jwt" };
+  return { module: input.module, entity, path, fields };
 }
 
 const words = (kebab: string): string[] => kebab.split("-");
@@ -234,23 +231,4 @@ export function sampleObject(spec: ModuleSpec, overrides: Record<string, string>
 /** Primer campo con un valor que solo rechaza la entidad, para las pruebas generadas. */
 export function rejectableField(spec: ModuleSpec): Field | undefined {
   return spec.fields.find((field) => TYPES[field.type].invalidSample !== undefined);
-}
-
-/**
- * Las dos únicas líneas de las pruebas generadas que dependen de cómo se identifica a los usuarios: cómo
- * se crea uno y cómo se escribe su cabecera de autenticación. El resto del módulo es igual en `jwt` y en
- * `firebase`, y el doble de pruebas (`FakeAccessTokenService`) tiene la misma forma en las dos.
- */
-export function testUserSource(spec: ModuleSpec): { create: string; bearer: string } {
-  if (spec.auth === "firebase") {
-    return {
-      create:
-        'User.create({ email, firebaseUid: `uid-${email}`, authProvider: "password", firstName: "Ana", lastName: "Gómez" })',
-      bearer: "`Bearer access:${user.firebaseUid}`",
-    };
-  }
-  return {
-    create: 'User.create({ email, passwordHash: "x", firstName: "Ana", lastName: "Gómez" })',
-    bearer: "`Bearer access:${user.publicId}`",
-  };
 }

@@ -19,7 +19,6 @@ import {
   errorCode,
   type ModuleSpec,
   namesOf,
-  testUserSource,
   rejectableField,
   sampleObject,
   TYPES,
@@ -28,7 +27,6 @@ import {
 /** Funcionalidad nueva en Clean Architecture: una pieza en cada capa, con los nombres del libro. */
 export function renderClean(spec: ModuleSpec): Rendered {
   const names = namesOf(spec);
-  const testUser = testUserSource(spec);
   const {
     module: m,
     entity,
@@ -273,7 +271,6 @@ export function renderClean(spec: ModuleSpec): Rendered {
       `import request from "supertest";`,
       `import { describe, expect, it } from "vitest";`,
       `import { Role } from "../../src/entities/role.ts";`,
-      `import { User } from "../../src/entities/user.ts";`,
       `import { createApp } from "../../src/frameworks/express/app.ts";`,
       `import { create${M}Router } from "../../src/frameworks/express/routes/${m}.routes.ts";`,
       `import { GetUserAccess } from "../../src/use-cases/auth/get-user-access.use-case.ts";`,
@@ -282,6 +279,7 @@ export function renderClean(spec: ModuleSpec): Rendered {
       `import { ${names.MODULE_UPPER}_PERMISSIONS } from "../../src/use-cases/${m}/permissions.ts";`,
       `import { PermissionRegistry } from "../../src/use-cases/permissions/permission.ts";`,
       `import { InMemoryUserRepository } from "../helpers/fakes.ts";`,
+      `import { bearerFor, makeUser } from "../helpers/identity.ts";`,
       `import { testAuthenticate, testAuthorize } from "../helpers/http-fakes.ts";`,
       `import { InMemory${E}Repository } from "../helpers/${m}-fakes.ts";`,
       `import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";`,
@@ -306,12 +304,12 @@ export function renderClean(spec: ModuleSpec): Rendered {
       ``,
       `  /** Crea un usuario con un rol hecho a medida y devuelve su cabecera de autenticación. */`,
       `  const userWith = async (email: string, permissions: string[]) => {`,
-      `    const user = ${testUser.create};`,
+      `    const user = makeUser({ email });`,
       `    await users.add(user);`,
       `    const role = Role.create({ name: \`Rol de \${email.split("@")[0]}\`, permissions });`,
       `    await roles.add(role);`,
       `    await roles.setUserRoles(user.publicId, [role.publicId]);`,
-      `    return ${testUser.bearer};`,
+      `    return bearerFor(user);`,
       `  };`,
       ``,
       `  return { app: createApp({ routers: [router] }), userWith };`,

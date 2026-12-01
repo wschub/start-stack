@@ -20,7 +20,6 @@ import {
   errorCode,
   type ModuleSpec,
   namesOf,
-  testUserSource,
   rejectableField,
   sampleObject,
   TYPES,
@@ -29,7 +28,6 @@ import {
 /** Módulo nuevo en la arquitectura hexagonal: `src/modules/<módulo>/` con sus cuatro capas. */
 export function renderHexagonal(spec: ModuleSpec): Rendered {
   const names = namesOf(spec);
-  const testUser = testUserSource(spec);
   const { module: m, entity, EntityPascal: E, ModulePascal: M, entityCamel: e } = names;
   const base = `src/modules/${m}`;
   const files = new Map<string, string>();
@@ -203,9 +201,9 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
       `import { Create${E} } from "../../src/modules/${m}/application/use-cases/create-${entity}.use-case.ts";`,
       `import { List${M} } from "../../src/modules/${m}/application/use-cases/list-${m}.use-case.ts";`,
       `import { create${M}Router } from "../../src/modules/${m}/presentation/routes/${m}.routes.ts";`,
-      `import { User } from "../../src/modules/users/domain/entities/user.entity.ts";`,
       `import { PermissionRegistry } from "../../src/shared/permissions/permission.ts";`,
       `import { InMemoryUserRepository } from "../helpers/fakes.ts";`,
+      `import { bearerFor, makeUser } from "../helpers/identity.ts";`,
       `import { InMemory${E}Repository } from "../helpers/${m}-fakes.ts";`,
       `import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";`,
       `import { FakeAccessTokenService } from "../helpers/session-fakes.ts";`,
@@ -230,12 +228,12 @@ export function renderHexagonal(spec: ModuleSpec): Rendered {
       ``,
       `  /** Crea un usuario con un rol hecho a medida y devuelve su cabecera de autenticación. */`,
       `  const userWith = async (email: string, permissions: string[]) => {`,
-      `    const user = ${testUser.create};`,
+      `    const user = makeUser({ email });`,
       `    await users.add(user);`,
       `    const role = Role.create({ name: \`Rol de \${email.split("@")[0]}\`, permissions });`,
       `    await roles.add(role);`,
       `    await roles.setUserRoles(user.publicId, [role.publicId]);`,
-      `    return ${testUser.bearer};`,
+      `    return bearerFor(user);`,
       `  };`,
       ``,
       `  return { app: createApp({ routers: [router] }), userWith };`,

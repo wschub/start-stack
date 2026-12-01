@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 import { composeApp } from "./composition.ts";
 import { type Env, EnvError, loadEnv } from "./config/env.ts";
 import { startServer } from "./shared/http/start-server.ts";
+// start-stack:imports
 
 function readEnv(): Env {
   try {

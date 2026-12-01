@@ -4,7 +4,6 @@ import { createApp } from "../../src/frameworks/express/app.ts";
 import { Role } from "../../src/entities/role.ts";
 import { testAuthenticate, testAuthorize } from "../helpers/http-fakes.ts";
 import { GetUserAccess } from "../../src/use-cases/auth/get-user-access.use-case.ts";
-import { User } from "../../src/entities/user.ts";
 import { ListUserSummaries } from "../../src/use-cases/read-models/list-user-summaries.use-case.ts";
 import type {
   UserChange,
@@ -14,6 +13,7 @@ import type {
 } from "../../src/use-cases/read-models/ports/user-summary-store.ts";
 import { createUserSummariesRouter } from "../../src/frameworks/express/routes/user-summaries.routes.ts";
 import { InMemoryUserRepository } from "../helpers/fakes.ts";
+import { bearerFor, makeUser } from "../helpers/identity.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
 
 /** Almacén de prueba con dos usuarios, que filtra por texto y pagina como el de producción. */
@@ -57,12 +57,12 @@ async function build() {
     authorize: testAuthorize(registry, getUserAccess),
   });
   const userWith = async (email: string, permissions: string[]) => {
-    const user = User.create({ email, passwordHash: "x", firstName: "Ana", lastName: "Gómez" });
+    const user = makeUser({ email });
     await users.add(user);
     const role = Role.create({ name: `Rol de ${email.split("@")[0]}`, permissions });
     await roles.add(role);
     await roles.setUserRoles(user.publicId, [role.publicId]);
-    return `Bearer access:${user.publicId}`;
+    return bearerFor(user);
   };
   return { app: createApp({ routers: [router] }), userWith };
 }

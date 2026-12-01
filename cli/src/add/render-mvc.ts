@@ -13,7 +13,6 @@ import {
   errorCode,
   type ModuleSpec,
   namesOf,
-  testUserSource,
   rejectableField,
   sampleObject,
   TYPES,
@@ -26,7 +25,6 @@ import {
  */
 export function renderMvc(spec: ModuleSpec): Rendered {
   const names = namesOf(spec);
-  const testUser = testUserSource(spec);
   const {
     module: m,
     entity,
@@ -262,7 +260,6 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       `import { describe, expect, it } from "vitest";`,
       `import { createApp } from "../../src/app.ts";`,
       `import { Role } from "../../src/data/models/role.ts";`,
-      `import { User } from "../../src/data/models/user.entity.ts";`,
       `import { PermissionRegistry } from "../../src/lib/permissions/permission.ts";`,
       `import { AUTH_PERMISSIONS } from "../../src/permissions/auth.ts";`,
       `import { USERS_PERMISSIONS } from "../../src/permissions/users.ts";`,
@@ -272,6 +269,7 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       `import { create${M}Service } from "../../src/services/${m}.service.ts";`,
       `import { createRolesService } from "../../src/services/roles.service.ts";`,
       `import { wire } from "../helpers/wire.ts";`,
+      `import { bearerFor, makeUser } from "../helpers/identity.ts";`,
       `import { InMemory${E}Repository } from "../helpers/${entity}-fakes.ts";`,
       ``,
       `async function build() {`,
@@ -291,12 +289,12 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       ``,
       `  /** Crea un usuario con un rol hecho a medida y devuelve su cabecera de autenticación. */`,
       `  const userWith = async (email: string, permissions: string[]) => {`,
-      `    const user = ${testUser.create};`,
+      `    const user = makeUser({ email });`,
       `    await w.users.add(user);`,
       `    const role = Role.create({ name: \`Rol de \${email.split("@")[0]}\`, permissions });`,
       `    await w.roles.add(role);`,
       `    await w.roles.setUserRoles(user.publicId, [role.publicId]);`,
-      `    return ${testUser.bearer};`,
+      `    return bearerFor(user);`,
       `  };`,
       ``,
       `  return { app: createApp({ routers: [router] }), userWith };`,
