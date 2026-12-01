@@ -952,6 +952,10 @@ function render(context: PatternContext): Rendered {
       path: "src/main.ts",
       marker: "workers",
       lines: [
+        // La variante firebase no tiene tareas periódicas propias y su main.ts no importa el planificador.
+        ...(context.auth === "firebase"
+          ? [`import { scheduleEvery } from "./shared/scheduler.ts";`, ``]
+          : []),
         `const outboxWorker = env.OUTBOX_WORKER`,
         `  ? scheduleEvery(`,
         `      env.OUTBOX_POLL_INTERVAL_MS,`,

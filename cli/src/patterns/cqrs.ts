@@ -1,3 +1,4 @@
+import { adaptTestFixtures } from "../variants/fixtures.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { Edit, Rendered } from "../add/common.ts";
@@ -199,17 +200,27 @@ const DDD: Wiring = {
 const WIRING: Partial<Record<Architecture, Wiring>> = { hexagonal: HEX, clean: CLEAN, ddd: DDD };
 
 /** Archivos estáticos del patrón para una arquitectura, con sus rutas dentro del proyecto. */
-function staticFiles(architecture: Architecture): Map<string, string> {
+function staticFiles(architecture: Architecture, auth: "jwt" | "firebase"): Map<string, string> {
   const root = join(CLI_ROOT, "patterns", "cqrs", architecture);
   const files = new Map<string, string>();
+  const overrides = new Map<string, string>();
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir)) {
       const full = join(dir, entry);
-      if (statSync(full).isDirectory()) walk(full);
-      else files.set(relative(root, full).split(sep).join("/"), readFileSync(full, "utf8"));
+      if (statSync(full).isDirectory()) {
+        walk(full);
+        continue;
+      }
+      const path = relative(root, full).split(sep).join("/");
+      const content = readFileSync(full, "utf8");
+      // `_firebase/<ruta>` sustituye a `<ruta>` en la variante firebase (pruebas que dependen del login) y
+      // no se copia en ninguna otra.
+      if (path.startsWith("_firebase/")) overrides.set(path.slice("_firebase/".length), content);
+      else files.set(path, path.startsWith("tests/") ? adaptTestFixtures(content, auth) : content);
     }
   };
   walk(root);
+  if (auth === "firebase") for (const [path, content] of overrides) files.set(path, content);
   return files;
 }
 
@@ -222,7 +233,7 @@ function sharedDocs(): Map<string, string> {
 function render(context: PatternContext): Rendered {
   const wiring = WIRING[context.architecture];
   if (wiring === undefined) throw new Error(`cqrs is not available for ${context.architecture}`);
-  const files = staticFiles(context.architecture);
+  const files = staticFiles(context.architecture, context.auth ?? "jwt");
   // La guía es común a las tres arquitecturas: se copia tal cual a docs/ del proyecto.
   for (const [name, content] of sharedDocs()) files.set(`docs/${name}`, content);
   const migration = migrationName(context.migrations, context.now, "add_user_summaries");

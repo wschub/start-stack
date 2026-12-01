@@ -22,6 +22,7 @@ import {
   type ModuleSpec,
   type Names,
   namesOf,
+  testUserSource,
   rejectableField,
   sampleObject,
   TYPES,
@@ -113,6 +114,7 @@ function aggregateFile(spec: ModuleSpec, names: Names): string {
 /** Contexto nuevo en DDD: `src/contexts/<módulo>/` con su agregado, comando, consulta y evento. */
 export function renderDdd(spec: ModuleSpec): Rendered {
   const names = namesOf(spec);
+  const testUser = testUserSource(spec);
   const {
     module: m,
     entity,
@@ -359,12 +361,12 @@ export function renderDdd(spec: ModuleSpec): Rendered {
       ``,
       `  /** Crea un usuario con un rol hecho a medida y devuelve su cabecera de autenticación. */`,
       `  const userWith = async (email: string, permissions: string[]) => {`,
-      `    const user = User.create({ email, passwordHash: "x", firstName: "Ana", lastName: "Gómez" });`,
+      `    const user = ${testUser.create};`,
       `    await users.add(user);`,
       `    const role = Role.create({ name: \`Rol de \${email.split("@")[0]}\`, permissions });`,
       `    await roles.add(role);`,
       `    await roles.setUserRoles(user.publicId, [role.publicId]);`,
-      `    return \`Bearer access:\${user.publicId}\`;`,
+      `    return ${testUser.bearer};`,
       `  };`,
       ``,
       `  return { app: createApp({ routers: [router] }), userWith };`,

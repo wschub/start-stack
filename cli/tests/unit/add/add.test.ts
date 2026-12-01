@@ -26,6 +26,40 @@ async function create(architecture: string): Promise<void> {
   project = join(cwd, "shop");
 }
 
+describe("add module en un proyecto firebase", () => {
+  async function createFirebase(): Promise<void> {
+    const code = await main(
+      ["create", "shop", "-y", "--auth", "firebase", "--no-git", "--no-install"],
+      dependencies({ cwd }),
+    );
+    expect(code).toBe(0);
+    project = join(cwd, "shop");
+  }
+
+  it("las pruebas del módulo crean usuarios con uid de Firebase y usan el mismo helper de tokens", async () => {
+    await createFirebase();
+
+    const code = await main(["add", "module", "products"], dependencies({ cwd: project }));
+
+    expect(code).toBe(0);
+    const acceptance = readFileSync(join(project, "tests/acceptance/products.test.ts"), "utf8");
+    expect(acceptance).toContain("firebaseUid:");
+    expect(acceptance).toContain("access:${user.firebaseUid}");
+    expect(acceptance).not.toContain("passwordHash");
+    expect(acceptance).toContain("new FakeAccessTokenService()");
+  });
+
+  it("en un proyecto jwt sigue igual que siempre", async () => {
+    await create("hexagonal");
+
+    await main(["add", "module", "products"], dependencies({ cwd: project }));
+
+    const acceptance = readFileSync(join(project, "tests/acceptance/products.test.ts"), "utf8");
+    expect(acceptance).toContain('passwordHash: "x"');
+    expect(acceptance).toContain("access:${user.publicId}");
+  });
+});
+
 describe.each(ARCHITECTURES)("add module en %s", (architecture) => {
   it("crea los archivos, conecta la composición y anota el manifiesto", async () => {
     await create(architecture);

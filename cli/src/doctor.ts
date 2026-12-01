@@ -8,6 +8,7 @@ import { PATTERNS } from "./patterns/registry.ts";
 import { checkPatterns } from "./patterns/rules.ts";
 import { ARCHITECTURES, type Architecture } from "./registry.ts";
 import type { Ui } from "./ui.ts";
+import { firebaseChecks } from "./variants/firebase.ts";
 
 export interface Finding {
   level: "error" | "warning";
@@ -164,6 +165,17 @@ export function diagnose(cwd: string): Finding[] {
       const content = read(cwd, check.path);
       if (content === undefined || !content.includes(check.includes)) {
         error(`${id}: ${check.message} (${check.path}).`);
+      }
+    }
+  }
+
+  // 5. La autenticación del manifiesto: Firebase debe seguir conectado
+  const auth = app["auth"] as { strategy?: unknown } | undefined;
+  if (auth?.strategy === "firebase") {
+    for (const check of firebaseChecks(architecture)) {
+      const content = read(cwd, check.path);
+      if (content === undefined || !content.includes(check.includes)) {
+        error(`auth (firebase): ${check.message} (${check.path}).`);
       }
     }
   }

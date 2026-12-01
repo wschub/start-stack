@@ -13,6 +13,7 @@ import {
   errorCode,
   type ModuleSpec,
   namesOf,
+  testUserSource,
   rejectableField,
   sampleObject,
   TYPES,
@@ -25,6 +26,7 @@ import {
  */
 export function renderMvc(spec: ModuleSpec): Rendered {
   const names = namesOf(spec);
+  const testUser = testUserSource(spec);
   const {
     module: m,
     entity,
@@ -289,12 +291,12 @@ export function renderMvc(spec: ModuleSpec): Rendered {
       ``,
       `  /** Crea un usuario con un rol hecho a medida y devuelve su cabecera de autenticación. */`,
       `  const userWith = async (email: string, permissions: string[]) => {`,
-      `    const user = User.create({ email, passwordHash: "x", firstName: "Ana", lastName: "Gómez" });`,
+      `    const user = ${testUser.create};`,
       `    await w.users.add(user);`,
       `    const role = Role.create({ name: \`Rol de \${email.split("@")[0]}\`, permissions });`,
       `    await w.roles.add(role);`,
       `    await w.roles.setUserRoles(user.publicId, [role.publicId]);`,
-      `    return \`Bearer access:\${user.publicId}\`;`,
+      `    return ${testUser.bearer};`,
       `  };`,
       ``,
       `  return { app: createApp({ routers: [router] }), userWith };`,

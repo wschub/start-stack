@@ -170,3 +170,64 @@ describe.each(ARCHITECTURES)("doctor valida el manifiesto de patrones en %s", (a
     ]);
   });
 });
+
+describe("doctor en un proyecto firebase", () => {
+  async function createFirebase(): Promise<void> {
+    await main(
+      ["create", "shop", "-y", "--auth", "firebase", "--no-git", "--no-install"],
+      dependencies({ cwd }),
+    );
+    project = join(cwd, "shop");
+  }
+
+  const messages = () => diagnose(project).map((finding) => finding.message);
+
+  it("un proyecto recién generado no tiene problemas ni avisos", async () => {
+    await createFirebase();
+
+    expect(diagnose(project)).toEqual([]);
+  });
+
+  it("avisa si falta el adaptador de Firebase", async () => {
+    await createFirebase();
+    rmSync(join(project, "src/modules/auth/infrastructure/identity/firebase-identity-provider.ts"));
+
+    expect(messages()).toEqual([expect.stringContaining("Firebase adapter")]);
+  });
+
+  it("avisa si la composición ya no conecta Firebase", async () => {
+    await createFirebase();
+    const path = join(project, "src/composition.ts");
+    writeFileSync(path, readFileSync(path, "utf8").replaceAll("FirebaseIdentityProvider", "Otro"));
+
+    expect(messages().join("\n")).toContain("src/composition.ts");
+  });
+
+  it("avisa si falta firebase-admin en package.json o las variables en .env.example", async () => {
+    await createFirebase();
+    const pkg = join(project, "package.json");
+    writeFileSync(pkg, readFileSync(pkg, "utf8").replace('"firebase-admin"', '"otra-cosa"'));
+    const example = join(project, ".env.example");
+    writeFileSync(example, readFileSync(example, "utf8").replace("FIREBASE_PROJECT_ID", "X"));
+
+    const found = messages().join("\n");
+
+    expect(found).toContain("firebase-admin");
+    expect(found).toContain("FIREBASE_* variables are not documented");
+  });
+
+  it("un proyecto jwt no se revisa con las reglas de Firebase", async () => {
+    await createWithModule("hexagonal");
+
+    expect(messages().join("\n")).not.toMatch(/firebase/i);
+  });
+
+  it("add module sobre un proyecto firebase deja solo el aviso de la migración", async () => {
+    await createFirebase();
+    await main(["add", "module", "products"], dependencies({ cwd: project }));
+
+    expect(messages()).toEqual([
+      expect.stringContaining('no migration creates the table "products"'),
+    ]);
+  });
+});

@@ -27,7 +27,12 @@ describe("buildSpec", () => {
       entity: "products",
       path: "products",
       fields: [{ name: "name", type: "string" }],
+      auth: "jwt",
     });
+  });
+
+  it("recuerda la estrategia de autenticación del proyecto", () => {
+    expect(buildSpec({ module: "products", fields: [], auth: "firebase" }).auth).toBe("firebase");
   });
 
   it.each(["Products", "order_items", "-a", "a--b", "auth", "users", "x".repeat(41)])(
