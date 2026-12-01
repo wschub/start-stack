@@ -28,9 +28,7 @@ describe("eventos de identity en el outbox (Postgres real)", () => {
   });
 
   it("el alta anota user.registered con email, nombre, apellido y estado", async () => {
-    await users.add(
-      makeUser({ firstName: "Ana" }),
-    );
+    await users.add(makeUser({ firstName: "Ana" }));
 
     const [row] = await db.prisma.outboxMessage.findMany({ where: { topic: "user.registered" } });
     expect(row?.payload).toMatchObject({
@@ -66,11 +64,7 @@ describe("eventos de identity en el outbox (Postgres real)", () => {
     const ana = makeUser({ firstName: "Ana" });
     await users.add(ana);
 
-    await expect(
-      users.add(
-        makeUser({ firstName: "Otra" }),
-      ),
-    ).rejects.toThrow();
+    await expect(users.add(makeUser({ firstName: "Otra" }))).rejects.toThrow();
 
     expect(await db.prisma.outboxMessage.count({ where: { topic: "user.registered" } })).toBe(1);
   });

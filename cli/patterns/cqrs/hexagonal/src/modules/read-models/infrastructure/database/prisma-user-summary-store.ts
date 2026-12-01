@@ -1,10 +1,11 @@
-import type { PrismaClient } from "../../../../generated/prisma/client.ts";
+import type { Prisma, PrismaClient } from "../../../../generated/prisma/client.ts";
+import { escapeLike } from "../../../../shared/database/escape-like.ts";
+import type { ListQuery } from "../../../../shared/pagination.ts";
 import type {
   ProjectionOutcome,
   UserChange,
   UserSummary,
   UserSummaryPage,
-  UserSummaryPageQuery,
   UserSummaryStore,
 } from "../../application/ports/user-summary-store.ts";
 
@@ -59,17 +60,15 @@ export class PrismaUserSummaryStore implements UserSummaryStore {
     });
   }
 
-  async list(query: UserSummaryPageQuery): Promise<UserSummaryPage> {
-    const contains = query.search
-      ? { contains: query.search, mode: "insensitive" as const }
-      : undefined;
-    const where = contains
-      ? { OR: [{ email: contains }, { firstName: contains }, { lastName: contains }] }
-      : {};
+  async list(query: ListQuery): Promise<UserSummaryPage> {
+    const where = toWhere(query);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.userSummary.findMany({
         where,
-        orderBy: { email: "asc" },
+        orderBy: [
+          ...query.sort.map(({ field, direction }) => ({ [field]: direction })),
+          { publicId: "asc" },
+        ],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
@@ -84,4 +83,16 @@ export class PrismaUserSummaryStore implements UserSummaryStore {
     }));
     return { items, total };
   }
+}
+
+/** `q` busca en correo, nombre y apellido (sin distinguir mayúsculas, con `%` y `_` literales). */
+function toWhere(query: ListQuery): Prisma.UserSummaryWhereInput {
+  const where: Prisma.UserSummaryWhereInput = {};
+  if (query.q) {
+    const contains = { contains: escapeLike(query.q), mode: "insensitive" as const };
+    where.OR = [{ email: contains }, { firstName: contains }, { lastName: contains }];
+  }
+  const status = query.filters.status;
+  if (typeof status === "string") where.status = status;
+  return where;
 }

@@ -154,7 +154,7 @@ const CLEAN: Wiring = {
 
 /**
  * DDD: el repositorio de identity anota en el outbox los eventos del agregado (con estado completo), dentro
- * de la misma transacción. El modelo de lectura se alimenta de user.registered y user.status_changed.
+ * de la misma transacción. El modelo de lectura se alimenta de user.registered, user.status_changed y user.profile_updated.
  */
 const DDD: Wiring = {
   projector: "src/contexts/identity/application/event-handlers/project-user-summary.ts",
@@ -182,7 +182,7 @@ const DDD: Wiring = {
       `  // Modelo de lectura de usuarios (patrón cqrs): se alimenta de los eventos de identity que llegan al outbox.`,
       `  const userSummaries = new PrismaUserSummaryStore(prisma);`,
       `  const projectUserSummary = new ProjectUserSummary({ store: userSummaries });`,
-      `  for (const topic of ["user.registered", "user.status_changed"]) {`,
+      `  for (const topic of ["user.registered", "user.status_changed", "user.profile_updated"]) {`,
       `    messageBroker.subscribe(topic, async (message) => {`,
       `      await projectUserSummary.execute(message);`,
       `    });`,
@@ -192,7 +192,7 @@ const DDD: Wiring = {
     routers: HEX.composition.routers,
   },
   models: MODELS,
-  subscription: 'for (const topic of ["user.registered", "user.status_changed"])',
+  subscription: 'for (const topic of ["user.registered", "user.status_changed", "user.profile_updated"])',
   enqueued: "topic: event.name",
 };
 

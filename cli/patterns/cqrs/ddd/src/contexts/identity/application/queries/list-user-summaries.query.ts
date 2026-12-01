@@ -1,15 +1,7 @@
-import type { UserSummaryPage, UserSummaryStore } from "../ports/user-summary-store.ts";
+import { buildPage, type ListQuery, type Page } from "../../../../shared/pagination.ts";
+import type { UserSummary, UserSummaryStore } from "../ports/user-summary-store.ts";
 
-export interface ListUserSummariesInput {
-  page?: number | undefined;
-  pageSize?: number | undefined;
-  search?: string | undefined;
-}
-
-export const DEFAULT_PAGE_SIZE = 20;
-export const MAX_PAGE_SIZE = 100;
-
-/** Página de resúmenes de usuario, para `GET /users/summaries`. Igual que `ListUsers`, sobre el modelo de lectura. */
+/** Página de resúmenes de usuario, para `GET /users/summaries`: el mismo sobre `{ data, meta }` que `ListUsers`. */
 export class ListUserSummaries {
   private readonly store: UserSummaryStore;
 
@@ -17,16 +9,8 @@ export class ListUserSummaries {
     this.store = deps.store;
   }
 
-  async execute(
-    input: ListUserSummariesInput = {},
-  ): Promise<UserSummaryPage & { page: number; pageSize: number }> {
-    const page = Math.max(1, Math.trunc(input.page ?? 1));
-    const pageSize = Math.min(
-      MAX_PAGE_SIZE,
-      Math.max(1, Math.trunc(input.pageSize ?? DEFAULT_PAGE_SIZE)),
-    );
-    const search = input.search?.trim() || undefined;
-    const result = await this.store.list({ page, pageSize, search });
-    return { ...result, page, pageSize };
+  async execute(query: ListQuery): Promise<Page<UserSummary>> {
+    const { items, total } = await this.store.list(query);
+    return buildPage(items, query, total);
   }
 }

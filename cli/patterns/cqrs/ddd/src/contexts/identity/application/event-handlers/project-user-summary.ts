@@ -12,7 +12,7 @@ export interface ProjectionMessage {
 }
 
 /** Temas de identity que cambian el resumen de un usuario. Los eventos llevan el estado completo. */
-const SUMMARY_EVENTS = ["user.registered", "user.status_changed"] as const;
+const SUMMARY_EVENTS = ["user.registered", "user.status_changed", "user.profile_updated"] as const;
 
 function field(payload: unknown, name: string): string {
   const value =

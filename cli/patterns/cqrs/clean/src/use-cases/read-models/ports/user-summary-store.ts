@@ -1,3 +1,5 @@
+import type { ListQuery } from "../../pagination/pagination.ts";
+
 /** Un usuario tal como lo ve el modelo de lectura. Sin contraseña ni datos internos. */
 export interface UserSummary {
   publicId: string;
@@ -15,14 +17,6 @@ export type UserChange =
 /** Qué pasó al aplicar un cambio. `duplicate`: ese mensaje ya se aplicó. `stale`: hay algo más reciente. */
 export type ProjectionOutcome = "applied" | "duplicate" | "stale";
 
-export interface UserSummaryPageQuery {
-  /** Página, empezando en 1. */
-  page: number;
-  pageSize: number;
-  /** Texto a buscar en el correo, el nombre o el apellido, sin distinguir mayúsculas. */
-  search?: string | undefined;
-}
-
 export interface UserSummaryPage {
   items: UserSummary[];
   total: number;
@@ -34,5 +28,5 @@ export interface UserSummaryPage {
  */
 export interface UserSummaryStore {
   apply(change: UserChange): Promise<ProjectionOutcome>;
-  list(query: UserSummaryPageQuery): Promise<UserSummaryPage>;
+  list(query: ListQuery): Promise<UserSummaryPage>;
 }

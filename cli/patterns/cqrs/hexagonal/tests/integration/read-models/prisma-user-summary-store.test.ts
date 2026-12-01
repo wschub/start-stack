@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { ListQuery } from "../../../src/shared/pagination.ts";
 import { PrismaUserSummaryStore } from "../../../src/modules/read-models/infrastructure/database/prisma-user-summary-store.ts";
 import { userRow } from "../../helpers/identity.ts";
 import { startTestDatabase, type TestDatabase } from "../../helpers/postgres.ts";
@@ -9,6 +10,15 @@ const ANA = "11111111-1111-4111-8111-111111111111";
 const LUIS = "22222222-2222-4222-8222-222222222222";
 const T0 = new Date("2026-11-29T10:00:00.000Z");
 const T1 = new Date("2026-11-29T11:00:00.000Z");
+
+const query = (overrides: Partial<ListQuery> = {}): ListQuery => ({
+  page: 1,
+  pageSize: 20,
+  sort: [{ field: "email", direction: "asc" }],
+  q: undefined,
+  filters: {},
+  ...overrides,
+});
 
 const upsert = (
   messageId: string,
@@ -94,14 +104,38 @@ describe("PrismaUserSummaryStore (Postgres real)", () => {
       },
     });
 
-    const page = await store.list({ page: 2, pageSize: 1 });
+    const page = await store.list(query({ page: 2, pageSize: 1 }));
     expect(page.total).toBe(2);
     expect(page.items.map((item) => item.email)).toEqual(["luis@example.com"]);
     expect(
-      (await store.list({ page: 1, pageSize: 10, search: "ANA" })).items.map(
-        (item) => item.publicId,
-      ),
+      (await store.list(query({ pageSize: 10, q: "ANA" }))).items.map((item) => item.publicId),
     ).toEqual([ANA]);
+  });
+
+  it("ordena por la lista blanca, filtra por estado y trata % y _ como texto, no como comodines", async () => {
+    await store.apply(upsert("m-1", T0));
+    await store.apply({
+      kind: "upsert",
+      messageId: "m-2",
+      occurredAt: T0,
+      summary: {
+        publicId: LUIS,
+        email: "luis@example.com",
+        firstName: "Luis",
+        lastName: "Pérez",
+        status: "INACTIVE",
+      },
+    });
+
+    const desc = await store.list(query({ sort: [{ field: "email", direction: "desc" }] }));
+    const inactive = await store.list(query({ filters: { status: "INACTIVE" } }));
+    const percent = await store.list(query({ q: "%" }));
+    const underscore = await store.list(query({ q: "_" }));
+
+    expect(desc.items.map((item) => item.publicId)).toEqual([LUIS, ANA]);
+    expect(inactive.items.map((item) => item.publicId)).toEqual([LUIS]);
+    expect(percent.total).toBe(0);
+    expect(underscore.total).toBe(0);
   });
 
   it("el backfill de la migración copia a user_summaries los usuarios que ya existían", async () => {

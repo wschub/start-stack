@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ProjectUserChange } from "../../../../src/use-cases/read-models/project-user-change.use-case.ts";
+import type { ListQuery } from "../../../../src/use-cases/pagination/pagination.ts";
 import type {
   ProjectionOutcome,
   UserChange,
   UserSummaryPage,
-  UserSummaryPageQuery,
   UserSummaryStore,
 } from "../../../../src/use-cases/read-models/ports/user-summary-store.ts";
 
@@ -18,7 +18,7 @@ class RecordingStore implements UserSummaryStore {
     return this.outcome;
   }
 
-  async list(_query: UserSummaryPageQuery): Promise<UserSummaryPage> {
+  async list(_query: ListQuery): Promise<UserSummaryPage> {
     return { items: [], total: 0 };
   }
 }

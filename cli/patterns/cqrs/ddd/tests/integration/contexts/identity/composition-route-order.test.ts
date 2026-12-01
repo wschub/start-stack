@@ -27,7 +27,10 @@ describe("GET /users/summaries con la app compuesta (Postgres real)", () => {
     const list = await request(composed.app).get("/users/summaries").set("Authorization", auth);
 
     expect(list.status).toBe(200);
-    expect(list.body).toEqual({ items: [], page: 1, pageSize: 20, total: 0 });
+    expect(list.body).toEqual({
+      data: [],
+      meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 },
+    });
   });
 
   it("sin token no hay acceso a la lista", async () => {

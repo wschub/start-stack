@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ProjectUserSummary } from "../../../../../../src/contexts/identity/application/event-handlers/project-user-summary.ts";
+import type { ListQuery } from "../../../../../../src/shared/pagination.ts";
 import type {
   ProjectionOutcome,
   UserChange,
   UserSummaryPage,
-  UserSummaryPageQuery,
   UserSummaryStore,
 } from "../../../../../../src/contexts/identity/application/ports/user-summary-store.ts";
 
@@ -18,7 +18,7 @@ class RecordingStore implements UserSummaryStore {
     return this.outcome;
   }
 
-  async list(_query: UserSummaryPageQuery): Promise<UserSummaryPage> {
+  async list(_query: ListQuery): Promise<UserSummaryPage> {
     return { items: [], total: 0 };
   }
 }
@@ -59,6 +59,34 @@ describe("ProjectUserSummary", () => {
         },
       },
     ]);
+  });
+
+  it("user.profile_updated proyecta el nombre nuevo, y el mismo mensaje dos veces es un duplicado", async () => {
+    const store = new RecordingStore();
+    const projector = new ProjectUserSummary({ store });
+    const message = {
+      id: "m-5",
+      topic: "user.profile_updated",
+      payload: {
+        name: "user.profile_updated",
+        occurredAt: at,
+        userId: ANA,
+        email: "ana@example.com",
+        firstName: "Anita",
+        lastName: "Gómez Ruiz",
+        status: "ACTIVE",
+      },
+    };
+
+    expect(await projector.execute(message)).toBe("applied");
+    store.outcome = "duplicate";
+    expect(await projector.execute(message)).toBe("duplicate");
+
+    expect(store.changes[0]).toMatchObject({
+      kind: "upsert",
+      messageId: "m-5",
+      summary: { publicId: ANA, firstName: "Anita", lastName: "Gómez Ruiz" },
+    });
   });
 
   it("user.registered también alimenta el modelo; user.password_changed no", async () => {
