@@ -23,8 +23,9 @@ y cuándo quitarlo.
 
 - **Qué arregla:** `typescript-eslint` (8.74.0, la última a 2 de diciembre de 2026) exige `typescript` `>=4.8.4 <6.1.0`.
   Con TypeScript 7, `npm ci` falla con `ERESOLVE` y con él todas las PR que lo incluyen.
-- **Dónde:** entradas npm de `.github/dependabot.yml` (raíz). Solo se ignora el salto de versión mayor de
-  `typescript`.
+- **Dónde:** entradas npm de `.github/dependabot.yml` (raíz) y de las plantillas
+  `<maqueta>/.github/dependabot.yml` de los cuatro backends, que acaban en los proyectos generados (el CLI copia
+  la regla también a la entrada del frontend). Solo se ignora el salto de versión mayor de `typescript`.
 - **Cuándo retirarlo:** cuando `typescript-eslint` admita TypeScript 7
   (`npm view typescript-eslint peerDependencies.typescript`). Entonces: borrar esa regla de cada
   `dependabot.yml`.

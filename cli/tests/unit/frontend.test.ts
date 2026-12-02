@@ -219,6 +219,19 @@ describe.each(ARCHITECTURES)("proyecto con frontend: %s", (architecture) => {
     expect(bot).toMatch(/package-ecosystem: github-actions\n {4}directory: \/\n/);
   });
 
+  it("Dependabot ignora el salto mayor de typescript también en el frontend", () => {
+    const npm = text(tree, ".github/dependabot.yml")
+      .split(/\n(?= {2}- package-ecosystem: )/)
+      .filter((block) => block.includes("package-ecosystem: npm"));
+
+    expect(npm).toHaveLength(2);
+    for (const block of npm) {
+      expect(block).toMatch(
+        /ignore:[\s\S]*# [^\n]*typescript-eslint[\s\S]*- dependency-name: typescript\n {8}update-types: \["version-update:semver-major"\]/,
+      );
+    }
+  });
+
   it("el compose de la raíz construye desde backend/", () => {
     const yml = text(tree, "docker-compose.yml");
 

@@ -165,6 +165,10 @@ const FRONTEND_CI_JOB = (folder: string) => `
       - run: npm run build
 `;
 
+/** La regla de Dependabot sobre typescript en la plantilla, con las líneas de comentario que la preceden. */
+const TYPESCRIPT_IGNORE =
+  /(?: {6}#[^\n]*\n)* {6}- dependency-name: typescript\n {8}update-types: [^\n]*/;
+
 function dependabot(text: string, frontendFolder: string): string {
   // Cada ecosistema de npm y de Docker mira dentro de su carpeta; las acciones de GitHub, la raíz.
   const blocks = text.split(/\n(?= {2}- package-ecosystem: )/);
@@ -179,8 +183,11 @@ function dependabot(text: string, frontendFolder: string): string {
   const front = npm
     .replace(`    directory: /${BACKEND_FOLDER}\n`, `    directory: /${frontendFolder}\n`)
     .replace("    directory: /\n", `    directory: /${frontendFolder}\n`)
+    // Las reglas "ignore" son del backend; la de typescript (con su comentario) vale también para el frontend.
     .replace(/\n {4}ignore:[\s\S]*$/, "");
-  return `${mapped.join("\n").trimEnd()}\n\n${front.trimEnd()}\n`;
+  const typescript = TYPESCRIPT_IGNORE.exec(npm)?.[0];
+  const ignore = typescript ? `\n    ignore:\n${typescript}` : "";
+  return `${mapped.join("\n").trimEnd()}\n\n${front.trimEnd()}${ignore}\n`;
 }
 
 /** README de la raíz de un proyecto con frontend: cómo está organizado y la regla de las cookies. */
