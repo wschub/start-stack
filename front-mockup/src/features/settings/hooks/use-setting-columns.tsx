@@ -18,7 +18,7 @@ export function useSettingColumns() {
         sortBy: "label",
         hideable: false,
         render: (setting) => (
-          <div className="flex max-w-md flex-col">
+          <div className="flex w-72 flex-col whitespace-normal">
             <span className="font-medium">{setting.label}</span>
             <span className="text-muted-foreground text-xs">{setting.description}</span>
           </div>

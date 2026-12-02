@@ -175,7 +175,7 @@ export function SettingControl({ setting }: { setting: Setting }) {
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex w-64 flex-col gap-1 whitespace-normal">
       {control}
       {error ? (
         <p role="alert" className="text-destructive text-xs">
