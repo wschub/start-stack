@@ -18,3 +18,13 @@ y cuándo quitarlo.
   3.20.0 (o fije una versión ≥ 3.22.1). Entonces: borrar el bloque `overrides` de los cuatro proyectos, ejecutar
   `npm install`, comprobar `npm ls effect` y `npm audit --omit=dev --audit-level=high`, y refrescar la capa
   firebase (`npm run derive-variant` en `cli/`).
+
+## Dependabot ignora las versiones mayores de `typescript`
+
+- **Qué arregla:** `typescript-eslint` (8.74.0, la última a 2 de diciembre de 2026) exige `typescript` `>=4.8.4 <6.1.0`.
+  Con TypeScript 7, `npm ci` falla con `ERESOLVE` y con él todas las PR que lo incluyen.
+- **Dónde:** entradas npm de `.github/dependabot.yml` (raíz). Solo se ignora el salto de versión mayor de
+  `typescript`.
+- **Cuándo retirarlo:** cuando `typescript-eslint` admita TypeScript 7
+  (`npm view typescript-eslint peerDependencies.typescript`). Entonces: borrar esa regla de cada
+  `dependabot.yml`.
