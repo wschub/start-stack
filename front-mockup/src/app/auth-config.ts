@@ -11,15 +11,17 @@ export interface AuthConfigState {
 }
 
 /**
- * `GET /auth/config`, una vez al arrancar y en caché para siempre: qué pantallas existen (registro,
- * recuperar y cambiar contraseña). Si la red falla, la app no se rompe: asume solo login.
+ * `GET /auth/config` al arrancar y al recuperar el foco (si pasaron más de 5 s): qué pantallas existen (registro,
+ * recuperar y cambiar contraseña). El registro es un ajuste que un superadministrador puede cambiar en cualquier
+ * momento, así que no se da por bueno para siempre. Si la red falla, la app no se rompe: asume solo login.
  */
 export function useAuthConfig(): AuthConfigState {
   const api = useApi();
   const query = useQuery({
     queryKey: ["auth", "config"],
     queryFn: ({ signal }) => api.request<AuthConfig>("/auth/config", { signal }),
-    staleTime: Infinity,
+    staleTime: 5_000,
+    refetchOnWindowFocus: true,
     retry: 1,
     retryDelay: 400,
   });

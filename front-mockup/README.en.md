@@ -182,6 +182,27 @@ frontend reflects it like this:
   and the table has the "Password change pending" column, hidden by default and offered only if the list carries the field.
   `DataTable` columns support `defaultHidden` and `availableWhen(rows)` in their `meta`.
 
+## Application settings
+
+`/settings` (menu entry and route need `settings:read`; changing values needs `settings:manage`) lists the business settings a
+super administrator changes without redeploying (`GET /settings`, `PATCH /settings/:key`, `DELETE /settings/:key`). It uses
+`DataTableLocal` (there are few) with name and description, editable value, source (`Default`, `Environment` or `Application`),
+group and last change (date and who). Texts come from the API in the request language, and the language is part of the cache key.
+
+- **Controls by type:** `boolean` → a switch that saves at once (optimistic, with rollback); `string` and `number` → a field with a
+  "Save" button or Enter (it does **not** save on every keystroke; it shows "Unsaved"); `enum` → a select; `role` → a select with
+  "None" and the roles from `GET /roles?pageSize=100` already known to qualify (not system, only `*:read` permissions). The backend
+  validates the rest. Without `settings:manage` the value is read-only; without `roles:read` the role shows with its name (`valueLabel`).
+- **Public registration:** turning it on asks for confirmation ("anyone will be able to create an account"); turning it off does not.
+  After changing it `/auth/config` is invalidated, so the "Create one" link and the `/register` route react without reloading.
+  `/auth/config` is also re-read when the window regains focus (valid for 5 s), since another administrator may have changed it.
+- **Reset** (`DELETE`): shown when the source is "Application", with a short confirmation; the value goes back to `.env` or the default.
+- **Warnings:** if the default role was deleted or stopped being read-only, the row says so (`warning`); registration would keep
+  creating accounts without a role.
+- **Errors:** `400 errors[{ field: "value", code }]` (`INVALID_SETTING_VALUE`, `UNKNOWN_ROLE`, `SYSTEM_ROLE_NOT_ALLOWED`,
+  `ROLE_NOT_READ_ONLY`) appear translated under the control itself; `404 SETTING_NOT_FOUND` as a toast. Never the raw code.
+- **Synchronisation:** keys in `features/settings/queryKeys.ts` (`["settings", "list", language]`).
+
 ## Roles and permissions
 
 `/roles` (permission `roles:read`; create, edit and delete need `roles:manage`) reuses the users building blocks: a

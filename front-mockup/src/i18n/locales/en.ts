@@ -5,6 +5,7 @@ export const en = {
     dashboard: "Dashboard",
     users: "Users",
     roles: "Roles",
+    settings: "Settings",
     profile: "Profile",
     skip: "Skip to content",
   },
@@ -91,6 +92,11 @@ export const en = {
     saving: "Saving…",
   },
   apiErrors: {
+    SETTING_NOT_FOUND: "The setting no longer exists.",
+    INVALID_SETTING_VALUE: "The value is not valid for this setting.",
+    SYSTEM_ROLE_NOT_ALLOWED: "A system role cannot be chosen.",
+    ROLE_NOT_READ_ONLY: "The role can only have read permissions (*:read).",
+    REGISTRATION_DISABLED: "Public registration is not available.",
     ROLES_NOT_LOADED: "The role list could not be loaded: roles were not saved. Try again.",
     ROLE_NAME_TAKEN: "A role with that name already exists.",
     SYSTEM_ROLE_IMMUTABLE: "System roles cannot be edited or deleted.",
@@ -197,7 +203,7 @@ export const en = {
       selectedCount: "{{count}} of {{total}} permissions selected",
       selectGroup: "Select all in {{module}}",
     },
-    modules: { users: "Users", auth: "Roles and permissions" },
+    modules: { users: "Users", auth: "Roles and permissions", settings: "Settings" },
     validation: { name: "Up to 200 characters.", description: "Up to 1000 characters." },
     delete: {
       title: "Delete the role “{{name}}”?",
@@ -206,6 +212,47 @@ export const en = {
       noUsers: "No user has this role.",
     },
     toast: { created: "Role created.", updated: "Role updated.", deleted: "Role deleted." },
+  },
+  settings: {
+    columns: {
+      name: "Setting",
+      value: "Value",
+      source: "Source",
+      group: "Group",
+      updatedAt: "Last change",
+    },
+    groups: { registration: "Registration" },
+    source: { default: "Default", env: "Environment", db: "Application" },
+    sourceHint: {
+      default: "Default value from the code.",
+      env: "Initial value from the server configuration (.env).",
+      db: "Value changed in the application.",
+    },
+    none: "None",
+    save: "Save",
+    unsaved: "Unsaved",
+    reset: "Reset",
+    never: "Never changed",
+    by: "by {{email}}",
+    readOnly: "Read only",
+    confirmOpen: {
+      title: "Open public registration?",
+      description:
+        "Anyone will be able to create an account. New accounts have no permissions, except those of the default role.",
+      confirm: "Open registration",
+    },
+    confirmReset: {
+      title: "Reset “{{name}}”?",
+      description: "It will go back to the environment value or the default value.",
+      confirm: "Reset",
+    },
+    warnings: {
+      UNKNOWN_ROLE: "The chosen role no longer exists: new accounts are created without a role.",
+      ROLE_NOT_READ_ONLY:
+        "The chosen role is no longer read-only: new accounts are created without a role.",
+      SYSTEM_ROLE_NOT_ALLOWED:
+        "The chosen role is a system role: new accounts are created without a role.",
+    },
   },
   account: {
     notice: {
@@ -297,6 +344,10 @@ export const en = {
     dashboard: { title: "Dashboard", description: "An overview of your project." },
     users: { title: "Users", description: "Manage the people who can sign in." },
     roles: { title: "Roles", description: "Manage roles and their permissions." },
+    settings: {
+      title: "Settings",
+      description: "Application options you can change without redeploying.",
+    },
     notFound: {
       title: "Page not found",
       description: "The page you are looking for does not exist.",

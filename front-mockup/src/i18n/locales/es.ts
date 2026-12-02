@@ -9,6 +9,7 @@ export const es: Shape<typeof en> = {
     dashboard: "Panel",
     users: "Usuarios",
     roles: "Roles",
+    settings: "Ajustes",
     profile: "Perfil",
     skip: "Saltar al contenido",
   },
@@ -95,6 +96,11 @@ export const es: Shape<typeof en> = {
     saving: "Guardando…",
   },
   apiErrors: {
+    SETTING_NOT_FOUND: "El ajuste ya no existe.",
+    INVALID_SETTING_VALUE: "El valor no es válido para este ajuste.",
+    SYSTEM_ROLE_NOT_ALLOWED: "No se puede elegir un rol de sistema.",
+    ROLE_NOT_READ_ONLY: "El rol solo puede tener permisos de lectura (*:read).",
+    REGISTRATION_DISABLED: "El registro público no está disponible.",
     ROLES_NOT_LOADED:
       "No se pudo cargar la lista de roles: los roles no se han guardado. Inténtalo de nuevo.",
     ROLE_NAME_TAKEN: "Ya existe un rol con ese nombre.",
@@ -202,7 +208,7 @@ export const es: Shape<typeof en> = {
       selectedCount: "{{count}} de {{total}} permisos seleccionados",
       selectGroup: "Seleccionar todo en {{module}}",
     },
-    modules: { users: "Usuarios", auth: "Roles y permisos" },
+    modules: { users: "Usuarios", auth: "Roles y permisos", settings: "Ajustes" },
     validation: { name: "Hasta 200 caracteres.", description: "Hasta 1000 caracteres." },
     delete: {
       title: "¿Eliminar el rol «{{name}}»?",
@@ -211,6 +217,46 @@ export const es: Shape<typeof en> = {
       noUsers: "Ningún usuario tiene este rol.",
     },
     toast: { created: "Rol creado.", updated: "Rol actualizado.", deleted: "Rol eliminado." },
+  },
+  settings: {
+    columns: {
+      name: "Ajuste",
+      value: "Valor",
+      source: "Origen",
+      group: "Grupo",
+      updatedAt: "Última modificación",
+    },
+    groups: { registration: "Registro" },
+    source: { default: "Por defecto", env: "Entorno", db: "Aplicación" },
+    sourceHint: {
+      default: "Valor por defecto del código.",
+      env: "Valor inicial de la configuración del servidor (.env).",
+      db: "Valor cambiado en la aplicación.",
+    },
+    none: "Ninguno",
+    save: "Guardar",
+    unsaved: "Sin guardar",
+    reset: "Restablecer",
+    never: "Sin cambios",
+    by: "por {{email}}",
+    readOnly: "Solo lectura",
+    confirmOpen: {
+      title: "¿Abrir el registro público?",
+      description:
+        "Cualquier persona podrá crear una cuenta. Las cuentas nuevas nacen sin permisos, salvo las del rol por defecto.",
+      confirm: "Abrir registro",
+    },
+    confirmReset: {
+      title: "¿Restablecer «{{name}}»?",
+      description: "Volverá al valor de entorno o al valor por defecto.",
+      confirm: "Restablecer",
+    },
+    warnings: {
+      UNKNOWN_ROLE: "El rol elegido ya no existe: las cuentas nuevas se crean sin rol.",
+      ROLE_NOT_READ_ONLY:
+        "El rol elegido ya no es de solo lectura: las cuentas nuevas se crean sin rol.",
+      SYSTEM_ROLE_NOT_ALLOWED: "El rol elegido es de sistema: las cuentas nuevas se crean sin rol.",
+    },
   },
   account: {
     notice: {
@@ -302,6 +348,10 @@ export const es: Shape<typeof en> = {
     dashboard: { title: "Panel", description: "Un resumen de tu proyecto." },
     users: { title: "Usuarios", description: "Gestiona las personas que pueden entrar." },
     roles: { title: "Roles", description: "Gestiona los roles y sus permisos." },
+    settings: {
+      title: "Ajustes",
+      description: "Opciones de la aplicación que puedes cambiar sin redesplegar.",
+    },
     notFound: {
       title: "Página no encontrada",
       description: "La página que buscas no existe.",

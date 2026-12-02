@@ -99,6 +99,18 @@ export const routes: RouteObject[] = [
                   },
                 ],
               },
+              {
+                element: <RequirePermission permission="settings:read" />,
+                children: [
+                  {
+                    path: "settings",
+                    lazy: page(
+                      () => import("@/features/settings/pages/settings-page"),
+                      "SettingsPage",
+                    ),
+                  },
+                ],
+              },
               { path: "403", lazy: page(() => import("@/pages/forbidden-page"), "ForbiddenPage") },
               { path: "*", lazy: page(() => import("@/pages/not-found-page"), "NotFoundPage") },
             ],

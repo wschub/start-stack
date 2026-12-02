@@ -181,6 +181,29 @@ El frontend lo refleja así:
   tabla tiene la columna oculta por defecto «Cambio de clave pendiente», que solo se ofrece si el listado trae el campo. Las
   columnas de `DataTable` admiten `defaultHidden` y `availableWhen(rows)` en su `meta`.
 
+## Ajustes de la aplicación
+
+`/settings` (entrada de menú y ruta con `settings:read`; cambiar valores pide `settings:manage`) lista los ajustes de negocio
+que un superadministrador cambia sin redesplegar (`GET /settings`, `PATCH /settings/:key`, `DELETE /settings/:key`). Usa
+`DataTableLocal` (son pocos) con nombre y descripción, valor editable, origen (`Por defecto`, `Entorno` o `Aplicación`),
+grupo y último cambio (fecha y quién). Los textos vienen de la API en el idioma de la petición, y el idioma va en la clave de caché.
+
+- **Controles por tipo:** `boolean` → interruptor que guarda al instante (optimista, con vuelta atrás); `string` y `number` →
+  campo con botón «Guardar» o Enter (**no** guarda en cada tecla; muestra «Sin guardar»); `enum` → selector; `role` → selector
+  con «Ninguno» y los roles de `GET /roles?pageSize=100` que ya se sabe que valen (no de sistema, solo permisos `*:read`). El
+  resto lo valida el backend. Sin `settings:manage` el valor es de solo lectura; sin `roles:read`, el rol se ve con su nombre
+  (`valueLabel`).
+- **Registro público:** activarlo pide confirmación («cualquier persona podrá crear una cuenta»); desactivarlo no. Tras cambiarlo
+  se invalida `/auth/config`, así el enlace «Crea una» y la ruta `/register` reaccionan sin recargar. `/auth/config` además se
+  relee al recuperar el foco (válido 5 s), porque otro administrador puede haberlo cambiado.
+- **Restablecer** (`DELETE`): aparece cuando el origen es «Aplicación», con confirmación breve; el valor vuelve a `.env` o al
+  valor por defecto.
+- **Avisos:** si el rol por defecto se borró o dejó de ser de solo lectura, la fila lo dice (`warning`); el registro seguiría
+  creando cuentas sin rol.
+- **Errores:** `400 errors[{ field: "value", code }]` (`INVALID_SETTING_VALUE`, `UNKNOWN_ROLE`, `SYSTEM_ROLE_NOT_ALLOWED`,
+  `ROLE_NOT_READ_ONLY`) salen traducidos bajo el propio control; `404 SETTING_NOT_FOUND`, como toast. Nunca el código en crudo.
+- **Sincronización:** claves en `features/settings/queryKeys.ts` (`["settings", "list", idioma]`).
+
 ## Roles y permisos
 
 `/roles` (permiso `roles:read`; crear, editar y borrar piden `roles:manage`) usa los mismos componentes que usuarios:

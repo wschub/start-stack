@@ -93,17 +93,17 @@ describe("crear y editar (Sheet)", () => {
     const dialog = await screen.findByRole("dialog");
 
     expect(await within(dialog).findByText("Ver usuarios")).toBeVisible();
-    expect(within(dialog).getByText("0 de 6 permisos seleccionados")).toBeVisible();
+    expect(within(dialog).getByText("0 de 8 permisos seleccionados")).toBeVisible();
     expect(within(dialog).getByText("Roles y permisos", { selector: "label" })).toBeVisible();
 
     await userEvent.click(
       within(dialog).getByRole("checkbox", { name: "Seleccionar todo en Usuarios" }),
     );
-    expect(within(dialog).getByText("3 de 6 permisos seleccionados")).toBeVisible();
+    expect(within(dialog).getByText("3 de 8 permisos seleccionados")).toBeVisible();
     expect(within(dialog).getByRole("checkbox", { name: /Editar usuarios/ })).toBeChecked();
 
     await userEvent.click(within(dialog).getByRole("checkbox", { name: /Ver usuarios/ }));
-    expect(within(dialog).getByText("2 de 6 permisos seleccionados")).toBeVisible();
+    expect(within(dialog).getByText("2 de 8 permisos seleccionados")).toBeVisible();
     // Quitar uno deja el grupo en «indeterminado».
     const group = within(dialog).getByRole("checkbox", { name: "Seleccionar todo en Usuarios" });
     expect(group).toHaveAttribute("aria-checked", "mixed");

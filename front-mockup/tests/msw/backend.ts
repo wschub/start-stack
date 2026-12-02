@@ -17,6 +17,8 @@ const ALL_PERMISSIONS = [
   "roles:read",
   "roles:manage",
   "roles:assign",
+  "settings:read",
+  "settings:manage",
 ];
 
 export interface Account {
@@ -99,6 +101,22 @@ export const MANAGER: Account = {
   },
 };
 
+/** Puede ver los ajustes pero no cambiarlos (ni leer roles). */
+export const SETTINGS_READER: Account = {
+  email: "lector-ajustes@example.com",
+  password: "lector-password",
+  me: {
+    user: {
+      ...makeUser(97, "ACTIVE", []),
+      email: "lector-ajustes@example.com",
+      firstName: "Lia",
+      lastName: "Lectora",
+    },
+    roles: ["Lector"],
+    permissions: ["settings:read"],
+  },
+};
+
 const seedUsers = (): UserListItem[] => [
   {
     ...makeUser(1, "ACTIVE", ["SUPER_ADMIN"]),
@@ -174,13 +192,19 @@ const PERMISSION_LABELS: Record<string, { es: string; en: string }> = {
   "roles:read": { es: "Ver roles", en: "View roles" },
   "roles:manage": { es: "Gestionar roles", en: "Manage roles" },
   "roles:assign": { es: "Asignar roles", en: "Assign roles" },
+  "settings:read": { es: "Ver los ajustes", en: "View settings" },
+  "settings:manage": { es: "Cambiar los ajustes", en: "Change settings" },
 };
 
 /** Como el backend real: los permisos de roles viven en el módulo `auth` y salen antes que los de `users`. */
-const MODULE_PREFIX: Record<string, string> = { auth: "roles:", users: "users:" };
+const MODULE_PREFIX: Record<string, string> = {
+  auth: "roles:",
+  users: "users:",
+  settings: "settings:",
+};
 
 const permissionGroups = (language: "es" | "en"): PermissionGroup[] =>
-  ["auth", "users"].map((module) => ({
+  ["auth", "users", "settings"].map((module) => ({
     module,
     permissions: ALL_PERMISSIONS.filter((key) => key.startsWith(MODULE_PREFIX[module] ?? "")).map(
       (key) => ({
@@ -189,6 +213,99 @@ const permissionGroups = (language: "es" | "en"): PermissionGroup[] =>
       }),
     ),
   }));
+
+interface StoredSetting {
+  value: unknown;
+  updatedAt: string;
+  updatedBy: { publicId: string; email: string } | null;
+}
+
+/** El catálogo de ajustes del servidor simulado, con textos en cada idioma (como el backend real). */
+const SETTING_DEFS = [
+  {
+    key: "public_registration",
+    type: "boolean" as const,
+    group: "registration",
+    default: false,
+    envVar: "PUBLIC_REGISTRATION",
+    label: { es: "Registro público", en: "Public registration" },
+    description: {
+      es: "Cualquier persona puede crear su cuenta.",
+      en: "Anyone can create their own account.",
+    },
+  },
+  {
+    key: "default_registration_role",
+    type: "role" as const,
+    group: "registration",
+    default: null as string | null,
+    label: { es: "Rol por defecto al registrarse", en: "Default role on sign-up" },
+    description: {
+      es: "Rol de las cuentas que se registran solas (solo lectura).",
+      en: "Role of self-registered accounts (read-only).",
+    },
+  },
+];
+
+/** Ajustes de otros tipos, solo para probar los controles (`settingsState.demo = true` los muestra). */
+const DEMO_DEFS = [
+  {
+    key: "support_email",
+    type: "string" as const,
+    group: "demo",
+    default: "ayuda@example.com" as string | null,
+    label: { es: "Correo de soporte", en: "Support email" },
+    description: { es: "Dónde escriben los usuarios.", en: "Where users write." },
+  },
+  {
+    key: "page_size",
+    type: "number" as const,
+    group: "demo",
+    default: 20 as number | null,
+    label: { es: "Tamaño de página", en: "Page size" },
+    description: { es: "Filas por página (1 a 100).", en: "Rows per page (1 to 100)." },
+  },
+  {
+    key: "color_mode",
+    type: "enum" as const,
+    group: "demo",
+    default: "claro" as string | null,
+    options: ["claro", "oscuro"],
+    label: { es: "Modo de color", en: "Color mode" },
+    description: { es: "Aspecto de la aplicación.", en: "Look of the app." },
+  },
+];
+
+interface SettingDef {
+  key: string;
+  type: "boolean" | "string" | "number" | "enum" | "role";
+  group: string;
+  default: unknown;
+  envVar?: string;
+  options?: string[];
+  label: { es: string; en: string };
+  description: { es: string; en: string };
+}
+
+/** Los ajustes del servidor simulado: lo guardado en la BD, el valor inicial de `.env` y ganchos para fallos. */
+export const settingsState = {
+  db: new Map<string, StoredSetting>(),
+  /** El valor inicial de `.env` (solo los que se definieron). */
+  env: {} as Record<string, unknown>,
+  /** Muestra además ajustes de tipo string, number y enum. */
+  demo: false,
+  /** Peticiones de escritura recibidas. */
+  writes: [] as { method: string; key: string; value?: unknown }[],
+  /** Si es 500, la próxima escritura devuelve 500. */
+  failNextWrite: false,
+  reset() {
+    this.db.clear();
+    this.env = {};
+    this.demo = false;
+    this.writes = [];
+    this.failNextWrite = false;
+  },
+};
 
 /** Los roles del servidor simulado (mutables), con ganchos para provocar fallos. */
 export const rolesState = {
@@ -254,12 +371,12 @@ const DEFAULT_CONFIG: AuthConfig = {
 
 /** El perfil original de cada cuenta, para restaurarlo tras editarlo en una prueba. */
 const originalMe = new Map<string, MeResponse>(
-  [ADMIN, SUPPORT, NOBODY, MANAGER].map((account) => [account.email, account.me]),
+  [ADMIN, SUPPORT, NOBODY, MANAGER, SETTINGS_READER].map((account) => [account.email, account.me]),
 );
 
 /** El estado del servidor simulado. Una instancia por archivo de pruebas; `reset()` entre pruebas. */
 export function createBackend() {
-  const accounts: Account[] = [ADMIN, SUPPORT, NOBODY, MANAGER];
+  const accounts: Account[] = [ADMIN, SUPPORT, NOBODY, MANAGER, SETTINGS_READER];
   const accountsOf = () => accounts;
   const state = {
     /** La cookie `refresh_token`: el correo de la cuenta con sesión, o null. */
@@ -323,6 +440,42 @@ export function createBackend() {
       };
     }
   };
+  const allDefs = (): SettingDef[] =>
+    settingsState.demo ? [...SETTING_DEFS, ...DEMO_DEFS] : SETTING_DEFS;
+  /** El ajuste tal como lo devuelve la API: valor vigente (BD → .env → default), origen, textos y avisos. */
+  const settingView = (key: string, language: "es" | "en") => {
+    const def = allDefs().find((item) => item.key === key)!;
+    const stored = settingsState.db.get(key);
+    const fromEnv = settingsState.env[key];
+    const source = stored ? "db" : fromEnv !== undefined ? "env" : "default";
+    const value = stored ? stored.value : fromEnv !== undefined ? fromEnv : def.default;
+    const view: Record<string, unknown> = {
+      key,
+      group: def.group,
+      type: def.type,
+      value,
+      default: def.default,
+      source,
+      label: def.label[language],
+      description: def.description[language],
+      updatedAt: stored?.updatedAt ?? null,
+      updatedBy: stored?.updatedBy ?? null,
+    };
+    if (def.envVar) view.envVar = def.envVar;
+    if (def.options) view.options = def.options;
+    if (def.type === "role") {
+      const role = rolesState.items.find((item) => item.publicId === value);
+      view.valueLabel = role?.name ?? null;
+      if (typeof value === "string") {
+        if (!role) view.warning = "UNKNOWN_ROLE";
+        else if (role.isSystem) view.warning = "SYSTEM_ROLE_NOT_ALLOWED";
+        else if (role.permissions.some((permission) => !permission.endsWith(":read")))
+          view.warning = "ROLE_NOT_READ_ONLY";
+      }
+    }
+    return view;
+  };
+
   const writeFailure = () => {
     if (!rolesState.failNextWrite) return null;
     rolesState.failNextWrite = false;
@@ -400,7 +553,13 @@ export function createBackend() {
       return error ?? HttpResponse.json(account!.me);
     }),
 
-    http.get(`${API}/auth/config`, () => HttpResponse.json(state.config)),
+    // El registro público es un ajuste: si se cambia en /settings, /auth/config lo refleja.
+    http.get(`${API}/auth/config`, () => {
+      const stored = settingsState.db.get("public_registration");
+      const publicRegistration =
+        stored !== undefined ? stored.value === true : state.config.publicRegistration;
+      return HttpResponse.json({ ...state.config, publicRegistration });
+    }),
 
     http.post(`${API}/auth/register`, async ({ request }) => {
       if (!state.config.publicRegistration) return problem(404, "NOT_FOUND");
@@ -624,6 +783,73 @@ export function createBackend() {
       return error ?? runList(withUserCounts(), url, rolesSpec);
     }),
 
+    http.get(`${API}/settings`, ({ request }) => {
+      const { error } = guard(request, "settings:read");
+      if (error) return error;
+      const language = request.headers.get("accept-language")?.startsWith("en") ? "en" : "es";
+      state.requests.push({
+        method: "GET",
+        path: "/settings",
+        search: request.headers.get("accept-language") ?? "",
+      });
+      return HttpResponse.json({
+        data: allDefs().map((def) => settingView(def.key, language)),
+      });
+    }),
+
+    http.patch(`${API}/settings/:key`, async ({ request, params }) => {
+      const { account, error } = guard(request, "settings:manage");
+      if (error) return error;
+      const key = String(params.key);
+      const body = (await request.json()) as { value?: unknown };
+      settingsState.writes.push({ method: "PATCH", key, value: body.value });
+      if (settingsState.failNextWrite) {
+        settingsState.failNextWrite = false;
+        return problem(500, "INTERNAL_ERROR");
+      }
+      const def = allDefs().find((item) => item.key === key);
+      if (!def) return problem(404, "SETTING_NOT_FOUND");
+      const invalid = (code: string) =>
+        problem(400, "VALIDATION_ERROR", [{ field: "value", code }]);
+      if (def.type === "boolean" && typeof body.value !== "boolean")
+        return invalid("INVALID_SETTING_VALUE");
+      if (def.type === "string" && (typeof body.value !== "string" || body.value.length > 20))
+        return invalid("INVALID_SETTING_VALUE");
+      if (
+        def.type === "number" &&
+        (typeof body.value !== "number" || body.value < 1 || body.value > 100)
+      )
+        return invalid("INVALID_SETTING_VALUE");
+      if (def.type === "enum" && !def.options?.includes(String(body.value)))
+        return invalid("INVALID_SETTING_VALUE");
+      if (def.type === "role" && body.value !== null) {
+        if (typeof body.value !== "string") return invalid("INVALID_SETTING_VALUE");
+        const role = rolesState.items.find((item) => item.publicId === body.value);
+        if (!role) return invalid("UNKNOWN_ROLE");
+        if (role.isSystem) return invalid("SYSTEM_ROLE_NOT_ALLOWED");
+        if (role.permissions.some((permission) => !permission.endsWith(":read")))
+          return invalid("ROLE_NOT_READ_ONLY");
+      }
+      settingsState.db.set(key, {
+        value: body.value,
+        updatedAt: new Date().toISOString(),
+        updatedBy: account ? { publicId: account.me.user.publicId, email: account.email } : null,
+      });
+      const language = request.headers.get("accept-language")?.startsWith("en") ? "en" : "es";
+      return HttpResponse.json({ setting: settingView(key, language) });
+    }),
+
+    http.delete(`${API}/settings/:key`, ({ request, params }) => {
+      const { error } = guard(request, "settings:manage");
+      if (error) return error;
+      const key = String(params.key);
+      settingsState.writes.push({ method: "DELETE", key });
+      if (!allDefs().some((item) => item.key === key)) return problem(404, "SETTING_NOT_FOUND");
+      settingsState.db.delete(key);
+      const language = request.headers.get("accept-language")?.startsWith("en") ? "en" : "es";
+      return HttpResponse.json({ setting: settingView(key, language) });
+    }),
+
     http.get(`${API}/permissions`, ({ request }) => {
       const { error } = guard(request, "roles:read");
       if (error) return error;
@@ -785,6 +1011,7 @@ export function createBackend() {
       state.requests = [];
       usersState.reset();
       rolesState.reset();
+      settingsState.reset();
       state.refreshDelayMs = 0;
       state.refreshFailure = null;
       state.rateLimited = false;

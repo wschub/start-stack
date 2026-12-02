@@ -74,3 +74,26 @@ export const FALLBACK_AUTH_CONFIG: AuthConfig = {
   passwordReset: false,
   passwordChange: false,
 };
+
+/** De dónde sale el valor vigente de un ajuste: lo cambiado en la aplicación, `.env` o el valor por defecto. */
+export type SettingSource = "default" | "env" | "db";
+export type SettingType = "boolean" | "string" | "number" | "enum" | "role";
+
+/** Un ajuste de negocio (`GET /settings`): el valor vigente y de dónde sale, con textos en el idioma de la petición. */
+export interface Setting {
+  key: string;
+  group: string;
+  type: SettingType;
+  value: unknown;
+  default: unknown;
+  source: SettingSource;
+  label: string;
+  description: string;
+  options?: string[];
+  /** Para un ajuste `role`: el nombre del rol (la interfaz no necesita `roles:read`). */
+  valueLabel?: string | null;
+  /** El valor guardado dejó de cumplir sus reglas (p. ej. el rol por defecto ya no existe o dejó de ser de solo lectura). */
+  warning?: string;
+  updatedAt: string | null;
+  updatedBy: { publicId: string; email: string } | null;
+}
