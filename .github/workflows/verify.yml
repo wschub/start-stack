@@ -1,28 +1,17 @@
 # verify de cada maqueta (hex, ddd, clean, mvc) y del frontend, con la misma batería que `npm run verify`
 # de cada carpeta, repartida en trabajos para que fallen y se reintenten por separado. Las cuatro maquetas
-# comparten pasos, así que van en una matriz. GitHub solo ejecuta workflows desde la raíz del repositorio;
+# comparten pasos, así que van en una matriz.
+# El workflow corre SIEMPRE en cada PR y en cada push a main (así los checks obligatorios nunca se quedan
+# esperando); el ahorro está dentro: el trabajo "changes" calcula qué carpetas tocó el cambio y los pasos de
+# las maquetas que no cambiaron se saltan, de modo que el trabajo termina en verde en segundos. GitHub solo ejecuta workflows desde la raíz del repositorio;
 # la versión de plantilla (la que genera el CLI en la raíz de un proyecto) es <maqueta>/.github/workflows/ci.yml.
 name: verify
 
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - "hex-mockup/**"
-      - "ddd-mockup/**"
-      - "clean-mockup/**"
-      - "mvc-mockup/**"
-      - "front-mockup/**"
-      - ".github/workflows/verify.yml"
   push:
     branches: [main]
-    paths:
-      - "hex-mockup/**"
-      - "ddd-mockup/**"
-      - "clean-mockup/**"
-      - "mvc-mockup/**"
-      - "front-mockup/**"
-      - ".github/workflows/verify.yml"
 
 permissions:
   contents: read
@@ -36,10 +25,53 @@ env:
   DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
 
 jobs:
+  changes:
+    name: qué carpetas cambian
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      areas: ${{ steps.diff.outputs.areas }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          all="hex-mockup ddd-mockup clean-mockup mvc-mockup front-mockup"
+          case "$EVENT" in
+            pull_request) base="$BASE_SHA" ;;
+            push) base="$BEFORE_SHA" ;;
+            *) base="" ;;
+          esac
+          # Sin base fiable (ejecución a mano, rama nueva, historia reescrita): todo.
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "areas=$all" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed="$(git diff --name-only "$base" HEAD)"
+          # Si cambia este workflow, se prueba todo.
+          if grep -qx '.github/workflows/verify.yml' <<< "$changed"; then
+            echo "areas=$all" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          areas=""
+          for dir in $all; do
+            if grep -q "^${dir}/" <<< "$changed"; then areas="$areas $dir"; fi
+          done
+          echo "areas=${areas# }" >> "$GITHUB_OUTPUT"
+          echo "Carpetas con cambios: ${areas:-ninguna}"
+
   quality:
+    needs: changes
     name: ${{ matrix.mockup }} · calidad y pruebas rápidas
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUN: ${{ contains(needs.changes.outputs.areas, matrix.mockup) }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,24 +81,36 @@ jobs:
         working-directory: ${{ matrix.mockup }}
     steps:
       - uses: actions/checkout@v7
+        if: env.RUN == 'true'
       - uses: actions/setup-node@v7
+        if: env.RUN == 'true'
         with:
           node-version-file: ${{ matrix.mockup }}/.nvmrc
           cache: npm
           cache-dependency-path: ${{ matrix.mockup }}/package-lock.json
       - run: npm ci
+        if: env.RUN == 'true'
       # src/generated está en .gitignore: el cliente de Prisma se genera en cada job.
       - run: npm run db:generate
+        if: env.RUN == 'true'
       - run: npm run lint
+        if: env.RUN == 'true'
       - run: npm run format:check
+        if: env.RUN == 'true'
       - run: npm run typecheck
+        if: env.RUN == 'true'
       - run: npm run test:unit
+        if: env.RUN == 'true'
       - run: npm run test:acceptance
+        if: env.RUN == 'true'
 
   integration:
+    needs: changes
     name: ${{ matrix.mockup }} · integración (Postgres con Testcontainers)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      RUN: ${{ contains(needs.changes.outputs.areas, matrix.mockup) }}
     strategy:
       fail-fast: false
       matrix:
@@ -76,20 +120,28 @@ jobs:
         working-directory: ${{ matrix.mockup }}
     steps:
       - uses: actions/checkout@v7
+        if: env.RUN == 'true'
       - uses: actions/setup-node@v7
+        if: env.RUN == 'true'
         with:
           node-version-file: ${{ matrix.mockup }}/.nvmrc
           cache: npm
           cache-dependency-path: ${{ matrix.mockup }}/package-lock.json
       - run: npm ci
+        if: env.RUN == 'true'
       - run: npm run db:generate
+        if: env.RUN == 'true'
       # ubuntu-latest trae Docker: Testcontainers levanta un Postgres real para cada archivo.
       - run: npm run test:integration
+        if: env.RUN == 'true'
 
   build:
+    needs: changes
     name: ${{ matrix.mockup }} · compilación, auditoría e imagen Docker
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      RUN: ${{ contains(needs.changes.outputs.areas, matrix.mockup) }}
     strategy:
       fail-fast: false
       matrix:
@@ -99,21 +151,29 @@ jobs:
         working-directory: ${{ matrix.mockup }}
     steps:
       - uses: actions/checkout@v7
+        if: env.RUN == 'true'
       - uses: actions/setup-node@v7
+        if: env.RUN == 'true'
         with:
           node-version-file: ${{ matrix.mockup }}/.nvmrc
           cache: npm
           cache-dependency-path: ${{ matrix.mockup }}/package-lock.json
       - run: npm ci
+        if: env.RUN == 'true'
       - run: npm run db:generate
+        if: env.RUN == 'true'
       - run: npm run build
+        if: env.RUN == 'true'
       - run: npm audit --omit=dev --audit-level=high
+        if: env.RUN == 'true'
       - name: Construir las imágenes (migraciones y API)
+        if: env.RUN == 'true'
         env:
           # El compose exige el secreto aunque solo se construya; en el humo se genera uno de verdad.
           JWT_ACCESS_SECRET: "build-only-placeholder-not-a-secret-0000000000"
         run: docker compose --profile app build
       - name: Humo del contenedor (migraciones, API, ajustes, registro y login)
+        if: env.RUN == 'true'
         env:
           API_PORT: "3100"
         run: |
@@ -143,26 +203,37 @@ jobs:
           curl --fail --silent --show-error --output /dev/null "$api/auth/login" \
             --json '{"email":"ci@example.com","password":"una-clave-bastante-larga-1"}'
       - name: Registros de los contenedores (solo si algo falla)
-        if: failure()
+        if: failure() && env.RUN == 'true'
         run: docker compose --profile app logs --no-color
 
   frontend:
+    needs: changes
     name: front-mockup · calidad, pruebas y compilación
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUN: ${{ contains(needs.changes.outputs.areas, 'front-mockup') }}
     defaults:
       run:
         working-directory: front-mockup
     steps:
       - uses: actions/checkout@v7
+        if: env.RUN == 'true'
       - uses: actions/setup-node@v7
+        if: env.RUN == 'true'
         with:
           node-version-file: front-mockup/.nvmrc
           cache: npm
           cache-dependency-path: front-mockup/package-lock.json
       - run: npm ci
+        if: env.RUN == 'true'
       - run: npm run lint
+        if: env.RUN == 'true'
       - run: npm run format:check
+        if: env.RUN == 'true'
       - run: npm run typecheck
+        if: env.RUN == 'true'
       - run: npm test
+        if: env.RUN == 'true'
       - run: npm run build
+        if: env.RUN == 'true'
