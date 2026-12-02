@@ -26,9 +26,20 @@ npm create start-stack mi-api
 
 Las cuatro exponen el mismo contrato HTTP, así que se pueden comparar de lado a lado.
 
+## Qué incluye un proyecto generado
+
+- Autenticación con **JWT** (access token + cookie de refresco con rotación, recuperación de contraseña, cambio
+  obligatorio) o **Firebase**, roles y permisos, y un superadministrador.
+- **Ajustes de la aplicación** editables por el superadministrador (el registro público nace **cerrado**).
+- **Frontend React + Vite** opcional (`--frontend react-vite`): pantallas de acceso, registro, perfil, usuarios,
+  roles y ajustes.
+- Docker, un workflow de CI, migraciones de Prisma y una batería de pruebas (unitarias, de aceptación, de
+  integración).
+
 ## Comandos
 
-- `start-stack create <nombre>`: genera un proyecto (asistente interactivo o banderas).
+- `start-stack create <nombre>`: genera un proyecto (asistente interactivo o banderas: `--architecture`,
+  `--auth jwt|firebase`, `--frontend react-vite`).
 - `start-stack add module <nombre>`: añade una pieza completa y probada (entidad, casos de uso, rutas,
   permisos, modelo de Prisma, pruebas) con la organización de tu arquitectura.
 - `start-stack add pattern outbox`: añade el patrón _outbox_ transaccional.
@@ -55,7 +66,7 @@ prueba de oro comprueba que lo generado coincide con ellos.
 
 Cada carpeta es un proyecto npm: ejecuta `npm run verify` dentro de ella (las pruebas de integración
 necesitan Docker). Los commits van en español con el estilo `feat(ámbito): ...`. Los hooks de git están en
-`.githooks/`.
+`.githooks/`. Mira [CONTRIBUTING.es.md](CONTRIBUTING.es.md) y, para problemas de seguridad, [SECURITY.md](SECURITY.md).
 
 ## Licencia
 

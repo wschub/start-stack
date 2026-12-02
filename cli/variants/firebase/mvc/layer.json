@@ -3,7 +3,7 @@
   "architecture": "mvc",
   "replaced": {
     ".env.example": "118ee2c1e09047e4b6565704ce38419c359bfe9c2cfd9fac07d1dfac36991c58",
-    ".github/workflows/ci.yml": "41075a0c0359f419486e877d39e42c0f63f53d40d0a8e20ba09403f2e3f0c1d6",
+    ".github/workflows/ci.yml": "8d3f05289f9b49c415d26a3ceb25fba57154d295998c8b8d4342d54eeeb38721",
     ".scaffold.json": "0540580154abfecb05fbf7446455f278ed0f37e9fd0a62e125998599035f11c8",
     "README.en.md": "02507e8b50d24b6def1c1868403c05f4798362b76705fb438e881b624647b28b",
     "README.md": "10a1ac7d5385a9e87677e256736fa046304c4493d157fbe240e0abb6dfc01b10",

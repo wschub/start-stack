@@ -26,9 +26,19 @@ npm create start-stack my-api
 
 Every architecture exposes the same HTTP contract, so you can compare them side by side.
 
+## What a generated project includes
+
+- Authentication with **JWT** (access token + rotating refresh cookie, password recovery, forced password
+  change) or **Firebase**, roles and permissions, and a super administrator.
+- **Application settings** editable by the super administrator (public registration is **closed by default**).
+- Optional **React + Vite frontend** (`--frontend react-vite`): login, registration, profile, users, roles and
+  settings screens.
+- Docker, a CI workflow, Prisma migrations and a passing test suite (unit, acceptance, integration).
+
 ## Commands
 
-- `start-stack create <name>`: generate a project (interactive wizard or flags).
+- `start-stack create <name>`: generate a project (interactive wizard or flags: `--architecture`, `--auth jwt|firebase`,
+  `--frontend react-vite`).
 - `start-stack add module <name>`: add a complete, tested slice (entity, use cases, routes, permissions,
   Prisma model, tests) in the layout of your architecture.
 - `start-stack add pattern outbox`: add the transactional outbox pattern.
@@ -55,6 +65,7 @@ test checks that what it generates matches them.
 
 Each folder is its own npm project; run `npm run verify` inside it (Docker is needed for the integration
 tests). Commits are in Spanish with the style `feat(scope): ...`. Git hooks live in `.githooks/`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and, for security problems, [SECURITY.md](SECURITY.md).
 
 ## License
 

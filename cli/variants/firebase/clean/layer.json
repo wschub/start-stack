@@ -3,7 +3,7 @@
   "architecture": "clean",
   "replaced": {
     ".env.example": "ac37c17222a22315bdf6e4b9c282c607fa8c04f4aa7145ffdcb058c8ae6e03bd",
-    ".github/workflows/ci.yml": "41075a0c0359f419486e877d39e42c0f63f53d40d0a8e20ba09403f2e3f0c1d6",
+    ".github/workflows/ci.yml": "8d3f05289f9b49c415d26a3ceb25fba57154d295998c8b8d4342d54eeeb38721",
     ".scaffold.json": "be3442dd2e9fdd13cf4a9e36854b7e854707da9db0bb34d1e4b53cf6ba8a9282",
     "README.en.md": "9940fc5f00e823e185d1868b215bdf9083a5451d9d35360dd301eef015654ae3",
     "README.md": "15fcd6dfd5d2d80dc26529c43915212fe80eeb90a0d95a7f4b55efeafa8c5405",

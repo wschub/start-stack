@@ -1,4 +1,4 @@
-# Dependabot de las maquetas. GitHub solo lo lee desde la raíz del repositorio; la versión de
+# Dependabot de las maquetas, del CLI y de las acciones de GitHub. GitHub solo lo lee desde la raíz del repositorio; la versión de
 # plantilla (rutas relativas a la raíz de un proyecto) es <maqueta>/.github/dependabot.yml.
 version: 2
 
@@ -97,6 +97,27 @@ updates:
       # Debe coincidir con la versión mayor de Node (.nvmrc).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /cli
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      dev-dependencies:
+        dependency-type: development
+    ignore:
+      # Debe coincidir con la versión mayor de Node que usa el CLI (>=24).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /create-start-stack
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
 
   - package-ecosystem: github-actions
     directory: /

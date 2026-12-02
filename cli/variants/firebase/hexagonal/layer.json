@@ -3,7 +3,7 @@
   "architecture": "hexagonal",
   "replaced": {
     ".env.example": "2263556e2e9437dd46ccbeee3b89bd9dd0cffba171703208f245ea0bce3c414b",
-    ".github/workflows/ci.yml": "41075a0c0359f419486e877d39e42c0f63f53d40d0a8e20ba09403f2e3f0c1d6",
+    ".github/workflows/ci.yml": "8d3f05289f9b49c415d26a3ceb25fba57154d295998c8b8d4342d54eeeb38721",
     ".scaffold.json": "9dc80afa3c9a844e5871c8446a66a2f91f807264e544ab4b38125cac96ed5e5d",
     "README.en.md": "56d12c0b7f6b2a4aaccbaec1668c3d305a7e57a6b375f250161ef137f307cc7f",
     "README.md": "49261112c2ac3d8cf62fed569535474525e1113c55f8c8b8844d05e987b9352f",

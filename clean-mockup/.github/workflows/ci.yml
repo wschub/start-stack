@@ -72,17 +72,33 @@ jobs:
           # El compose exige el secreto aunque solo se construya; en el humo se genera uno de verdad.
           JWT_ACCESS_SECRET: "build-only-placeholder-not-a-secret-0000000000"
         run: docker compose --profile app build
-      - name: Humo del contenedor (migraciones, API, registro y login)
+      - name: Humo del contenedor (migraciones, API, ajustes, registro y login)
         env:
           API_PORT: "3100"
         run: |
+          set -euo pipefail
           JWT_ACCESS_SECRET="$(openssl rand -hex 32)"
+          ADMIN_PASSWORD="$(openssl rand -hex 16)"
           export JWT_ACCESS_SECRET
           docker compose --profile app up -d
           api="http://127.0.0.1:${API_PORT}"
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors "$api/health/ready"
-          curl --fail --silent --show-error --output /dev/null "$api/auth/register" \
-            --json '{"email":"ci@example.com","password":"una-clave-bastante-larga-1","firstName":"CI","lastName":"Humo"}'
+          user='{"email":"ci@example.com","password":"una-clave-bastante-larga-1","firstName":"CI","lastName":"Humo"}'
+
+          # El registro público nace cerrado (ajuste public_registration): 404 REGISTRATION_DISABLED.
+          closed="$(curl --silent --output /dev/null --write-out '%{http_code}' "$api/auth/register" --json "$user")"
+          test "$closed" = "404"
+
+          # Un superadministrador abre el registro desde la API de ajustes.
+          docker compose --profile app exec -T -e ADMIN_PASSWORD="$ADMIN_PASSWORD" api \
+            node dist/cli/create-admin.js --email admin@example.com --first-name CI --last-name Admin
+          token="$(curl --fail --silent --show-error "$api/auth/login" \
+            --json "{\"email\":\"admin@example.com\",\"password\":\"${ADMIN_PASSWORD}\"}" | jq -r .accessToken)"
+          curl --fail --silent --show-error --output /dev/null --request PATCH \
+            "$api/settings/public_registration" --header "Authorization: Bearer ${token}" --json '{"value":true}'
+
+          # Ahora sí: registro y login de una cuenta nueva.
+          curl --fail --silent --show-error --output /dev/null "$api/auth/register" --json "$user"
           curl --fail --silent --show-error --output /dev/null "$api/auth/login" \
             --json '{"email":"ci@example.com","password":"una-clave-bastante-larga-1"}'
       - name: Registros de los contenedores (solo si algo falla)

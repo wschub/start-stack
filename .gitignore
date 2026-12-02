@@ -10,3 +10,16 @@ coverage
 # Working notes, never versioned
 HANDOFF-*.md
 explicacion.md
+
+# Editors, assistants and local tooling
+.idea/
+.vscode/
+.claude/
+.cursor/
+*.log
+*.tgz
+
+# Anything that looks like a secret never goes in
+*.pem
+*.key
+service-account*.json

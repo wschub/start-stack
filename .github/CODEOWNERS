@@ -1,0 +1,5 @@
+# Quién revisa qué. Opcional: bórralo si no quieres solicitudes de revisión automáticas.
+# Sintaxis: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+*                      @wschub
+/.github/              @wschub
+/cli/variants/         @wschub

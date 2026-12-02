@@ -1,0 +1,55 @@
+# Contribuir a start-stack
+
+Gracias por tu interés. Este repositorio es un monorepo: el CLI, los proyectos de referencia desde los que
+genera y el frontend de referencia. English: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Requisitos
+
+- Node 24 (cada carpeta tiene un `.nvmrc`).
+- Docker en marcha: las pruebas de integración y las e2e levantan un PostgreSQL real con Testcontainers.
+
+## Cómo encaja todo
+
+| Carpeta                                                      | Qué es                                                                                                                  |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `hex-mockup/`, `ddd-mockup/`, `clean-mockup/`, `mvc-mockup/` | Backends de referencia, uno por arquitectura. **Son las plantillas que copia el CLI.**                                  |
+| `front-mockup/`                                              | Frontend de referencia (React + Vite)                                                                                   |
+| `cli/`                                                       | El comando `start-stack`. `cli/variants/firebase/<arq>/` guarda la variante Firebase como una _capa_ sobre cada backend |
+| `create-start-stack/`                                        | Envoltorio de `npm create start-stack`                                                                                  |
+
+Los cuatro backends exponen el mismo contrato HTTP ([`docs/list-contract.md`](docs/list-contract.md)). Un cambio
+de comportamiento suele tener que hacerse en **las cuatro arquitecturas** (y en la capa Firebase).
+
+## Trabajar en una carpeta
+
+Cada carpeta es un proyecto npm propio:
+
+```bash
+cd hex-mockup            # o ddd-mockup, clean-mockup, mvc-mockup, front-mockup, cli
+npm ci
+npm run verify           # lint + formato + tipos + pruebas (+ compilación en el frontend)
+```
+
+Los hooks de git están en `.githooks/` y ejecutan el `verify` correspondiente antes de cada commit
+(`npm install` configura `core.hooksPath`). Por favor, no los saltes.
+
+## Lo que es fácil hacer mal
+
+- **La variante Firebase se deriva, no se edita a mano.** Si cambias un archivo del backend que la capa
+  Firebase reemplaza, `cd cli && npm test` falla con «layer is out of date». Vuelve a derivar la capa
+  (`cli/scripts/derive-variant.ts`), genera un proyecto Firebase y ejecuta su `verify`.
+- **Los documentos compartidos se copian.** Tras editar `docs/list-contract.md`, `cd cli && npm run sync-contract-doc`.
+- **El CLI genera desde archivos versionados.** Lo que no está en git no forma parte del proyecto generado.
+- **Las pruebas e2e** (`cd cli && npx vitest run --project e2e --no-file-parallelism`) tardan mucho y ocupan
+  mucho disco. En un pull request solo corren si lleva la etiqueta `e2e`.
+
+## Commits y pull requests
+
+- Los mensajes siguen `tipo(ámbito): descripción` (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`),
+  en español.
+- Un pull request enfocado y con pruebas que fallen sin el cambio. Rellena la plantilla.
+- Problemas de seguridad: **no** abras un issue público, mira [SECURITY.md](SECURITY.md).
+
+## Licencia
+
+Al contribuir aceptas que tu aportación se licencia como el repositorio: [LICENSE](LICENSE).

@@ -1,0 +1,62 @@
+# e2e COMPLETA del CLI: genera proyectos de las cuatro arquitecturas (jwt y firebase, con y sin frontend, con
+# módulos y patrones), los instala y ejecuta el verify de cada uno con Postgres real (Testcontainers).
+# Es lenta (decenas de minutos) y pesada en disco, así que NO corre en cada PR:
+#   - en cada push a main,
+#   - en un PR solo si lleva la etiqueta "e2e",
+#   - a mano (workflow_dispatch).
+# Un solo trabajo y los archivos en serie (--no-file-parallelism): en paralelo compiten por Docker y por
+# disco, y los fallos de Testcontainers (puertos que no llegan a publicarse) se vuelven intermitentes.
+name: e2e
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: e2e completa en serie
+    # En un PR solo con la etiqueta "e2e"; en push a main y a mano, siempre.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      # El CLI hace el primer commit del proyecto generado: el runner no tiene identidad de git.
+      GIT_AUTHOR_NAME: start-stack CI
+      GIT_AUTHOR_EMAIL: ci@example.com
+      GIT_COMMITTER_NAME: start-stack CI
+      GIT_COMMITTER_EMAIL: ci@example.com
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - name: Liberar espacio del runner (se instalan decenas de proyectos)
+        working-directory: .
+        run: |
+          df -h /
+          # Herramientas del runner que esta e2e no usa (varios GB). No se toca Docker ni Node.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo apt-get clean
+          df -h /
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cli/package-lock.json
+      - run: npm ci
+      - name: e2e (todos los archivos, en serie)
+        run: npx vitest run --project e2e --no-file-parallelism
+      - name: Espacio libre al terminar
+        if: always()
+        working-directory: .
+        run: df -h /
