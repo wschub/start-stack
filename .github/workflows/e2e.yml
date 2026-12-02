@@ -1,11 +1,14 @@
 # e2e COMPLETA del CLI: genera proyectos de las cuatro arquitecturas (jwt y firebase, con y sin frontend, con
 # módulos y patrones), los instala y ejecuta el verify de cada uno con Postgres real (Testcontainers).
-# Es lenta (decenas de minutos) y pesada en disco, así que NO corre en cada PR:
+# Es lenta y pesada en disco, así que NO corre en cada PR:
 #   - en cada push a main,
 #   - en un PR solo si lleva la etiqueta "e2e",
 #   - a mano (workflow_dispatch).
-# Un solo trabajo y los archivos en serie (--no-file-parallelism): en paralelo compiten por Docker y por
-# disco, y los fallos de Testcontainers (puertos que no llegan a publicarse) se vuelven intermitentes.
+# Matriz de un trabajo por archivo (los dos más cortos van juntos): cada runner tiene su Docker y su disco, y
+# dentro de cada trabajo los archivos van en serie (--no-file-parallelism), porque en paralelo en la misma
+# máquina los fallos de Testcontainers (puertos que no llegan a publicarse) se vuelven intermitentes. La
+# duración total la marca el grupo más largo (firebase). Todo archivo de cli/tests/e2e tiene que estar en la
+# matriz: lo comprueba cli/tests/unit/e2e-workflow.test.ts.
 name: e2e
 
 on:
@@ -18,17 +21,36 @@ on:
 permissions:
   contents: read
 
+# En un PR, un push nuevo cancela la ejecución anterior. En main no: dos mezclas seguidas no deben dejar la
+# primera sin e2e.
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   e2e:
-    name: e2e completa en serie
+    name: e2e · ${{ matrix.group }}
     # En un PR solo con la etiqueta "e2e"; en push a main y a mano, siempre.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # Por trabajo: un cuelgue se corta pronto y señala su archivo.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: firebase
+            files: tests/e2e/firebase-and-verify.test.ts
+          - group: outbox
+            files: tests/e2e/outbox-and-verify.test.ts
+          - group: cqrs
+            files: tests/e2e/cqrs-and-verify.test.ts
+          - group: add-module
+            files: tests/e2e/add-module-and-verify.test.ts
+          - group: frontend
+            files: tests/e2e/frontend-and-verify.test.ts
+          - group: generate y pattern-rules
+            files: tests/e2e/generate-and-verify.test.ts tests/e2e/pattern-rules-e2e.test.ts
     env:
       # El CLI hace el primer commit del proyecto generado: el runner no tiene identidad de git.
       GIT_AUTHOR_NAME: start-stack CI
@@ -54,9 +76,29 @@ jobs:
           cache: npm
           cache-dependency-path: cli/package-lock.json
       - run: npm ci
-      - name: e2e (todos los archivos, en serie)
-        run: npx vitest run --project e2e --no-file-parallelism
+      - name: e2e (${{ matrix.group }})
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          read -ra files <<< "$FILES"
+          npx vitest run --project e2e --no-file-parallelism "${files[@]}"
       - name: Espacio libre al terminar
         if: always()
         working-directory: .
         run: df -h /
+
+  # Un único check de nombre estable para toda la matriz. Falla si algún trabajo falla, se cancela o agota su
+  # tiempo; en un PR sin la etiqueta "e2e" se salta, como la matriz.
+  result:
+    name: e2e-result
+    needs: e2e
+    if: always() && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comprobar el resultado de la matriz
+        env:
+          RESULT: ${{ needs.e2e.result }}
+        run: |
+          echo "matriz: $RESULT"
+          test "$RESULT" = success
