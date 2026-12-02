@@ -9,6 +9,7 @@ import { createRolesService } from "../../../src/services/roles.service.ts";
 import { InMemoryUserRepository } from "../../helpers/fakes.ts";
 import { InMemoryRoleRepository, SUPER_ADMIN_ID, testRegistry } from "../../helpers/role-fakes.ts";
 import { FakeIdentityProvider } from "../../helpers/session-fakes.ts";
+import { registrationPolicy } from "../../helpers/settings-fakes.ts";
 
 const identityOf = (overrides: Partial<VerifiedIdentity> = {}): VerifiedIdentity => ({
   uid: "uid-ana",
@@ -38,6 +39,7 @@ function setup(requireEmailVerified = false) {
     identity,
     sync,
     access: rolesService.getUserAccess,
+    registration: registrationPolicy(true).policy,
     requireEmailVerified,
   });
   return { auth, users, roles, identity, claimErrors };

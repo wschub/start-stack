@@ -11,6 +11,7 @@ import { User } from "../../src/modules/users/domain/entities/user.entity.ts";
 import type { UserRepository } from "../../src/modules/users/domain/repositories/user.repository.ts";
 import { InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, SUPER_ADMIN_ID, testRegistry } from "../helpers/role-fakes.ts";
+import { registrationPolicy } from "../helpers/settings-fakes.ts";
 import { FakeIdentityProvider } from "../helpers/session-fakes.ts";
 
 const OPEN = { windowMs: 60_000, max: 1000 };
@@ -28,16 +29,18 @@ function build(
   const identity = new FakeIdentityProvider();
   const registry = testRegistry();
   const getUserAccess = new GetUserAccess({ roles, registry });
+  const { policy } = registrationPolicy(options.publicRegistration ?? true);
   const router = createAuthRouter({
     registerUser: new RegisterUser({
       users,
+      policy,
       requireEmailVerified: options.requireEmailVerified ?? false,
     }),
     getUserAccess,
     accessTokens: identity,
     users,
     updateUserProfile: new UpdateUserProfile({ users }),
-    publicRegistration: options.publicRegistration ?? true,
+    registrationPolicy: policy,
     rateLimits: { register: OPEN, ...options.rateLimits },
   });
   return { app: createApp({ routers: [router] }), users, roles, identity };
@@ -167,7 +170,7 @@ describe("POST /auth/register", () => {
     expect([res.status, res.body.code]).toEqual([403, "EMAIL_NOT_VERIFIED"]);
   });
 
-  it("no existe cuando el registro no es público, pero /auth/me sigue funcionando", async () => {
+  it("responde 404 REGISTRATION_DISABLED cuando el registro no es público, pero /auth/me sigue funcionando", async () => {
     const ctx = build({ publicRegistration: false });
     const { auth } = await seedUser(ctx);
 
@@ -178,6 +181,7 @@ describe("POST /auth/register", () => {
     const me = await request(ctx.app).get("/auth/me").set("Authorization", auth);
 
     expect(register.status).toBe(404);
+    expect(register.body.code).toBe("REGISTRATION_DISABLED");
     expect(me.status).toBe(200);
   });
 
@@ -217,7 +221,7 @@ describe("GET /auth/config", () => {
     });
   });
 
-  it("refleja PUBLIC_REGISTRATION=false (y entonces /auth/register no existe)", async () => {
+  it("refleja el ajuste public_registration=false (y entonces /auth/register responde 404)", async () => {
     const { app } = build({ publicRegistration: false });
 
     const config = await request(app).get("/auth/config");
@@ -274,6 +278,8 @@ describe("GET /auth/me", () => {
       "users:read",
       "users:update",
       "users:manage",
+      "settings:read",
+      "settings:manage",
     ]);
   });
 

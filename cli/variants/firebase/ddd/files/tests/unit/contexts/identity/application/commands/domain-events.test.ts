@@ -5,6 +5,7 @@ import { RegisterUser } from "../../../../../../src/contexts/identity/applicatio
 import { RecordingEventBus } from "../../../../../helpers/event-fakes.ts";
 import { InMemoryUserRepository } from "../../../../../helpers/fakes.ts";
 import { InMemoryRoleRepository } from "../../../../../helpers/role-fakes.ts";
+import { registrationPolicy } from "../../../../../helpers/settings-fakes.ts";
 
 const NOW = new Date("2026-11-15T10:00:00Z");
 const ADMIN = "99999999-9999-4999-8999-999999999999";
@@ -27,7 +28,7 @@ describe("eventos de dominio que publican los comandos", () => {
   beforeEach(() => {
     events = new RecordingEventBus();
     users = new InMemoryUserRepository(events);
-    register = new RegisterUser({ users });
+    register = new RegisterUser({ users, policy: registrationPolicy(true).policy });
   });
 
   it("RegisterUser publica user.registered una vez guardado el usuario", async () => {

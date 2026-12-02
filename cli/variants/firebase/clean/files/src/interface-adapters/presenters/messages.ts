@@ -45,6 +45,11 @@ export const MESSAGES: Record<Locale, Record<string, string>> = {
     CONFLICT: "The request conflicts with the current state of the resource.",
     EMAIL_ALREADY_EXISTS: "An account with this email address already exists.",
     INTERNAL_ERROR: "An unexpected error occurred.",
+    REGISTRATION_DISABLED: "Public registration is not available.",
+    SETTING_NOT_FOUND: "The setting was not found.",
+    INVALID_SETTING_VALUE: "The value is not valid for this setting.",
+    SYSTEM_ROLE_NOT_ALLOWED: "A system role cannot be used here.",
+    ROLE_NOT_READ_ONLY: "The role can only have read permissions (*:read).",
     // start-stack:messages-en
   },
   es: {
@@ -91,6 +96,11 @@ export const MESSAGES: Record<Locale, Record<string, string>> = {
     CONFLICT: "La solicitud entra en conflicto con el estado actual del recurso.",
     EMAIL_ALREADY_EXISTS: "Ya existe una cuenta con ese correo electrónico.",
     INTERNAL_ERROR: "Ocurrió un error inesperado.",
+    REGISTRATION_DISABLED: "El registro público no está disponible.",
+    SETTING_NOT_FOUND: "No se encontró el ajuste.",
+    INVALID_SETTING_VALUE: "El valor no es válido para este ajuste.",
+    SYSTEM_ROLE_NOT_ALLOWED: "No se puede usar un rol de sistema aquí.",
+    ROLE_NOT_READ_ONLY: "El rol solo puede tener permisos de lectura (*:read).",
     // start-stack:messages-es
   },
 };

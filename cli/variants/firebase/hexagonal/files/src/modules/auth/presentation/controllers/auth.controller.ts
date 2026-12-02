@@ -6,13 +6,14 @@ import type { GetUserAccess } from "../../application/use-cases/get-user-access.
 import type { RegisterUser } from "../../application/use-cases/register-user.use-case.ts";
 import { authenticatedUser, verifiedIdentity } from "../middlewares/require-auth.ts";
 import { registerSchema, updateMeSchema } from "../schemas/auth.schemas.ts";
+import type { RegistrationPolicy } from "../../application/registration-policy.ts";
 
 export interface AuthControllerDeps {
   registerUser: RegisterUser;
   getUserAccess: GetUserAccess;
   updateUserProfile: UpdateUserProfile;
-  /** Si `POST /auth/register` está montado (`PUBLIC_REGISTRATION`). */
-  publicRegistration: boolean;
+  /** Si el registro está abierto hoy (ajuste `public_registration`, leído en cada petición). */
+  registrationPolicy: Pick<RegistrationPolicy, "isOpen">;
 }
 
 export function createAuthController(deps: AuthControllerDeps) {
@@ -43,10 +44,10 @@ export function createAuthController(deps: AuthControllerDeps) {
   };
 
   /** Qué admite este backend, para que el frontend sepa qué pantallas mostrar. Es público. */
-  const config: RequestHandler = (_req, res) => {
+  const config: RequestHandler = async (_req, res) => {
     res.json({
       authProvider: "firebase",
-      publicRegistration: deps.publicRegistration,
+      publicRegistration: await deps.registrationPolicy.isOpen(),
       // La contraseña la gestiona Firebase Auth (SDK del cliente), no esta API.
       passwordReset: false,
       passwordChange: false,

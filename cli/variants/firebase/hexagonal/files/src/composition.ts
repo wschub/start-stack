@@ -35,6 +35,19 @@ import { GetUser } from "./modules/users/application/use-cases/get-user.use-case
 import { ListUsers } from "./modules/users/application/use-cases/list-users.use-case.ts";
 import { createUsersRouter } from "./modules/users/presentation/routes/users.routes.ts";
 import { PermissionRegistry } from "./shared/permissions/permission.ts";
+import { AUTH_SETTING, AUTH_SETTINGS } from "./modules/auth/application/settings.ts";
+import { RegistrationPolicy } from "./modules/auth/application/registration-policy.ts";
+import { defaultRegistrationRoleCheck } from "./modules/auth/application/setting-checks.ts";
+import { SETTINGS_PERMISSIONS } from "./modules/settings/application/permissions.ts";
+import type { SettingChecks } from "./modules/settings/application/setting-checks.ts";
+import { SettingViewBuilder } from "./modules/settings/application/setting-view.ts";
+import { SettingsService } from "./modules/settings/application/settings-service.ts";
+import { ListSettings } from "./modules/settings/application/use-cases/list-settings.use-case.ts";
+import { ResetSetting } from "./modules/settings/application/use-cases/reset-setting.use-case.ts";
+import { UpdateSetting } from "./modules/settings/application/use-cases/update-setting.use-case.ts";
+import { PrismaSettingsRepository } from "./modules/settings/infrastructure/database/prisma-settings.repository.ts";
+import { createSettingsRouter } from "./modules/settings/presentation/routes/settings.routes.ts";
+import { SettingRegistry } from "./shared/settings/setting.ts";
 // start-stack:imports
 
 /** Raíz de composición: el único lugar donde se conectan los adaptadores con los casos de uso. */
@@ -70,9 +83,35 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const permissions = new PermissionRegistry([
     ...AUTH_PERMISSIONS,
     ...USERS_PERMISSIONS,
+    ...SETTINGS_PERMISSIONS,
     // start-stack:permissions
   ]);
   const roles = new PrismaRoleRepository(prisma);
+
+  // Ajustes de la aplicación: el catálogo vive en el código (cada módulo declara los suyos), la BD guarda solo los
+  // valores que alguien cambió y `.env` aporta el valor inicial de los que lo definen.
+  const settingRegistry = new SettingRegistry([
+    ...AUTH_SETTINGS,
+    // start-stack:settings
+  ]);
+  const settings = new SettingsService({
+    repo: new PrismaSettingsRepository(prisma),
+    registry: settingRegistry,
+    envValues: {
+      ...(env.PUBLIC_REGISTRATION === undefined
+        ? {}
+        : { [AUTH_SETTING.publicRegistration]: env.PUBLIC_REGISTRATION }),
+    },
+    ttlMs: env.SETTINGS_CACHE_TTL_SECONDS * 1000,
+    logger,
+  });
+  const checkDefaultRole = defaultRegistrationRoleCheck(roles);
+  const settingChecks: SettingChecks = new Map([
+    [AUTH_SETTING.defaultRegistrationRole, checkDefaultRole],
+    // start-stack:setting-checks
+  ]);
+  const registrationPolicy = new RegistrationPolicy({ settings, roles, checkDefaultRole, logger });
+  const settingViews = new SettingViewBuilder({ roles, checks: settingChecks });
   const getUserAccess = new GetUserAccess({ roles, registry: permissions });
   const authenticate = requireAuth({ accessTokens: identity, users });
   // Los claims son solo una pista para el front: si fallan se registra y no se revierte nada.
@@ -85,13 +124,14 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const authRouter = createAuthRouter({
     registerUser: new RegisterUser({
       users,
+      policy: registrationPolicy,
       requireEmailVerified: env.FIREBASE_REQUIRE_EMAIL_VERIFIED,
     }),
     getUserAccess,
     accessTokens: identity,
     users,
     updateUserProfile,
-    publicRegistration: env.PUBLIC_REGISTRATION,
+    registrationPolicy,
   });
 
   const rolesRouter = createRolesRouter({
@@ -118,6 +158,20 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
   });
 
+  const settingsRouter = createSettingsRouter({
+    authenticate,
+    authorize,
+    currentUserId: (res) => authenticatedUser(res).publicId,
+    listSettings: new ListSettings({ settings, views: settingViews }),
+    updateSetting: new UpdateSetting({
+      settings,
+      registry: settingRegistry,
+      checks: settingChecks,
+      views: settingViews,
+    }),
+    resetSetting: new ResetSetting({ settings, views: settingViews }),
+  });
+
   // start-stack:wiring
 
   const app = createApp({
@@ -125,6 +179,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     routers: [
       authRouter,
       rolesRouter,
+      settingsRouter,
       // start-stack:read-routes
       usersRouter,
       // start-stack:routers

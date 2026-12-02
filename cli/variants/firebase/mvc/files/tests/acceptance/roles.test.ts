@@ -14,6 +14,8 @@ const ALL = [
   "users:read",
   "users:update",
   "users:manage",
+  "settings:read",
+  "settings:manage",
 ];
 const MISSING = "00000000-0000-4000-8000-00000000dead";
 
@@ -124,6 +126,11 @@ describe("GET /permissions", () => {
     expect(es.body.groups.map((group: { module: string }) => group.module)).toEqual([
       "auth",
       "users",
+      "settings",
+    ]);
+    expect(es.body.groups[2].permissions).toEqual([
+      { key: "settings:read", label: "Ver los ajustes" },
+      { key: "settings:manage", label: "Cambiar los ajustes" },
     ]);
     expect(es.body.groups[1].permissions).toEqual([
       { key: "users:read", label: "Ver usuarios" },

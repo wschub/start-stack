@@ -92,7 +92,8 @@ start and names it. `.env.example` documents all of them and a test checks that 
 | `FIREBASE_PRIVATE_KEY`            | Service account private key (`\n` written as text)            | **required in production** |
 | `FIREBASE_CHECK_REVOKED`          | `true`, `false`: reject revoked tokens (one more call)        | `false`                    |
 | `FIREBASE_REQUIRE_EMAIL_VERIFIED` | `true`, `false`: require a verified email to register         | `false`                    |
-| `PUBLIC_REGISTRATION`             | `true`, `false`                                               | `true`                     |
+| `PUBLIC_REGISTRATION`             | `true`, `false` (**initial** value of the setting)            | unset = closed             |
+| `SETTINGS_CACHE_TTL_SECONDS`      | 0–300                                                         | `5`                        |
 | `CORS_ORIGINS`                    | Exact origins separated by commas, no trailing `/` and no `*` | empty (CORS disabled)      |
 | `TRUST_PROXY`                     | 0–10: trusted proxies in front of the API                     | `0`                        |
 
@@ -107,18 +108,18 @@ start and names it. `.env.example` documents all of them and a test checks that 
 
 ### Authentication
 
-| Method and path       | Description                                                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /auth/register` | Creates the local user of an existing Firebase account. Only exists when `PUBLIC_REGISTRATION=true`                                |
-| `GET /auth/me`        | Profile of the authenticated user, with roles and permissions                                                                      |
-| `PATCH /auth/me`      | Edits their own profile (first and last name, country, phone, language). The email cannot be changed; Firebase Auth is not touched |
-| `GET /auth/config`    | Public. What this backend supports: `{ authProvider, publicRegistration, passwordReset, passwordChange }`                          |
+| Method and path       | Description                                                                                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/register` | Creates the local user of an existing Firebase account. Answers `404 REGISTRATION_DISABLED` when the `public_registration` setting is closed (the default) |
+| `GET /auth/me`        | Profile of the authenticated user, with roles and permissions                                                                                              |
+| `PATCH /auth/me`      | Edits their own profile (first and last name, country, phone, language). The email cannot be changed; Firebase Auth is not touched                         |
+| `GET /auth/config`    | Public. What this backend supports: `{ authProvider, publicRegistration, passwordReset, passwordChange }`                                                  |
 
 Protected routes expect `Authorization: Bearer <Firebase ID token>`. Sign-in, token renewal and password
 
 **Forced password change.** Not available with Firebase: the password is managed by Firebase Auth (`GET /auth/config` returns `passwordReset` and `passwordChange` as `false`).
 
-**Public registration (a decision to review).** `PUBLIC_REGISTRATION` is `true` by default: anyone can create an account, which is born with **no roles and no permissions** (it can sign in and see its profile, nothing else) until an administrator assigns a role. For an internal system set it to `false` (`GET /auth/config` reflects it and the frontend hides registration).
+**Public registration.** It is **closed by default**: it is the `public_registration` setting (see [Application settings](#application-settings)). When open, anyone with a Firebase account can create their local user, which is born with **no roles and no permissions** (it can sign in and see its profile, nothing else) unless a read-only default role (`default_registration_role`) is configured. `GET /auth/config` reflects it and the frontend hides registration.
 recovery are done by the front end with the Firebase SDK: this API has no `login`, `refresh`, `logout` or
 password recovery endpoints.
 
@@ -136,6 +137,14 @@ password recovery endpoints.
 | `PUT /users/:id/roles` | `roles:assign` | Replaces a user's roles: `{ roleIds: [] }`             |
 
 Each role carries `userCount` (users that have it, active or not): deleting it removes it from all of them.
+
+### Settings
+
+| Method and path         | Permission        | Description                                                                 |
+| ----------------------- | ----------------- | --------------------------------------------------------------------------- |
+| `GET /settings`         | `settings:read`   | All settings: value, source (`db`, `env`, `default`), texts in the language |
+| `PATCH /settings/:key`  | `settings:manage` | Changes the value: `{ value }`                                              |
+| `DELETE /settings/:key` | `settings:manage` | Removes the stored value: back to `.env` or the default                     |
 
 ### Users
 
@@ -212,6 +221,32 @@ authority: every request is authorised against the database, never against the t
 
 ## Roles and permissions
 
+## Application settings
+
+A **setting** is a non-secret business option that a super administrator changes without redeploying. The catalogue lives in code
+(`modules/*/application/settings.ts`, like permissions): key, type (`boolean`, `string`, `number`, `enum` or `role`), default value,
+validation schema, group and texts in Spanish and English. The database (`app_settings`) stores **only** the values someone
+changed: key, value, when and who.
+
+| Setting                     | Type    | Default | Initial value from `.env` |
+| --------------------------- | ------- | ------- | ------------------------- |
+| `public_registration`       | boolean | `false` | `PUBLIC_REGISTRATION`     |
+| `default_registration_role` | role    | none    | —                         |
+
+- **Precedence:** value in the DB → `.env` (initial value) → code default. `GET /settings` reports each value's **source**.
+  `DELETE /settings/:key` removes the DB value and falls back to the previous level.
+- **What is NOT a setting:** secrets, JWT, database, Firebase and token lifetimes stay in `.env`. A test prevents a setting from
+  reading a secret-looking variable.
+- **Cache:** each instance keeps settings in memory for `SETTINGS_CACHE_TTL_SECONDS` (5 s by default). A write is visible at once on
+  the instance that makes it; **the others take at most one TTL** (with several instances, registration may stay open up to 5 s after closing it).
+- **Database failure:** with an in-memory copy the last known value is served. **Without one it does NOT fall back to `.env`**: each
+  setting declares a `failSafe` value (closed for `public_registration`) and a warning with the key is logged.
+- **Default registration role:** stores the role's `publicId`. It cannot be a system role and **may only hold read permissions
+  (`*:read`)**, so signing up never grants write power. It is validated on save (`UNKNOWN_ROLE`, `SYSTEM_ROLE_NOT_ALLOWED`,
+  `ROLE_NOT_READ_ONLY`) and **again at registration**: if the role was edited, deleted or no longer qualifies, the account is created
+  without a role and a warning is logged. `GET /settings` flags the setting with `warning` in that case.
+- **Projects that used `PUBLIC_REGISTRATION`:** if their `.env` defines it, it stays the initial value (source `env`). If they relied on the
+  old default (`true`) without writing it, registration is now closed: define it or open it in Settings.
 - Each feature declares its **permissions** in code (`use-cases/<feature>/permissions.ts`), shaped as
   `resource:action`. `GET /permissions` returns them grouped by module, with a label in es/en.
 - **Roles** are created through the API and stored in the database. A user can have several, and their

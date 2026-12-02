@@ -1,3 +1,4 @@
+import type { RegistrationPolicy } from "../../use-cases/auth/ports/registration-policy.ts";
 import type { UserAccess } from "../../use-cases/auth/get-user-access.use-case.ts";
 import type { RegisterUserInput } from "../../use-cases/auth/register-user.use-case.ts";
 import type { UpdateUserProfileInput } from "../../use-cases/users/update-user-profile.use-case.ts";
@@ -13,8 +14,8 @@ export interface AuthControllerDeps {
   registerUser: UseCase<RegisterUserInput, PublicUser>;
   getUserAccess: UseCase<string, UserAccess>;
   updateUserProfile: UseCase<UpdateUserProfileInput, PublicUser>;
-  /** Si `POST /auth/register` está montado (`PUBLIC_REGISTRATION`). */
-  publicRegistration: boolean;
+  /** Si el registro está abierto hoy (ajuste `public_registration`, leído en cada petición). */
+  registrationPolicy: Pick<RegistrationPolicy, "isOpen">;
 }
 
 export function createAuthController(deps: AuthControllerDeps) {
@@ -42,7 +43,7 @@ export function createAuthController(deps: AuthControllerDeps) {
   const config: Controller = async () =>
     ok({
       authProvider: "firebase",
-      publicRegistration: deps.publicRegistration,
+      publicRegistration: await deps.registrationPolicy.isOpen(),
       // La contraseña la gestiona Firebase Auth (SDK del cliente), no esta API.
       passwordReset: false,
       passwordChange: false,

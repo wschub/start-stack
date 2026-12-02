@@ -93,7 +93,8 @@ cuál. `.env.example` las documenta todas y una prueba comprueba que no se desin
 | `FIREBASE_PRIVATE_KEY`            | Clave privada de la cuenta de servicio (`\n` como texto)     | **obligatoria en producción** |
 | `FIREBASE_CHECK_REVOKED`          | `true`, `false`: rechaza tokens revocados (una consulta más) | `false`                       |
 | `FIREBASE_REQUIRE_EMAIL_VERIFIED` | `true`, `false`: exige el correo verificado al registrarse   | `false`                       |
-| `PUBLIC_REGISTRATION`             | `true`, `false`                                              | `true`                        |
+| `PUBLIC_REGISTRATION`             | `true`, `false` (valor **inicial** del ajuste)               | sin definir = cerrado         |
+| `SETTINGS_CACHE_TTL_SECONDS`      | 0–300                                                        | `5`                           |
 | `CORS_ORIGINS`                    | Orígenes exactos separados por comas, sin `/` final ni `*`   | vacío (CORS desactivado)      |
 | `TRUST_PROXY`                     | 0–10: proxies de confianza delante de la API                 | `0`                           |
 
@@ -108,18 +109,18 @@ cuál. `.env.example` las documenta todas y una prueba comprueba que no se desin
 
 ### Autenticación
 
-| Método y ruta         | Descripción                                                                                                             |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `POST /auth/register` | Crea el usuario local de una cuenta de Firebase ya creada. Solo existe si `PUBLIC_REGISTRATION=true`                    |
-| `GET /auth/me`        | Perfil del usuario autenticado, con sus roles y permisos                                                                |
-| `PATCH /auth/me`      | Edita su propio perfil (nombre, apellido, país, teléfono, idioma). El correo no se puede cambiar; no toca Firebase Auth |
-| `GET /auth/config`    | Público. Qué admite este backend: `{ authProvider, publicRegistration, passwordReset, passwordChange }`                 |
+| Método y ruta         | Descripción                                                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/register` | Crea el usuario local de una cuenta de Firebase ya creada. Responde `404 REGISTRATION_DISABLED` si el ajuste `public_registration` está cerrado (por defecto) |
+| `GET /auth/me`        | Perfil del usuario autenticado, con sus roles y permisos                                                                                                      |
+| `PATCH /auth/me`      | Edita su propio perfil (nombre, apellido, país, teléfono, idioma). El correo no se puede cambiar; no toca Firebase Auth                                       |
+| `GET /auth/config`    | Público. Qué admite este backend: `{ authProvider, publicRegistration, passwordReset, passwordChange }`                                                       |
 
 Las rutas protegidas esperan `Authorization: Bearer <ID token de Firebase>`. El inicio de sesión, la
 
 **Cambio de contraseña obligatorio.** No existe con Firebase: la contraseña la gestiona Firebase Auth (`GET /auth/config` devuelve `passwordReset` y `passwordChange` en `false`).
 
-**Registro público (decisión a revisar).** `PUBLIC_REGISTRATION` vale `true` por defecto: cualquiera puede crear una cuenta, que nace **sin roles ni permisos** (puede entrar y ver su perfil, nada más) hasta que un administrador le asigne un rol. En un sistema interno, ponlo en `false` (`GET /auth/config` lo refleja y el frontend oculta el registro).
+**Registro público.** Está **cerrado por defecto**: es el ajuste `public_registration` (ver [Ajustes de la aplicación](#ajustes-de-la-aplicación)). Si se abre, cualquier persona con una cuenta de Firebase puede crear su usuario local, que nace **sin roles ni permisos** (puede entrar y ver su perfil, nada más) salvo que haya un rol por defecto de solo lectura (`default_registration_role`). `GET /auth/config` lo refleja y el frontend oculta el registro.
 renovación del token y la recuperación de contraseña los hace el front con el SDK de Firebase: esta API no
 tiene `login`, `refresh`, `logout` ni recuperación de contraseña.
 
@@ -137,6 +138,14 @@ tiene `login`, `refresh`, `logout` ni recuperación de contraseña.
 | `PUT /users/:id/roles` | `roles:assign` | Sustituye los roles de un usuario: `{ roleIds: [] }` |
 
 Cada rol trae `userCount` (usuarios que lo tienen, activos o no): borrarlo se lo quita a todos.
+
+### Ajustes
+
+| Método y ruta           | Permiso           | Descripción                                                                    |
+| ----------------------- | ----------------- | ------------------------------------------------------------------------------ |
+| `GET /settings`         | `settings:read`   | Todos los ajustes: valor, origen (`db`, `env`, `default`), textos en el idioma |
+| `PATCH /settings/:key`  | `settings:manage` | Cambia el valor: `{ value }`                                                   |
+| `DELETE /settings/:key` | `settings:manage` | Quita el valor guardado: vuelve a `.env` o al default                          |
 
 ### Usuarios
 
@@ -212,6 +221,33 @@ autoridad: cada petición se autoriza contra la base, nunca contra el token.
 
 ## Roles y permisos
 
+## Ajustes de la aplicación
+
+Un **ajuste** es una opción de negocio, no secreta, que un superadministrador cambia sin redesplegar. El catálogo está en el código
+(`modules/*/application/settings.ts`, como los permisos): clave, tipo (`boolean`, `string`, `number`, `enum` o `role`), valor por
+defecto, esquema de validación, grupo y textos en español e inglés. La base de datos (`app_settings`) guarda **solo** los valores
+que alguien cambió: clave, valor, cuándo y quién.
+
+| Ajuste                      | Tipo    | Por defecto | Valor inicial desde `.env` |
+| --------------------------- | ------- | ----------- | -------------------------- |
+| `public_registration`       | boolean | `false`     | `PUBLIC_REGISTRATION`      |
+| `default_registration_role` | role    | ninguno     | —                          |
+
+- **Precedencia:** valor en la BD → `.env` (valor inicial) → default del código. `GET /settings` dice el **origen** de cada valor.
+  `DELETE /settings/:key` quita el valor de la BD y vuelve al anterior.
+- **Qué NO es un ajuste:** secretos, JWT, base de datos, Firebase y las expiraciones de tokens siguen en `.env`. Una prueba
+  impide que un ajuste lea una variable que parezca un secreto.
+- **Caché:** cada instancia guarda los ajustes en memoria `SETTINGS_CACHE_TTL_SECONDS` (5 s por defecto). Una escritura se ve al
+  instante en la instancia que la hace; **las demás tardan como máximo un TTL** (con varias instancias, el registro puede seguir
+  abierto hasta 5 s después de cerrarlo).
+- **Fallo de la BD:** con una copia en memoria se sirve el último valor conocido. **Sin ella NO se cae a `.env`**: cada ajuste
+  declara un valor `failSafe` (para `public_registration`, cerrado) y se escribe un aviso con la clave.
+- **Rol por defecto del registro:** guarda el `publicId` del rol. No puede ser un rol de sistema y **solo puede tener permisos de
+  lectura (`*:read`)**, para que registrarse no dé poder de escritura. Se valida al guardar (`UNKNOWN_ROLE`,
+  `SYSTEM_ROLE_NOT_ALLOWED`, `ROLE_NOT_READ_ONLY`) y **otra vez al registrar**: si el rol se editó, se borró o ya no cumple, la
+  cuenta se crea sin rol y se escribe un aviso. `GET /settings` marca el ajuste con `warning` en ese caso.
+- **Proyectos que ya usaban `PUBLIC_REGISTRATION`:** si su `.env` lo define, sigue siendo el valor inicial (origen `env`). Si
+  dependían del antiguo valor por defecto (`true`) sin escribirlo, el registro ahora está cerrado: defínelo o ábrelo en Ajustes.
 - Cada funcionalidad declara sus **permisos** en el código (`use-cases/<funcionalidad>/permissions.ts`), con la forma
   `recurso:acción`. `GET /permissions` los devuelve agrupados por módulo y con nombre en es/en.
 - Los **roles** se crean por la API y se guardan en la base de datos. Un usuario puede tener varios y sus

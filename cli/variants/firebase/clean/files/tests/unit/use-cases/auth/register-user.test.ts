@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { VerifiedIdentity } from "../../../../src/use-cases/auth/ports/identity-provider.ts";
 import { RegisterUser } from "../../../../src/use-cases/auth/register-user.use-case.ts";
+import { registrationPolicy } from "../../../helpers/settings-fakes.ts";
 import { InMemoryUserRepository } from "../../../helpers/fakes.ts";
 
 const identity: VerifiedIdentity = {
@@ -18,7 +19,7 @@ describe("RegisterUser", () => {
 
   beforeEach(() => {
     users = new InMemoryUserRepository();
-    register = new RegisterUser({ users });
+    register = new RegisterUser({ users, policy: registrationPolicy(true).policy });
   });
 
   it("crea el usuario local con el uid, el proveedor y el email del token", async () => {
@@ -43,7 +44,11 @@ describe("RegisterUser", () => {
   });
 
   it("con requireEmailVerified rechaza un email sin verificar", async () => {
-    const strict = new RegisterUser({ users, requireEmailVerified: true });
+    const strict = new RegisterUser({
+      users,
+      requireEmailVerified: true,
+      policy: registrationPolicy(true).policy,
+    });
 
     await expect(strict.execute({ identity, profile })).rejects.toMatchObject({
       kind: "forbidden",
@@ -53,7 +58,11 @@ describe("RegisterUser", () => {
   });
 
   it("con requireEmailVerified acepta un email verificado", async () => {
-    const strict = new RegisterUser({ users, requireEmailVerified: true });
+    const strict = new RegisterUser({
+      users,
+      requireEmailVerified: true,
+      policy: registrationPolicy(true).policy,
+    });
 
     await strict.execute({ identity: { ...identity, emailVerified: true }, profile });
 

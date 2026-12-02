@@ -12,11 +12,20 @@ function isOrigin(value: string): boolean {
   return ["http:", "https:"].includes(url.protocol) && url.origin === value;
 }
 
-function booleanFlag(fallback: "true" | "false") {
+/** Booleano con valor por defecto. Lo usan los patrones que añaden variables (p. ej. outbox: OUTBOX_WORKER). */
+export function booleanFlag(fallback: "true" | "false") {
   return z.preprocess(
     (value) => value ?? fallback,
     z.enum(["true", "false"]).transform((value) => value === "true"),
   );
+}
+
+/** Booleano opcional: sin definir queda `undefined` (no hay valor inicial), con un valor que no sea true/false falla. */
+function optionalBooleanFlag() {
+  return z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true"));
 }
 
 const originList = z.preprocess(
@@ -47,7 +56,10 @@ const schema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: postgresUrl,
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-  PUBLIC_REGISTRATION: booleanFlag("true"),
+  // Valor INICIAL del ajuste `public_registration`; una vez que alguien lo cambia en la aplicación, manda la BD.
+  PUBLIC_REGISTRATION: optionalBooleanFlag(),
+  // Cuánto dura en memoria la copia de los ajustes (otras instancias ven un cambio en como máximo este tiempo).
+  SETTINGS_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(300).default(5),
   CORS_ORIGINS: originList,
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   // Firebase: opcionales en desarrollo (valen las credenciales por defecto de Google); en producción

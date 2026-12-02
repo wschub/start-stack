@@ -116,6 +116,38 @@ describe("capas firebase", () => {
       expect(sources).toMatch(/countUsers/);
     });
 
+    it("Fase 6: hereda los ajustes (app_settings, /settings, permisos, guard de registro por petición y failSafe)", () => {
+      const tree = render(architecture, true);
+      const all = [...tree.entries()]
+        .filter(([path]) => /^(src|prisma)\//.test(path))
+        .map(([path, content]) => [path, content.toString("utf8")] as const);
+      const source = all.map(([, content]) => content).join("\n");
+      const file = (pattern: RegExp) => all.find(([path]) => pattern.test(path))?.[1] ?? "";
+
+      // La tabla y la migración existen, sin columnas de contraseña.
+      expect(text(tree, "prisma/schema.prisma")).toMatch(/model AppSetting[\s\S]*@@map\("app_settings"\)/);
+      expect([...tree.keys()].some((path) => /create_app_settings\/migration\.sql$/.test(path))).toBe(true);
+      // API de ajustes y sus permisos.
+      expect(source).toMatch(/"\/settings\/:key"/);
+      expect(source).toMatch(/settings:read/);
+      expect(source).toMatch(/settings:manage/);
+      // El registro con token se comprueba por petición, antes del limitador y de la verificación del token.
+      const routes = file(/auth\.routes\.ts$/);
+      expect(routes).toMatch(
+        /"\/auth\/register",\s*requireRegistrationOpen\([^)]*\),\s*createRateLimiter\([^)]*\),\s*verifyIdentityOnly/,
+      );
+      expect(routes.match(/"\/auth\/register"/g)).toHaveLength(1);
+      // El ajuste nace cerrado y su failSafe también; la variable de entorno es solo el valor inicial.
+      const settings = file(/(auth-settings|auth\/settings|application\/settings)\.ts$/);
+      expect(settings).toMatch(/default: false,[\s\S]*failSafe: false/);
+      expect(text(tree, ".env.example")).toMatch(/^PUBLIC_REGISTRATION=false$/m);
+      expect(text(tree, ".env.example")).toMatch(/^SETTINGS_CACHE_TTL_SECONDS=5$/m);
+      expect(text(tree, "src/config/env.ts")).toMatch(/PUBLIC_REGISTRATION: optionalBooleanFlag\(\)/);
+      // /auth/config sigue diciendo firebase y sin contraseñas, pero el registro lo lee del ajuste.
+      expect(source).toMatch(/passwordReset: false/);
+      expect(source).toMatch(/publicRegistration: await [\w.]*isOpen\(\)/);
+    });
+
     it("el .env.example lleva las variables de Firebase vacías y el .env generado no lleva secretos", () => {
       const tree = render(architecture, true);
 

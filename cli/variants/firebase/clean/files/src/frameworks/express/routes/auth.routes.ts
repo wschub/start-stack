@@ -4,6 +4,7 @@ import {
   createAuthController,
 } from "../../../interface-adapters/controllers/auth.controller.ts";
 import { adapt } from "../adapt.ts";
+import { requireRegistrationOpen } from "../middlewares/require-registration-open.ts";
 import { type AuthRateLimits, DEFAULT_AUTH_RATE_LIMITS } from "../auth-rate-limits.ts";
 import { verifyIdentityOnly } from "../middlewares/require-auth.ts";
 import { createRateLimiter } from "../rate-limit.ts";
@@ -30,14 +31,16 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
 
   router.get("/auth/config", adapt(controller.config));
 
-  if (deps.publicRegistration) {
-    router.post(
-      "/auth/register",
-      createRateLimiter(limits.register),
-      verifyIdentityOnly(deps),
-      adapt(controller.register),
-    );
-  }
+  // La ruta existe siempre; el ajuste `public_registration` decide en cada petición (404 si está cerrado).
+  // La ruta existe siempre; el ajuste `public_registration` decide en cada petición (404 si está cerrado).
+  // Después, el límite, y por último basta con que el token sea válido: el usuario local aún no existe.
+  router.post(
+    "/auth/register",
+    requireRegistrationOpen(deps.registrationPolicy),
+    createRateLimiter(limits.register),
+    verifyIdentityOnly(deps),
+    adapt(controller.register),
+  );
   router.get("/auth/me", deps.authenticate, adapt(controller.me));
   router.patch("/auth/me", deps.authenticate, adapt(controller.updateMe));
 

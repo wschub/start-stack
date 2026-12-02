@@ -12,11 +12,14 @@ import {
 import { assertPasswordPolicy } from "./password-policy.ts";
 import type { IdentitySync } from "./identity-sync.service.ts";
 import { type PublicUser, toPublicUser } from "./public-user.ts";
+import type { RegistrationPolicy } from "./registration-policy.ts";
 import type { UserAccess } from "./roles.service.ts";
 
 export interface AuthServiceDeps {
   users: UserRepository;
   roles: RoleRepository;
+  /** Qué rol reciben las cuentas nuevas (ajuste `default_registration_role`). */
+  registration: Pick<RegistrationPolicy, "assignDefaultRole">;
   identity: IdentityProvider;
   /** Copia los roles a la identidad externa, después de guardarlos. */
   sync: IdentitySync;
@@ -147,6 +150,7 @@ export function createAuthService(deps: AuthServiceDeps) {
         locale: profile.locale,
       });
       await deps.users.add(user);
+      await deps.registration.assignDefaultRole(user.publicId);
       return toPublicUser(user);
     },
 

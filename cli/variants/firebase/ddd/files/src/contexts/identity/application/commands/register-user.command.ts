@@ -2,6 +2,7 @@ import { AppError } from "../../../../shared/errors/app-error.ts";
 import { toPublicUser, type PublicUser } from "../dtos/public-user.ts";
 import { User } from "../../domain/aggregates/user.ts";
 import type { UserRepository } from "../../domain/repositories/user.repository.ts";
+import type { RegistrationPolicy } from "../ports/registration-policy.ts";
 import type { VerifiedIdentity } from "../ports/identity-provider.ts";
 
 export interface RegisterUserInput {
@@ -22,10 +23,17 @@ export interface RegisterUserInput {
  */
 export class RegisterUser {
   private readonly users: UserRepository;
+  private readonly policy: Pick<RegistrationPolicy, "assignDefaultRole">;
   private readonly requireEmailVerified: boolean;
 
-  constructor(deps: { users: UserRepository; requireEmailVerified?: boolean }) {
+  constructor(deps: {
+    users: UserRepository;
+    requireEmailVerified?: boolean;
+    /** Qué rol reciben las cuentas nuevas (ajuste `default_registration_role`). */
+    policy: Pick<RegistrationPolicy, "assignDefaultRole">;
+  }) {
     this.users = deps.users;
+    this.policy = deps.policy;
     this.requireEmailVerified = deps.requireEmailVerified ?? false;
   }
 
@@ -48,6 +56,7 @@ export class RegisterUser {
       locale: profile.locale,
     });
     await this.users.add(user);
+    await this.policy.assignDefaultRole(user.publicId);
     return toPublicUser(user);
   }
 }

@@ -10,6 +10,7 @@ import { UpdateUserProfile } from "../../src/use-cases/users/update-user-profile
 import { InMemoryUserRepository } from "../helpers/fakes.ts";
 import { testAuthenticate } from "../helpers/http-fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
+import { registrationPolicy } from "../helpers/settings-fakes.ts";
 import { FakeIdentityProvider } from "../helpers/session-fakes.ts";
 
 const OPEN = { windowMs: 60_000, max: 1000 };
@@ -21,13 +22,14 @@ function build(limits: Partial<AuthRateLimits> = {}, trustProxy?: number) {
   const identity = new FakeIdentityProvider();
   const registry = testRegistry();
   const getUserAccess = new GetUserAccess({ roles, registry });
+  const { policy } = registrationPolicy(true);
   const router = createAuthRouter({
     updateUserProfile: new UpdateUserProfile({ users }),
-    registerUser: new RegisterUser({ users, requireEmailVerified: false }),
+    registerUser: new RegisterUser({ users, requireEmailVerified: false, policy }),
     getUserAccess,
     authenticate: testAuthenticate(users, identity),
     verifyIdentity: new VerifyIdentity({ accessTokens: identity }),
-    publicRegistration: true,
+    registrationPolicy: policy,
     rateLimits: { register: OPEN, ...limits },
   });
   return { app: createApp({ routers: [router], trustProxy }), users, roles, identity };

@@ -21,7 +21,7 @@
       "auth": {
         "strategy": "firebase",
         "credentials": "external",
-        "publicRegistration": true,
+        "publicRegistration": false,
         "rbac": true,
         "customClaims": ["userId", "roles"]
       },
@@ -30,7 +30,7 @@
         "levels": ["unit", "integration", "acceptance"],
         "runner": "vitest"
       },
-      "modules": ["auth", "users"]
+      "modules": ["auth", "users", "settings"]
     }
   ]
 }

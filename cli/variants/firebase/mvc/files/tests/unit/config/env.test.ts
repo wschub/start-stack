@@ -26,7 +26,7 @@ describe("loadEnv", () => {
       PORT: 3000,
       DATABASE_URL: valid.DATABASE_URL,
       LOG_LEVEL: "info",
-      PUBLIC_REGISTRATION: true,
+      SETTINGS_CACHE_TTL_SECONDS: 5,
       CORS_ORIGINS: [],
       TRUST_PROXY: 0,
       FIREBASE_CHECK_REVOKED: false,

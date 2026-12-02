@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EnvError, loadEnv } from "../../../src/config/env.ts";
 
 const valid = {
-  DATABASE_URL: "postgresql://mvc:mvc@127.0.0.1:55435/mvc_mockup",
+  DATABASE_URL: "postgresql://mvc:mvc@127.0.0.1:55432/mvc_mockup",
 };
 
 function variablesOf(source: NodeJS.ProcessEnv): readonly string[] {
@@ -16,8 +16,8 @@ function variablesOf(source: NodeJS.ProcessEnv): readonly string[] {
 }
 
 describe("PUBLIC_REGISTRATION", () => {
-  it("es true por defecto y acepta true o false", () => {
-    expect(loadEnv(valid).PUBLIC_REGISTRATION).toBe(true);
+  it("es opcional (sin definir no hay valor inicial: el ajuste vale false) y acepta true o false", () => {
+    expect(loadEnv(valid).PUBLIC_REGISTRATION).toBeUndefined();
     expect(loadEnv({ ...valid, PUBLIC_REGISTRATION: "false" }).PUBLIC_REGISTRATION).toBe(false);
     expect(loadEnv({ ...valid, PUBLIC_REGISTRATION: "true" }).PUBLIC_REGISTRATION).toBe(true);
   });
@@ -50,5 +50,23 @@ describe("CORS_ORIGINS", () => {
     "https://app.example.com:443",
   ])("rechaza el origen %s", (origin) => {
     expect(variablesOf({ ...valid, CORS_ORIGINS: origin })).toEqual(["CORS_ORIGINS"]);
+  });
+});
+
+describe("SETTINGS_CACHE_TTL_SECONDS", () => {
+  it("vale 5 por defecto y acepta de 0 a 300", () => {
+    expect(loadEnv(valid).SETTINGS_CACHE_TTL_SECONDS).toBe(5);
+    expect(loadEnv({ ...valid, SETTINGS_CACHE_TTL_SECONDS: "0" }).SETTINGS_CACHE_TTL_SECONDS).toBe(
+      0,
+    );
+    expect(
+      loadEnv({ ...valid, SETTINGS_CACHE_TTL_SECONDS: "300" }).SETTINGS_CACHE_TTL_SECONDS,
+    ).toBe(300);
+  });
+
+  it.each(["-1", "301", "1.5", "abc"])("rechaza SETTINGS_CACHE_TTL_SECONDS=%j", (value) => {
+    expect(variablesOf({ ...valid, SETTINGS_CACHE_TTL_SECONDS: value })).toEqual([
+      "SETTINGS_CACHE_TTL_SECONDS",
+    ]);
   });
 });

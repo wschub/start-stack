@@ -22,6 +22,9 @@ describe("flujo de autenticación completo (Postgres real, identidad falsa)", ()
       DATABASE_URL: db.url,
       CORS_ORIGINS: ORIGIN,
       LOG_LEVEL: "silent",
+      // El registro nace cerrado: este flujo lo abre con el valor inicial de .env.
+      PUBLIC_REGISTRATION: "true",
+      SETTINGS_CACHE_TTL_SECONDS: "0",
     });
     const composed = composeApp(env, { identity });
     app = composed.app;

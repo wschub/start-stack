@@ -8,6 +8,15 @@ import { PrismaRoleRepository } from "./data/prisma-role.repository.ts";
 import { PrismaUserRepository } from "./data/prisma-user.repository.ts";
 import { AUTH_PERMISSIONS } from "./permissions/auth.ts";
 import { USERS_PERMISSIONS } from "./permissions/users.ts";
+import { SETTINGS_PERMISSIONS } from "./permissions/settings.ts";
+import { AUTH_SETTING, AUTH_SETTINGS } from "./services/auth-settings.ts";
+import { defaultRegistrationRoleCheck } from "./services/default-registration-role-check.ts";
+import { createRegistrationPolicy } from "./services/registration-policy.ts";
+import { createSettingsService } from "./services/settings.service.ts";
+import { PrismaSettingsRepository } from "./data/prisma-settings.repository.ts";
+import { createSettingsRouter } from "./routes/settings.routes.ts";
+import type { SettingChecks } from "./lib/settings/setting-checks.ts";
+import { SettingRegistry } from "./lib/settings/setting.ts";
 import { PermissionRegistry } from "./lib/permissions/permission.ts";
 import { authenticatedUser } from "./lib/http/locals.ts";
 import { createAuthRouter } from "./routes/auth.routes.ts";
@@ -62,8 +71,40 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const permissions = new PermissionRegistry([
     ...AUTH_PERMISSIONS,
     ...USERS_PERMISSIONS,
+    ...SETTINGS_PERMISSIONS,
     // start-stack:permissions
   ]);
+
+  // Ajustes de la aplicación: el catálogo vive en el código (cada módulo declara los suyos), la BD guarda solo los
+  // valores que alguien cambió y `.env` aporta el valor inicial de los que lo definen.
+  const settingRegistry = new SettingRegistry([
+    ...AUTH_SETTINGS,
+    // start-stack:settings
+  ]);
+  const checkDefaultRole = defaultRegistrationRoleCheck(roles);
+  const settingChecks: SettingChecks = new Map([
+    [AUTH_SETTING.defaultRegistrationRole, checkDefaultRole],
+    // start-stack:setting-checks
+  ]);
+  const settings = createSettingsService({
+    repo: new PrismaSettingsRepository(prisma),
+    registry: settingRegistry,
+    roles,
+    checks: settingChecks,
+    envValues: {
+      ...(env.PUBLIC_REGISTRATION === undefined
+        ? {}
+        : { [AUTH_SETTING.publicRegistration]: env.PUBLIC_REGISTRATION }),
+    },
+    ttlMs: env.SETTINGS_CACHE_TTL_SECONDS * 1000,
+    logger,
+  });
+  const registrationPolicy = createRegistrationPolicy({
+    settings,
+    roles,
+    checkDefaultRole,
+    logger,
+  });
 
   // Los claims y el estado de la cuenta son solo un reflejo: si fallan se registra y no se revierte nada.
   const sync = createIdentitySync({
@@ -82,6 +123,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     sync,
     access: rolesService.getUserAccess,
     requireEmailVerified: env.FIREBASE_REQUIRE_EMAIL_VERIFIED,
+    registration: registrationPolicy,
   });
 
   const authenticate = requireAuth({ authenticate: auth.authenticateAccessToken });
@@ -92,7 +134,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     roles: rolesService,
     users: usersService,
     authenticate,
-    publicRegistration: env.PUBLIC_REGISTRATION,
+    registrationPolicy,
   });
   const rolesRouter = createRolesRouter({
     roles: rolesService,
@@ -106,6 +148,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     authorize,
     currentUserId: (res) => authenticatedUser(res).publicId,
   });
+  const settingsRouter = createSettingsRouter({ settings, authenticate, authorize });
 
   // start-stack:wiring
 
@@ -114,6 +157,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     routers: [
       authRouter,
       rolesRouter,
+      settingsRouter,
       usersRouter,
       // start-stack:routers
     ],

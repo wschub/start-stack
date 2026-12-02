@@ -1,6 +1,7 @@
 import { composeApp } from "../../src/composition.ts";
 import { loadEnv } from "../../src/config/env.ts";
 import { type NewUserInput, User } from "../../src/modules/users/domain/entities/user.entity.ts";
+import request from "supertest";
 import type { TestDatabase } from "./postgres.ts";
 import { FakeIdentityProvider } from "./session-fakes.ts";
 
@@ -49,10 +50,11 @@ export function userRow(
 }
 
 /** La app compuesta, como arranca de verdad, contra la base de las pruebas (con identidad en memoria). */
-export function composeTestApp(databaseUrl: string) {
-  return composeApp(loadEnv({ NODE_ENV: "test", DATABASE_URL: databaseUrl, LOG_LEVEL: "silent" }), {
-    identity,
-  });
+export function composeTestApp(databaseUrl: string, extraEnv: Record<string, string> = {}) {
+  return composeApp(
+    loadEnv({ NODE_ENV: "test", DATABASE_URL: databaseUrl, LOG_LEVEL: "silent", ...extraEnv }),
+    { identity },
+  );
 }
 
 /** Crea un superadministrador en la app compuesta y devuelve la cabecera con la que entra. */
@@ -69,4 +71,22 @@ export async function superAdminAuth(
   });
   const root = await db.prisma.user.findUniqueOrThrow({ where: { email } });
   return `Bearer ${identity.tokenFor(root.firebaseUid)}`;
+}
+
+/**
+ * Registra una cuenta por la API pública (`POST /auth/register` con el token de Firebase) y devuelve la respuesta y
+ * la cabecera con la que esa cuenta entra después.
+ */
+export async function registerAccount(
+  composed: ReturnType<typeof composeTestApp>,
+  email: string,
+): Promise<{ response: request.Response; auth: string | null }> {
+  const uid = `uid-${email}`;
+  identity.addAccount(uid, email);
+  const auth = `Bearer ${identity.tokenFor(uid)}`;
+  const response = await request(composed.app)
+    .post("/auth/register")
+    .set("Authorization", auth)
+    .send({ firstName: "Nora", lastName: "Nueva" });
+  return { response, auth: response.status === 201 ? auth : null };
 }

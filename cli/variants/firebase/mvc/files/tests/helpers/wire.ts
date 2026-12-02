@@ -9,8 +9,10 @@ import { createAuthService } from "../../src/services/auth.service.ts";
 import { createIdentitySync } from "../../src/services/identity-sync.service.ts";
 import { createRolesService } from "../../src/services/roles.service.ts";
 import { createUsersService } from "../../src/services/users.service.ts";
+import { createSettingsRouter } from "../../src/routes/settings.routes.ts";
 import { InMemoryUserRepository } from "./fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "./role-fakes.ts";
+import { testSettings } from "./settings-fakes.ts";
 import { FakeIdentityProvider } from "./session-fakes.ts";
 
 export interface WireOptions {
@@ -18,6 +20,8 @@ export interface WireOptions {
   roles?: InMemoryRoleRepository;
   identity?: IdentityProvider;
   publicRegistration?: boolean;
+  /** Con `"unset"` el ajuste `public_registration` no tiene valor inicial en `.env` (queda cerrado). */
+  registrationEnv?: "unset";
   requireEmailVerified?: boolean;
   rateLimits?: Partial<AuthRateLimits>;
 }
@@ -32,6 +36,12 @@ export function wire(options: WireOptions = {}) {
   const roles = options.roles ?? new InMemoryRoleRepository(users);
   const identity = options.identity ?? new FakeIdentityProvider();
   const registry = testRegistry();
+  // Ajustes con repositorio en memoria: `publicRegistration` es el valor inicial (`.env`) del ajuste `public_registration`.
+  const settings = testSettings({
+    roles,
+    users,
+    ...(options.registrationEnv === "unset" ? {} : { env: options.publicRegistration ?? true }),
+  });
   const syncErrors: unknown[] = [];
   const sync = createIdentitySync({
     users,
@@ -49,6 +59,7 @@ export function wire(options: WireOptions = {}) {
     sync,
     access: rolesService.getUserAccess,
     requireEmailVerified: options.requireEmailVerified ?? false,
+    registration: settings.policy,
   });
   const authenticate = requireAuth({ authenticate: auth.authenticateAccessToken });
   const authorize = createPermissionGuard({ registry, roles: rolesService });
@@ -59,6 +70,7 @@ export function wire(options: WireOptions = {}) {
     roles,
     identity,
     registry,
+    settings,
     auth,
     rolesService,
     usersService,
@@ -72,10 +84,12 @@ export function wire(options: WireOptions = {}) {
         roles: rolesService,
         users: usersService,
         authenticate,
-        publicRegistration: options.publicRegistration ?? true,
+        registrationPolicy: settings.policy,
         rateLimits: limits,
       }),
     rolesRouter: () => createRolesRouter({ roles: rolesService, authenticate, authorize }),
+    settingsRouter: () =>
+      createSettingsRouter({ settings: settings.service, authenticate, authorize }),
     usersRouter: () =>
       createUsersRouter({
         users: usersService,

@@ -264,6 +264,8 @@ describe("GET /auth/me", () => {
       "users:read",
       "users:update",
       "users:manage",
+      "settings:read",
+      "settings:manage",
     ]);
   });
 
