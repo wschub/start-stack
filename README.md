@@ -12,8 +12,8 @@ npx start-stack create my-api
 npm create start-stack my-api
 ```
 
-> **Status:** v0.1, work in progress. Not published to npm yet: see [INSTRUCCIONES.md](INSTRUCCIONES.md) to
-> run it from this repository.
+> **Status:** v0.1. Usage guide: [docs/en/usage-guide.md](docs/en/usage-guide.md). The command reference is in
+> [`cli/README.md`](cli/README.md).
 
 ## Architectures
 

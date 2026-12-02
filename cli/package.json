@@ -2,6 +2,35 @@
   "name": "start-stack",
   "version": "0.1.0",
   "description": "Scaffold production-ready backends: pick an architecture, get a tested project.",
+  "author": "wschub",
+  "homepage": "https://github.com/wschub/start-stack#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wschub/start-stack.git",
+    "directory": "cli"
+  },
+  "bugs": {
+    "url": "https://github.com/wschub/start-stack/issues"
+  },
+  "keywords": [
+    "scaffold",
+    "generator",
+    "cli",
+    "backend",
+    "typescript",
+    "nodejs",
+    "express",
+    "prisma",
+    "postgresql",
+    "hexagonal",
+    "ddd",
+    "clean-architecture",
+    "mvc",
+    "rbac",
+    "firebase",
+    "react",
+    "vite"
+  ],
   "license": "MIT",
   "type": "module",
   "bin": {

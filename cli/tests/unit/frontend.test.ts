@@ -141,6 +141,12 @@ describe.each(ARCHITECTURES)("proyecto con frontend: %s", (architecture) => {
       expect(tree.has(`frontend/${path}`), path).toBe(true);
     }
     expect(tree.has("backend/.gitignore") && tree.has("frontend/.gitignore")).toBe(true);
+    // Cada carpeta conserva su documentación en español y en inglés.
+    for (const folder of ["backend", "frontend"]) {
+      expect(tree.has(`${folder}/README.md`) && tree.has(`${folder}/README.en.md`), folder).toBe(
+        true,
+      );
+    }
   });
 
   it("el manifiesto de la raíz apunta al backend con apps[0].path y describe el frontend", () => {

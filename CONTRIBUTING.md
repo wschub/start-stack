@@ -33,6 +33,19 @@ npm run verify           # lint + format + types + tests (+ build for the fronte
 Git hooks live in `.githooks/` and run the relevant `verify` before each commit (`npm install` sets
 `core.hooksPath`). Please do not bypass them.
 
+## Running the CLI from a clone
+
+```bash
+cd cli
+npm install
+npm run build && npm link      # makes the `start-stack` command available on your machine
+```
+
+The linked command runs what is compiled in `cli/dist`: **after changing the code or pulling, run
+`npm run build` again**. Without linking, run it from any folder with
+`node /path/to/start-stack/cli/src/bin.ts <command>`. To try the published-package layout run `npm pack` inside
+`cli/` (its `prepack` copies the templates). The usage guide is in [docs/en/usage-guide.md](docs/en/usage-guide.md).
+
 ## Things that are easy to get wrong
 
 - **The Firebase variant is derived, not hand-edited.** If you change a backend file that the Firebase layer

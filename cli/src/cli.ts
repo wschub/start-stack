@@ -49,7 +49,7 @@ Options
   --frontend <none|react-vite>           add a React + Vite app next to the API (backend/ + frontend/;
                                          not available with --auth firebase yet)
   --type, --language, --package-manager  other choices; only the default is supported for now
-  --pattern <name>                       add a pattern (repeatable): outbox
+  --pattern <name>                       add a pattern (repeatable): outbox, cqrs
   --no-docker                            leave out the Dockerfile and the API container
   --no-git                               do not initialise a git repository
   --no-install                           do not install dependencies

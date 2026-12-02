@@ -12,8 +12,8 @@ npx start-stack create mi-api
 npm create start-stack mi-api
 ```
 
-> **Estado:** v0.1, en desarrollo. Aún no está publicado en npm: mira [INSTRUCCIONES.md](INSTRUCCIONES.md)
-> para ejecutarlo desde este repositorio.
+> **Estado:** v0.1. Guía de uso: [docs/es/guia-de-uso.md](docs/es/guia-de-uso.md). La referencia de comandos está en
+> [`cli/README.md`](cli/README.md) (en inglés).
 
 ## Arquitecturas
 

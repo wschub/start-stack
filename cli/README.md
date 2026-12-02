@@ -1,7 +1,8 @@
 # start-stack
 
-Scaffold a production-ready backend: pick an architecture, answer a few questions and get a tested
-project, with the database running and your super administrator created.
+Scaffold a production-ready Node.js + TypeScript backend (and, optionally, a React frontend): pick an
+architecture, answer a few questions and get a tested project with the database running and your super
+administrator created.
 
 ```bash
 npx start-stack create my-api
@@ -9,16 +10,43 @@ npx start-stack create my-api
 npm create start-stack my-api
 ```
 
-No global install is needed. If you prefer a short command: `npm i -g start-stack`, then
-`start-stack create my-api`.
+Requires **Node 24+**; Docker is needed for the database and for the integration tests. No global install is
+needed (if you prefer: `npm i -g start-stack`, then `start-stack create my-api`).
 
-## What you get
+## Quick start
 
-A Node.js + TypeScript API (Express, Prisma, PostgreSQL) with health checks, e-mail and password sign-in,
-rotating refresh tokens, password recovery, dynamic roles and permissions, translated errors (es/en), rate
-limits, Docker, CI, Dependabot and a test suite (unit, acceptance and integration) that passes out of the
-box. Each project includes a step-by-step guide to add your first entity. Authentication can instead be
-delegated to Firebase (see [Authentication](#authentication)).
+```bash
+npx start-stack create my-api              # interactive wizard
+cd my-api
+npm run dev                                # http://localhost:3000/health/ready
+```
+
+With a frontend, in one go and without questions:
+
+```bash
+npx start-stack create shop -y --architecture clean --frontend react-vite
+cd shop/backend && npm run dev             # API on :3000
+cd shop/frontend && npm run dev            # web app on :5173
+```
+
+Sign in with the super administrator the wizard created (with `-y` set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the
+environment, or run `npm run admin:create` in the backend). Full walkthrough:
+[usage guide](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md) ([en español](https://github.com/wschub/start-stack/blob/main/docs/es/guia-de-uso.md)).
+
+## What a generated project includes
+
+A Node.js + TypeScript API (Express, Prisma, PostgreSQL) with:
+
+- **Authentication**: e-mail and password with a short-lived access token and a rotating refresh token in an
+  `HttpOnly` cookie, password recovery, forced password change for users created by an administrator, and a
+  public `GET /auth/config` so a frontend knows what the backend supports. Or Firebase ([below](#authentication)).
+- **Roles and permissions** stored in the database and editable at runtime, a protected `SUPER_ADMIN` role, and
+  users and roles administration endpoints with a shared list contract (pagination, sorting, filters).
+- **[Application settings](#application-settings)** that a super administrator changes without redeploying
+  (public registration is **closed by default**).
+- Health checks, translated errors (es/en), rate limits, security headers, Docker, CI and Dependabot.
+- A test suite (unit, acceptance and integration against a real PostgreSQL) that passes out of the box, and a
+  guide inside the project to add your first entity.
 
 | Architecture | Organisation                                                                             |
 | ------------ | ---------------------------------------------------------------------------------------- |
@@ -27,7 +55,18 @@ delegated to Firebase (see [Authentication](#authentication)).
 | `clean`      | entities, use cases, interface adapters, frameworks (dependency rule enforced by a test) |
 | `mvc`        | routes, controllers, services, data access (simple layers, no ports)                     |
 
-## Usage
+All four expose the **same HTTP contract**, so you can compare them side by side.
+
+## Commands
+
+| Command                                 | What it does                                                       |
+| --------------------------------------- | ------------------------------------------------------------------ |
+| `start-stack create <name> [options]`   | Generates a project (wizard or flags)                              |
+| `start-stack add module <name> [opts]`  | Adds a complete, tested slice (entity, routes, permissions, tests) |
+| `start-stack add pattern <name> [opts]` | Adds an architecture pattern (`outbox`, `cqrs`)                    |
+| `start-stack doctor`                    | Read-only check that the manifest and the code agree               |
+
+### `create`
 
 ```text
 start-stack create <name> [options]
@@ -35,6 +74,8 @@ start-stack create <name> [options]
   --architecture <hexagonal|ddd|clean|mvc>   (default: hexagonal)
   --auth <jwt|firebase>                      (default: jwt)
   --frontend <none|react-vite>               (default: none)
+  --pattern <outbox|cqrs>                    add a pattern (repeatable; cqrs requires outbox)
+  --type, --language, --package-manager      other choices; only the default is supported for now
   --no-docker       leave out the Dockerfile and the API container
   --no-git          do not initialise a git repository
   --no-install      do not install dependencies
@@ -44,30 +85,92 @@ start-stack create <name> [options]
 ```
 
 Without options it asks for everything. Choices that do not exist yet (microservices, other languages,
-patterns, other frontends…) are shown as "coming soon" and cannot be selected.
+other frontends…) are shown as "coming soon" and cannot be selected.
 
-After generating, the CLI can: initialise git (first commit before installing, so no hooks run), install
-the dependencies, start Postgres with Docker, apply the migrations and create the super administrator
-(the password is passed to the project through the environment, never as an argument).
+After generating, the CLI can: initialise git (first commit before installing, so no hooks run), install the
+dependencies, start Postgres with Docker (first free port from 55432), apply the migrations and create the
+super administrator. The password is passed through the environment (`ADMIN_EMAIL` and `ADMIN_PASSWORD` with
+`-y`), never as an argument.
+
+```bash
+npx start-stack create my-api --dry-run                       # see what it would create
+npx start-stack create my-api -y --architecture ddd           # no questions
+npx start-stack create my-api --pattern outbox --no-docker
+```
 
 ## Frontend
 
-`--frontend react-vite` (or the "Frontend" step) generates a monorepo: the API in `backend/` and a React + Vite
+`--frontend react-vite` (or the "Frontend" step) generates a monorepo: the API in `backend/` and a React 19 +
+Vite + TypeScript app in `frontend/` (Tailwind 4, shadcn/ui, TanStack Query and Table, react-router, i18next
+es/en, tests with Vitest and MSW). It includes sign-in, registration and password recovery (when the backend
+allows them), profile, forced password change, a dashboard, **users**, **roles and permissions** and
+**settings** screens, light/dark theme, and menus and routes guarded by permission. Without the option the
+project stays flat.
 
-- TypeScript app in `frontend/` (from the `front-mockup` reference). Without it the project stays flat, as before.
+```bash
+cd frontend
+cp .env.example .env      # already done in a generated project
+npm run dev               # http://localhost:5173 (the API must be reachable at VITE_API_URL)
+npm run verify            # lint, format, types, tests and build
+```
 
-* Root of the generated repository: `.scaffold.json` (the manifest: `apps[0]` is the backend with `path: "backend"`,
-  `apps[1]` the frontend), `docker-compose.yml`, the git hooks (`.husky/`, which enter each folder), the CI and
-  Dependabot (`.github/`, with `working-directory` and `/backend` and `/frontend`) and a `README` that explains
-  the layout. Each folder is an independent npm project with its own `package-lock.json` and `npm run verify`.
-* `start-stack add module`, `add pattern` and `doctor` are run **from the root**: they read the manifest there
-  and work inside the folder in `apps[0].path` (inside `backend/` they tell you to go up one level).
-* Defaults: the backend allows the origin `http://localhost:5173` (`CORS_ORIGINS`), the frontend calls
-  `VITE_API_URL` (`http://localhost:3000`) and Vite can proxy `/api` to `localhost:3000`.
-* **Cookies:** the refresh token uses `SameSite=Strict` and `Path=/auth`. In production the frontend and the API
+- Root of the generated repository: `.scaffold.json` (the manifest: `apps[0]` is the backend with
+  `path: "backend"`, `apps[1]` the frontend), `docker-compose.yml`, the git hooks (`.husky/`, which enter each
+  folder), the CI and Dependabot (`.github/`) and a `README` (Spanish and English) that explains the layout.
+  Each folder is an independent npm project with its own `package-lock.json` and `npm run verify`.
+- `start-stack add module`, `add pattern` and `doctor` are run **from the root**: they read the manifest there
+  and work inside `apps[0].path` (inside `backend/` they tell you to go up one level).
+- **Variables:** the frontend reads `VITE_API_URL` (default `http://localhost:3000`, baked in at build time:
+  never put secrets in `VITE_*`). The backend allows the origin `http://localhost:5173` through `CORS_ORIGINS`:
+  add your frontend origin there when you deploy.
+- **Cookies:** the refresh token uses `SameSite=Strict` and `Path=/auth`. In production the frontend and the API
   must share a site (same registrable domain), and the Vite proxy (`/api`) does not carry that cookie.
-* **Temporary limitation:** `--auth firebase` with `--frontend react-vite` fails with a clear message; the
-  Firebase login of the frontend is not implemented yet.
+- **Limitation:** `--auth firebase` with `--frontend react-vite` fails with a clear message; the Firebase login
+  of the frontend is not implemented yet.
+
+Frontend details: [front-mockup README](https://github.com/wschub/start-stack/blob/main/front-mockup/README.en.md).
+
+## Application settings
+
+A **setting** is a non-secret business option that a super administrator changes at runtime, without
+redeploying. The catalogue lives in code; the database (`app_settings`) stores only the values someone changed.
+
+| Setting                     | Type    | Default | Initial value from `.env` |
+| --------------------------- | ------- | ------- | ------------------------- |
+| `public_registration`       | boolean | `false` | `PUBLIC_REGISTRATION`     |
+| `default_registration_role` | role    | none    | —                         |
+
+- **Endpoints:** `GET /settings`, `PATCH /settings/:key` (`{ "value": ... }`) and `DELETE /settings/:key` (back to
+  `.env` or the default). Permissions `settings:read` and `settings:manage`; the super administrator gets them.
+- **Precedence:** database → `.env` → code default, and every value reports its **source**.
+- **Registration is closed by default**: `POST /auth/register` answers `404 REGISTRATION_DISABLED`. Open it in
+  the settings screen (the frontend asks for confirmation) or with `PUBLIC_REGISTRATION=true` as the initial value.
+- **Default registration role:** a role that new accounts receive. It must be a non-system role with read-only
+  permissions (`*:read`); it is validated when saved **and again at registration** (if it no longer qualifies, the
+  account is created without a role and a warning is logged).
+- **Safety:** a short in-memory cache (`SETTINGS_CACHE_TTL_SECONDS`, 5 s; other instances see a change within one
+  TTL). If the database fails and there is no cached value, each setting uses its own `failSafe` (closed for
+  registration); it never falls back to `.env`.
+
+## Users, roles and permissions
+
+- **Users** (`/users`): list with the shared contract, create (permission `users:manage`), edit, activate or
+  deactivate (`users:update`), assign roles (`roles:assign`). The last active super administrator is protected.
+- **Roles** (`/roles`, `/permissions`): create, edit and delete roles with any set of permissions (`roles:manage`);
+  system roles are immutable. Permission changes apply immediately because authorisation reads the database,
+  not the token.
+- **Lists** (`GET /users`, `/roles`, your own modules): `page`, `pageSize`, `sort=field:dir`, `q`, `filter[field]`,
+  with a per-resource whitelist and a uniform `{ data, meta }` answer. Reference:
+  [list contract](https://github.com/wschub/start-stack/blob/main/docs/list-contract.md).
+
+## Forced password change and `/auth/config`
+
+- With `jwt`, a user created by an administrator (`POST /users`) is born with `mustChangePassword: true`. While
+  it is on, only `GET /auth/me`, `POST /auth/password/change`, `POST /auth/refresh` and `POST /auth/logout` work;
+  anything else answers `403 PASSWORD_CHANGE_REQUIRED`. Changing the password closes every other session and
+  invalidates earlier access tokens.
+- `GET /auth/config` (public) returns `{ authProvider, publicRegistration, passwordReset, passwordChange }` so a
+  frontend shows only what the backend supports; with Firebase, password reset and change are `false`.
 
 ## Authentication
 
@@ -93,7 +196,8 @@ created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
 The manifest records it as `auth.strategy: "firebase"` (with `rbac` and `customClaims`). `add module`, the
 patterns (`outbox`, `cqrs`) and `doctor` work on both variants.
 
-Internally the variant is a **layer** over the architecture's template (`variants/firebase/<architecture>/`):
+Application settings, the registration guard and the default registration role work the same way with `firebase`
+(the registration route requires the Firebase token). Internally the variant is a **layer** over the architecture's template (`variants/firebase/<architecture>/`):
 replaced, added and deleted files, derived from a generated test project by difference with the `jwt` one:
 
 ```bash
@@ -154,7 +258,7 @@ and insertions above the `// start-stack:*` markers, including `src/main.ts`, `s
 `.env.example`. The same code serves both paths. `outbox` stores messages in the same transaction as the change
 and a worker delivers them later (at-least-once, with backoff; exhausted messages stay in the table). It is a
 `messaging` module in hexagonal, `platform/messaging` in DDD and `use-cases/messaging` plus `frameworks/` in
-Clean and MVC (where the outbox lives in `services/` and `data/`). See `INSTRUCCIONES.md` for how to enqueue and subscribe.
+Clean and MVC (where the outbox lives in `services/` and `data/`). See the [usage guide](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#5-patterns) for how to enqueue and subscribe.
 
 `cqrs` adds a separate read model: a `user_summaries` table fed by the outbox, and `GET /users/summaries`.
 Writes stay in the transaction of the change; the read model is updated a moment later (eventual
@@ -171,26 +275,29 @@ pattern listed in the manifest is still wired.
 
 ## Where the templates come from
 
-Each architecture is a reference project in this repository (`hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup`)
-with its own test suite. The CLI copies the files that git tracks in that project and changes only what has
-to change: the name, the database name, user and port (the first free port from 55432), the git hooks and
-the manifest. A test checks that generating with a mockup's own values gives back exactly that mockup,
+Each architecture is a reference project in the repository (`hex-mockup`, `ddd-mockup`, `clean-mockup`,
+`mvc-mockup`, and `front-mockup` for the frontend) with its own test suite. The CLI copies the files that git
+tracks in that project and changes only what has to change: the name, the database name, user and port, the git
+hooks and the manifest. A test checks that generating with a mockup's own values gives back exactly that mockup,
 except for those known differences.
 
 ## Development
 
+Working on the CLI or the templates is covered in [CONTRIBUTING](https://github.com/wschub/start-stack/blob/main/CONTRIBUTING.md). In short:
+
 ```bash
+cd cli
 npm install
 npm run verify        # lint, format, types and unit tests
-npm run test:e2e      # generates the three architectures and runs their own `verify` (needs Docker)
-npm run sync-templates && npm run build   # what `npm pack` does (prepack)
+npm run test:e2e      # generates projects and runs their own `verify` (needs Docker; slow)
 ```
 
-In the repository the templates are read straight from the mockups; the published package carries a copy
-in `templates/`.
+## Limits
 
-## Not yet
+`add` supports `module` (create and list; no read-by-id, update or delete, and in DDD no way to extend an
+existing context) and `pattern`. More patterns, other languages and databases, other frontends and Firebase
+login in the frontend are not available yet.
 
-The `firebase` authentication variant exists for all four architectures.
+## License
 
-`add` only supports `module` (create and list; no read-by-id, update or delete, and in DDD no `--context` to extend an existing context). Publishing to npm is pending.
+[MIT](https://github.com/wschub/start-stack/blob/main/LICENSE). Issues and ideas: https://github.com/wschub/start-stack/issues.

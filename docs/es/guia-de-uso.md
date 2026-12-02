@@ -1,27 +1,20 @@
-# Instrucciones de uso de start-stack
+# Guía de uso de start-stack
 
-> Documento de trabajo con los comandos en el orden en que se usan. Se irá ampliando con cada comando
-> nuevo. La documentación definitiva y la publicación del paquete vienen después.
+Los comandos de start-stack, en el orden en que se usan. Requiere **Node 24+** y, para la base de datos y las
+pruebas de integración, **Docker** corriendo. English: [usage guide](../en/usage-guide.md).
 
-## 1. Preparar el comando (una vez)
+## 1. Empezar
 
-El paquete aún no está en npm, así que se usa desde este repositorio. Requiere Node 24 y, para la base de
-datos y las pruebas de integración, Docker corriendo.
-
-```bash
-cd start-stack/cli
-npm install
-npm run build && npm link      # deja disponible el comando `start-stack` en tu máquina
-```
-
-El comando enlazado ejecuta lo que hay compilado en `cli/dist`: **después de cambiar el código o
-actualizar el repositorio, repite `npm run build`**, o seguirá ejecutando la versión anterior.
-
-Sin enlazarlo, se puede ejecutar directo desde cualquier carpeta:
+No hace falta instalar nada:
 
 ```bash
-node /ruta/a/start-stack/cli/src/bin.ts <comando>
+npx start-stack create mi-api
+# o
+npm create start-stack mi-api
 ```
+
+(Si prefieres el comando corto: `npm i -g start-stack` y luego `start-stack create mi-api`.) Para ejecutarlo desde un
+clon del repositorio, mira [CONTRIBUTING.es.md](../../CONTRIBUTING.es.md).
 
 ## 2. Crear un proyecto
 
@@ -31,14 +24,16 @@ Se ejecuta en la carpeta **donde quieras que se cree** el proyecto (se crea una 
 start-stack create <nombre> [opciones]
 ```
 
-Sin opciones abre el asistente y pregunta todo (tipo, arquitectura, lenguaje, autenticación, frontend,
-gestor de paquetes, patrones, Docker, git, instalación y base de datos). Las opciones que aún no existen aparecen
-como "coming soon" y no se pueden elegir.
+Sin opciones abre el asistente y pregunta todo (tipo, arquitectura, lenguaje, autenticación, frontend, gestor de
+paquetes, patrones, Docker, git, instalación y base de datos). Las opciones que aún no existen aparecen como
+"coming soon" y no se pueden elegir.
 
 | Opción                                        | Efecto                                                               |
 | --------------------------------------------- | -------------------------------------------------------------------- |
 | `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)                  |
 | `--auth <jwt\|firebase>`                      | Autenticación (por defecto `jwt`); `firebase` en las 4 arquitecturas |
+| `--frontend <none\|react-vite>`               | Añade una app React + Vite en `frontend/` (por defecto, ninguna)     |
+| `--pattern <outbox\|cqrs>`                    | Añade un patrón; se repite (`cqrs` requiere `outbox`)                |
 | `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                               |
 | `--no-git`                                    | No inicializa git                                                    |
 | `--no-install`                                | No instala dependencias                                              |
@@ -52,34 +47,54 @@ Ejemplos:
 start-stack create tienda-productos                          # asistente
 start-stack create tienda-productos -y --architecture ddd    # sin preguntas
 start-stack create tienda-productos --dry-run                # solo ver qué crearía
+start-stack create tienda -y --architecture clean --frontend react-vite
 ```
 
-Si hay Docker, el asistente puede levantar Postgres (primer puerto libre desde 55432), aplicar las
-migraciones y crear el superadministrador. La contraseña se pasa al proyecto por variable de entorno
-(`ADMIN_EMAIL` y `ADMIN_PASSWORD` si usas `-y`), nunca como argumento.
+Si hay Docker, el asistente puede levantar Postgres (primer puerto libre desde 55432), aplicar las migraciones y
+crear el superadministrador. La contraseña se pasa al proyecto por variable de entorno (`ADMIN_EMAIL` y
+`ADMIN_PASSWORD` si usas `-y`), nunca como argumento.
+
+### Qué incluye el proyecto generado
+
+- Autenticación (JWT con cookie de refresco rotatoria, o Firebase), recuperación de contraseña, **cambio obligatorio
+  de contraseña** para los usuarios que da de alta un administrador y `GET /auth/config` (público) para que un frontend
+  sepa qué admite el backend.
+- **Roles y permisos** dinámicos, `SUPER_ADMIN` protegido y endpoints de **usuarios** y **roles** con el
+  [contrato de listados](../list-contract.md) común (paginación, orden, filtros).
+- **Ajustes de la aplicación** (sección 7): el **registro público nace cerrado**.
+- Errores traducidos (es/en), límites de peticiones, Docker, CI, Dependabot y pruebas unitarias, de aceptación y de
+  integración con Postgres real.
 
 ### Frontend (React + Vite)
 
 `--frontend react-vite` (o el paso "Frontend" del asistente) genera un monorepo: la API en `backend/` y una
-aplicación React + Vite + TypeScript en `frontend/` (sale de la maqueta `front-mockup/`). Sin la opción, el
-proyecto sigue siendo plano como siempre.
+aplicación React + Vite + TypeScript en `frontend/` (sale de la maqueta `front-mockup/`). Trae inicio de sesión,
+registro y recuperación de contraseña (si el backend los admite), perfil, cambio obligatorio de contraseña, panel,
+**usuarios**, **roles y permisos** y **ajustes**, tema claro/oscuro, español/inglés y menús y rutas protegidos por
+permiso. Sin la opción, el proyecto es plano.
 
 ```bash
 start-stack create tienda --frontend react-vite
+cd tienda/backend  && npm run dev      # API en :3000
+cd tienda/frontend && npm run dev      # web en :5173
+cd tienda/frontend && npm run verify   # lint + formato + tipos + pruebas + compilación
 ```
 
 - En la raíz del repositorio generado: `.scaffold.json` (manifiesto; `apps[0]` es el backend con `path: "backend"` y
   `apps[1]` el frontend), `docker-compose.yml`, los hooks de git (`.husky/`, que entran en cada carpeta), la CI y
-  Dependabot (`.github/`, con `working-directory` y `/backend` y `/frontend`) y un `README` que explica la
-  estructura. Cada carpeta es un proyecto de npm independiente, con su `package-lock.json` y su `npm run verify`.
+  Dependabot (`.github/`) y un `README` (es/en) que explica la estructura. Cada carpeta es un proyecto de npm
+  independiente, con su `package-lock.json` y su `npm run verify`.
 - `add module`, `add pattern` y `doctor` se ejecutan **desde la raíz**: leen el manifiesto de allí y trabajan en la
   carpeta de `apps[0].path` (dentro de `backend/` avisan de que hay que subir un nivel).
-- Por defecto: el backend admite el origen `http://localhost:5173` (`CORS_ORIGINS`), el frontend llama a
-  `VITE_API_URL` (`http://localhost:3000`) y Vite puede hacer de proxy de `/api` hacia `localhost:3000`.
+- **Variables:** el frontend lee `VITE_API_URL` (`http://localhost:3000` por defecto; se incrusta al compilar: no
+  pongas secretos en `VITE_*`). El backend admite el origen `http://localhost:5173` (`CORS_ORIGINS`): añade ahí el
+  del frontend al desplegar.
 - **Cookies:** el refresh token usa `SameSite=Strict` y `Path=/auth`. En producción el frontend y la API deben
   compartir sitio (mismo dominio registrable), y el proxy de Vite (`/api`) no lleva esa cookie.
 - **Limitación temporal:** `--auth firebase` con `--frontend react-vite` falla con un mensaje claro; el login de
   Firebase en el frontend aún no está implementado.
+
+Detalle del frontend: [front-mockup/README.md](https://github.com/wschub/start-stack/blob/main/front-mockup/README.md).
 
 ### Autenticación con Firebase
 
@@ -106,8 +121,7 @@ start-stack create tienda --auth firebase
 - Disponible en `hexagonal`, `ddd`, `clean` y `mvc`. `doctor`, `add module` y los patrones (`outbox`, y `cqrs`
   donde aplica) funcionan igual: las pruebas que generan usan el helper `tests/helpers/identity.ts`, que la
   variante reemplaza.
-- Para quien desarrolla el CLI: la variante es una capa sobre la plantilla (`cli/variants/firebase/<arquitectura>`),
-  derivada de un proyecto generado con `npm run derive-variant`; una prueba falla si la maqueta cambia sin volver a derivarla.
+- Los ajustes de la aplicación, el guard del registro y el rol por defecto funcionan igual con Firebase (la ruta de registro exige el token).
 
 ## 3. Arrancar el proyecto
 
@@ -286,18 +300,52 @@ No escribe nada. Se ejecuta en la raíz del proyecto y comprueba que `add module
   registrado y montado en `src/composition.ts`; a un patrón del manifiesto le falta alguna pieza.
 - **Avisos**: una carpeta de módulo que no está en el manifiesto; un módulo sin migración que cree su tabla.
 
-## 7. Todavía no existen
+## 7. Ajustes de la aplicación
 
-`add` para otras piezas que no sean `module` (lectura por id, actualización, borrado, extender un
-contexto DDD existente), más patrones (Cloud Tasks, Kafka, saga), otros lenguajes y bases de datos, frontend y la publicación en npm.
+Un **ajuste** es una opción de negocio, no secreta, que el superadministrador cambia sin redesplegar. El catálogo
+está en el código; la base de datos (`app_settings`) solo guarda los valores que alguien cambió.
 
-## 8. Para quien desarrolla el CLI
+| Ajuste                      | Tipo    | Por defecto | Valor inicial desde `.env` |
+| --------------------------- | ------- | ----------- | -------------------------- |
+| `public_registration`       | boolean | `false`     | `PUBLIC_REGISTRATION`      |
+| `default_registration_role` | role    | ninguno     | —                          |
+
+- **Endpoints:** `GET /settings`, `PATCH /settings/:key` (`{ "value": ... }`) y `DELETE /settings/:key` (vuelve a
+  `.env` o al valor por defecto). Permisos `settings:read` y `settings:manage`; el superadministrador los recibe solo.
+- **Precedencia:** base de datos → `.env` → valor por defecto; cada valor informa de su **origen**
+  (`db`, `env`, `default`). En el frontend: pantalla **Ajustes** (`/settings`).
+- **Registro cerrado por defecto:** `POST /auth/register` responde `404 REGISTRATION_DISABLED`. Ábrelo desde Ajustes
+  (el frontend pide confirmación) o con `PUBLIC_REGISTRATION=true` como valor inicial. Si tu `.env` ya lo definía, sigue
+  siendo el valor inicial.
+- **Rol por defecto del registro:** el rol que reciben las cuentas nuevas. Debe ser un rol que no sea de sistema y
+  solo con permisos de lectura (`*:read`); se valida al guardar **y otra vez al registrar** (si deja de cumplirlo, la
+  cuenta se crea sin rol y se avisa en el log y en la fila del ajuste).
+- **Caché y fallos:** caché en memoria de `SETTINGS_CACHE_TTL_SECONDS` (5 s; otras instancias ven el cambio en un TTL
+  como máximo). Si la base de datos falla y no hay valor en caché, cada ajuste usa su `failSafe` (cerrado para el
+  registro); nunca cae a `.env`.
 
 ```bash
-cd cli
-npm run verify                 # lint + formato + tipos + pruebas unitarias
-npm run test:e2e               # genera cada arquitectura, añade un módulo con migración, ejecuta `doctor` y su verify (Docker, ~4 min)
+curl -X PATCH http://localhost:3000/settings/public_registration \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"value": true}'
 ```
 
-Cada maqueta (`hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup` y, para `--frontend react-vite`, `front-mockup`)
-es la plantilla de su arquitectura (o del frontend): lo que se cambia ahí es lo que el CLI genera. Se prueban desde su carpeta con `npm run verify`.
+## 8. Usuarios, roles y cambio obligatorio de contraseña
+
+- **Usuarios** (`/users`): listado, alta (`users:manage`), edición, activar/desactivar (`users:update`) y asignación de
+  roles (`roles:assign`). El último superadministrador activo está protegido.
+- **Roles** (`/roles`, `/permissions`): crear, editar y borrar roles con cualquier conjunto de permisos (`roles:manage`);
+  los roles de sistema son inmutables. Los cambios de permisos se aplican al instante, porque se autoriza contra la base
+  de datos y no contra el token.
+- **Cambio obligatorio (jwt):** quien da de alta un administrador nace con `mustChangePassword: true`. Mientras la
+  tenga solo funcionan `GET /auth/me`, `POST /auth/password/change`, `POST /auth/refresh` y `POST /auth/logout`; lo demás
+  responde `403 PASSWORD_CHANGE_REQUIRED`. El frontend lleva a una pantalla de cambio sin menú.
+- **`GET /auth/config`** (público): `{ authProvider, publicRegistration, passwordReset, passwordChange }`; con
+  Firebase, recuperar y cambiar contraseña son `false`.
+- **Listados:** `page`, `pageSize`, `sort=campo:dir`, `q`, `filter[campo]`, con lista blanca por recurso. Referencia:
+  [contrato de listados](../list-contract.md).
+
+## 9. Todavía no existen
+
+`add` para otras piezas que no sean `module` (lectura por id, actualización, borrado, extender un contexto DDD
+existente), más patrones (Cloud Tasks, Kafka, saga), otros lenguajes y bases de datos, otros frontends y el login de
+Firebase en el frontend.

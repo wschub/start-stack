@@ -92,7 +92,7 @@ tests/             pruebas; tests/msw/backend.ts es la API simulada
   para ocultar partes de la interfaz y los guards `RequireAuth`, `RequirePermission` y `RequireRole` protegen rutas.
   Un permiso se declara en dos sitios que deben coincidir: la ruta (`routes/router.tsx`) y su entrada del menú
   (`routes/nav.ts`). **Ocultar es comodidad; la API es quien autoriza.**
-- Los listados se piden con `api.list(path, params)`; el serializador sigue `docs/list-contract.md`. Las cifras del
+- Los listados se piden con `api.list(path, params)`; el serializador sigue el [contrato de listados](https://github.com/wschub/start-stack/blob/main/docs/list-contract.md). Las cifras del
   panel salen de `meta.total` de una página de un elemento, sin endpoints nuevos.
 
 ## Tabla de usuarios y componentes de tabla

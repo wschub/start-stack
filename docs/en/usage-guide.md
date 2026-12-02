@@ -1,0 +1,332 @@
+# start-stack usage guide
+
+The start-stack commands, in the order you use them. Requires **Node 24+** and, for the database and the
+integration tests, **Docker** running. Español: [guía de uso](../es/guia-de-uso.md).
+
+## 1. Getting started
+
+Nothing to install:
+
+```bash
+npx start-stack create my-api
+# or
+npm create start-stack my-api
+```
+
+(If you prefer a short command: `npm i -g start-stack`, then `start-stack create my-api`.) To run it from a clone
+of the repository, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+## 2. Create a project
+
+Run it in the folder **where you want the project created** (a subfolder with its name is created).
+
+```bash
+start-stack create <name> [options]
+```
+
+Without options it opens the wizard and asks everything (type, architecture, language, authentication, frontend,
+package manager, patterns, Docker, git, install and database). Choices that do not exist yet appear as "coming
+soon" and cannot be selected.
+
+| Option                                        | Effect                                                            |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Project architecture (default `hexagonal`)                        |
+| `--auth <jwt\|firebase>`                      | Authentication (default `jwt`); `firebase` in all 4 architectures |
+| `--frontend <none\|react-vite>`               | Adds a React + Vite app in `frontend/` (default: none)            |
+| `--pattern <outbox\|cqrs>`                    | Adds a pattern; repeatable (`cqrs` requires `outbox`)             |
+| `--no-docker`                                 | No Dockerfile or API container                                    |
+| `--no-git`                                    | Does not initialise git                                           |
+| `--no-install`                                | Does not install dependencies                                     |
+| `--no-database`                               | Does not start Postgres or create the super administrator         |
+| `-y`, `--yes`                                 | No questions: uses the defaults for what is not given             |
+| `--dry-run`                                   | Lists what it would create and writes nothing                     |
+
+Examples:
+
+```bash
+start-stack create product-shop                              # wizard
+start-stack create product-shop -y --architecture ddd        # no questions
+start-stack create product-shop --dry-run                    # just see what it would create
+start-stack create shop -y --architecture clean --frontend react-vite
+```
+
+With Docker, the wizard can start Postgres (first free port from 55432), apply the migrations and create the super
+administrator. The password reaches the project through the environment (`ADMIN_EMAIL` and `ADMIN_PASSWORD` with
+`-y`), never as an argument.
+
+### What a generated project includes
+
+- Authentication (JWT with a rotating refresh cookie, or Firebase), password recovery, a **forced password change**
+  for users an administrator creates, and a public `GET /auth/config` so a frontend knows what the backend supports.
+- Dynamic **roles and permissions**, a protected `SUPER_ADMIN`, and **users** and **roles** endpoints with the shared
+  [list contract](../list-contract.md) (pagination, sorting, filters).
+- **Application settings** (section 7): **public registration is closed by default**.
+- Translated errors (es/en), rate limits, Docker, CI, Dependabot, and unit, acceptance and real-PostgreSQL
+  integration tests.
+
+### Frontend (React + Vite)
+
+`--frontend react-vite` (or the wizard's "Frontend" step) generates a monorepo: the API in `backend/` and a React +
+Vite + TypeScript app in `frontend/` (from the `front-mockup` reference). It has sign-in, registration and password
+recovery (when the backend allows them), profile, forced password change, a dashboard, **users**, **roles and
+permissions** and **settings** screens, light/dark theme, Spanish/English, and menus and routes guarded by
+permission. Without the option the project is flat.
+
+```bash
+start-stack create shop --frontend react-vite
+cd shop/backend  && npm run dev      # API on :3000
+cd shop/frontend && npm run dev      # web on :5173
+cd shop/frontend && npm run verify   # lint + format + types + tests + build
+```
+
+- Root of the generated repository: `.scaffold.json` (the manifest: `apps[0]` is the backend with
+  `path: "backend"`, `apps[1]` the frontend), `docker-compose.yml`, the git hooks (`.husky/`, which enter each
+  folder), the CI and Dependabot (`.github/`) and a `README` (es/en) explaining the layout. Each folder is an
+  independent npm project with its own `package-lock.json` and `npm run verify`.
+- `add module`, `add pattern` and `doctor` run **from the root**: they read the manifest there and work in
+  `apps[0].path` (inside `backend/` they tell you to go up one level).
+- **Variables:** the frontend reads `VITE_API_URL` (`http://localhost:3000` by default; baked in at build time: no
+  secrets in `VITE_*`). The backend allows the origin `http://localhost:5173` (`CORS_ORIGINS`): add your
+  frontend's origin there when you deploy.
+- **Cookies:** the refresh token uses `SameSite=Strict` and `Path=/auth`. In production the frontend and the API must
+  share a site (same registrable domain), and the Vite proxy (`/api`) does not carry that cookie.
+- **Temporary limitation:** `--auth firebase` with `--frontend react-vite` fails with a clear message; the Firebase
+  login in the frontend is not implemented yet.
+
+Frontend details: [front-mockup/README.en.md](https://github.com/wschub/start-stack/blob/main/front-mockup/README.en.md).
+
+### Authentication with Firebase
+
+With `--auth firebase` (or the wizard's "Authentication" step) identity is handled by Firebase and roles and
+permissions stay in the database, which is the authority. It is chosen **at creation**: there is no `add auth`. `-y`
+keeps `jwt`.
+
+```bash
+start-stack create shop --auth firebase
+```
+
+- Endpoints: `POST /auth/register` (ID token plus profile), `GET /auth/me`, `PATCH /auth/me` and `POST /users`
+  (permission `users:manage`; it generates and returns a reset link only when the creator is a super administrator,
+  and deletes the Firebase account if the local save fails). There is no `login`, `refresh`, `logout` or password
+  recovery: the frontend does them with the Firebase SDK.
+- Variables (in your `.env`, never in the repository; `.env.example` ships them empty): `FIREBASE_PROJECT_ID`,
+  `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, required in production. Optional and off:
+  `FIREBASE_CHECK_REVOKED`, `FIREBASE_REQUIRE_EMAIL_VERIFIED`. `JWT_*`, the cookie, SameSite and CSRF disappear.
+- The wizard does not create the super administrator (it needs your credentials): fill in `.env` and run
+  `npm run admin:create`. If the email already exists in Firebase, that account is linked.
+- For the frontend: sign-in and registration with the Firebase SDK; password reset with `sendPasswordResetEmail`;
+  after a role change, `getIdToken(true)` to refresh the `{ userId, roles }` claims (the API authorises against the
+  database and does not need them).
+- Available in `hexagonal`, `ddd`, `clean` and `mvc`. `doctor`, `add module` and the patterns work the same.
+  Application settings, the registration guard and the default registration role work the same way (the
+  registration route requires the Firebase token).
+
+## 3. Start the project
+
+```bash
+cd product-shop
+npm run dev                    # server with reload
+```
+
+Then open `http://localhost:3000/health/ready`. If the super administrator was not created in the wizard:
+`npm run admin:create`.
+
+Other commands of the generated project:
+
+```bash
+npm run verify                 # lint + format + types + all tests (integration needs Docker)
+npm run test:unit | test:acceptance | test:integration
+docker compose up -d           # the database only
+```
+
+## 4. Add a module
+
+Run it at the root of the generated project (where `.scaffold.json` is).
+
+```bash
+start-stack add module <name> [options]
+```
+
+| Option                | Effect                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `--entity <name>`     | Singular name of the entity (default: the module's)                                                         |
+| `--path <name>`       | HTTP path of the module, without a slash (default: the module name). Permissions keep using the module name |
+| `--field <name:type>` | A field; repeatable. Types: `string`, `int`, `boolean`, `datetime`. Default `name:string`                   |
+| `--migrate`           | Also creates the Prisma migration (needs the database up)                                                   |
+| `--dry-run`           | Lists what would change and writes nothing                                                                  |
+
+Example:
+
+```bash
+start-stack add module catalog --entity product --path products \
+  --field name --field priceCents:int --field active:boolean --migrate
+```
+
+What it does, by architecture:
+
+- **hexagonal:** a module in `src/modules/<name>/` with its four layers.
+- **ddd:** a new context in `src/contexts/<name>/`, with an aggregate and a `<entity>.created` event.
+- **clean:** one piece in each layer (`entities`, `use-cases`, `interface-adapters`, `frameworks`).
+- **mvc:** a repository (`data/`), a service (`services/`), a controller, a route and its schema.
+
+It generates create and list, the `<name>:read` and `<name>:manage` permissions, the Prisma model and repository,
+error messages (es and en) and tests (unit, acceptance and integration with a real Postgres). It wires the result in
+by inserting code above the `// start-stack:<marker>` comments in `src/composition.ts`, the messages catalogue and
+`prisma/schema.prisma`: **do not delete or move those comments**. If one is missing, or a file already exists, it
+stops without writing anything.
+
+After the command:
+
+1. Without `--migrate`, run the migration it prints: `npx prisma migrate dev --name add_<name>` (database up).
+   **Until the migration exists, `npm run verify` fails**: the module's integration test needs its table.
+2. Assign the new permissions to a role (the super administrator receives them automatically).
+3. `npm run verify`.
+
+## 5. Patterns
+
+A pattern is an architecture piece added to a project in one go: new files, its migration and the wiring it needs.
+It is chosen when creating the project (the wizard's "Patterns" step or `--pattern`) or later with:
+
+```bash
+start-stack add pattern <name> [--migrate] [--dry-run]
+```
+
+`--migrate` applies the migration (`npm run db:migrate`, database up); without it the command prints that step. The
+pattern's migration is already written: you do not need `prisma migrate dev`.
+
+### Outbox
+
+**What it solves.** Saving a change and announcing it are two writes: if the process dies between them, the
+announcement is lost. With the outbox the message is stored **in the same transaction** as the change, in the
+`outbox_messages` table, and a worker delivers it later. It is the basis for queues, notifications and reliable
+reactions (for example "payment confirmed → update stock and notify the customer").
+
+**What it guarantees.** _At-least-once_ delivery: a message may arrive twice, so consumers must ignore ones they
+already processed (each message carries a stable `id`). A failed delivery is retried with growing waits; after
+`OUTBOX_MAX_ATTEMPTS` attempts it is marked in the table (`failedAt`, `lastError`), not deleted. Several API
+instances can run the worker at once without delivering the same message twice.
+
+| Architecture | Where it lives                                   | How it is used                                                                                         |
+| ------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| hexagonal    | `src/modules/messaging/`                         | The use case calls `outbox.enqueue(...)` inside `unitOfWork.run(...)`                                  |
+| clean        | `src/use-cases/messaging/` and `src/frameworks/` | Same as hexagonal                                                                                      |
+| mvc          | `src/services/messaging/` and `src/data/`        | The service enqueues with `unitOfWork.run`; no ports: the interfaces are types in `src/lib/messaging/` |
+| ddd          | `src/platform/messaging/`                        | An aggregate's domain events are written to the outbox when it is saved, in the same transaction       |
+
+The worker starts in `src/main.ts` and is configured with:
+
+| Variable                  | Default | Purpose                                                 |
+| ------------------------- | ------- | ------------------------------------------------------- |
+| `OUTBOX_WORKER`           | `true`  | Turn it off on instances that must not deliver messages |
+| `OUTBOX_POLL_INTERVAL_MS` | `2000`  | How often it looks for pending messages                 |
+| `OUTBOX_BATCH_SIZE`       | `50`    | How many it takes per round                             |
+| `OUTBOX_MAX_ATTEMPTS`     | `10`    | Attempts before giving up                               |
+
+**Usage** (in `src/composition.ts`, where the pattern left `unitOfWork` and `messageBroker`):
+
+```ts
+// Enqueue together with the change (hexagonal, clean and mvc)
+await unitOfWork.run(async ({ outbox, orders }) => {
+  await orders.add(order);
+  await outbox.enqueue({ topic: "order.paid", payload: { orderId: order.publicId } });
+});
+
+// React (handlers must tolerate duplicates: use message.id)
+messageBroker.subscribe("order.paid", async (message) => {
+  /* ... */
+});
+```
+
+For `orders` to exist inside the transaction, return it in the second argument of
+`new PrismaUnitOfWork(prisma, ({ tx }) => ({ orders: new PrismaOrderRepository(tx) }))`. In DDD that argument already
+brings `events` (an `OutboxEventBus`): pass it to the repository and its events go to the outbox. The payload must be
+JSON (dates reach consumers as text). The bundled broker delivers in-process; for an external queue (Cloud Tasks,
+Kafka, SQS) another `MessageBroker` implementation is enough.
+
+### CQRS (read model)
+
+**What it solves.** Reads of the users list stop competing with writes: a separate read model (`user_summaries`) is
+fed from the outbox and queried at `GET /users/summaries`. Light CQRS (write use cases apart from read ones) already
+ships in hexagonal, DDD and Clean; this pattern adds the read model.
+
+**What it guarantees.** A user change is written and recorded in the outbox in the same transaction. The projector
+applies each message once (`processed_messages`, by `message.id`) and only if it is newer than what is stored.
+A delete removes the row. Reads lag behind writes by the worker interval (`OUTBOX_POLL_INTERVAL_MS`).
+
+| Architecture | Projector                                           | What is written to the outbox                             |
+| ------------ | --------------------------------------------------- | --------------------------------------------------------- |
+| hexagonal    | `src/modules/read-models/`                          | `user.changed` (full state) in the repository             |
+| clean        | `src/use-cases/read-models/` and `src/frameworks/`  | `user.changed` (full state) in the repository             |
+| ddd          | `src/contexts/identity/application/event-handlers/` | identity events: `user.registered`, `user.status_changed` |
+
+It generates the `add_user_summaries` migration (tables and a backfill of existing users), the `UserSummary` and
+`ProcessedMessage` models, the projector, `GET /users/summaries` (permission `users:read`) and its tests.
+
+```bash
+start-stack create shop --pattern cqrs          # also brings the outbox
+start-stack add pattern cqrs --migrate          # on an existing project
+```
+
+In hexagonal it warns that this is usually overkill. It does not apply to MVC.
+
+## 6. Check the project
+
+```bash
+start-stack doctor
+```
+
+Writes nothing. Run it at the project root; it checks that `add module` can keep working:
+
+- **Errors** (exit code 1): a `// start-stack:*` marker is missing or repeated; the manifest lists a module without a
+  folder; an added module has no model in `prisma/schema.prisma` or is not registered and mounted in
+  `src/composition.ts`; a pattern in the manifest is missing a piece.
+- **Warnings**: a module folder not in the manifest; a module without a migration that creates its table.
+
+## 7. Application settings
+
+A **setting** is a non-secret business option that a super administrator changes without redeploying. The catalogue
+lives in code; the database (`app_settings`) stores only the values someone changed.
+
+| Setting                     | Type    | Default | Initial value from `.env` |
+| --------------------------- | ------- | ------- | ------------------------- |
+| `public_registration`       | boolean | `false` | `PUBLIC_REGISTRATION`     |
+| `default_registration_role` | role    | none    | —                         |
+
+- **Endpoints:** `GET /settings`, `PATCH /settings/:key` (`{ "value": ... }`) and `DELETE /settings/:key` (back to
+  `.env` or the default). Permissions `settings:read` and `settings:manage`; the super administrator gets them.
+- **Precedence:** database → `.env` → code default; every value reports its **source** (`db`, `env`, `default`).
+  In the frontend: the **Settings** screen (`/settings`).
+- **Registration closed by default:** `POST /auth/register` answers `404 REGISTRATION_DISABLED`. Open it in Settings
+  (the frontend asks for confirmation) or with `PUBLIC_REGISTRATION=true` as the initial value. If your `.env`
+  already defined it, it stays the initial value.
+- **Default registration role:** the role new accounts receive. It must be a non-system role with read-only
+  permissions (`*:read`); it is validated when saved **and again at registration** (if it no longer qualifies, the
+  account is created without a role, with a warning in the log and on the setting's row).
+- **Cache and failures:** in-memory cache of `SETTINGS_CACHE_TTL_SECONDS` (5 s; other instances see a change within
+  one TTL at most). If the database fails and there is no cached value, each setting uses its `failSafe` (closed for
+  registration); it never falls back to `.env`.
+
+```bash
+curl -X PATCH http://localhost:3000/settings/public_registration \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"value": true}'
+```
+
+## 8. Users, roles and forced password change
+
+- **Users** (`/users`): list, create (`users:manage`), edit, activate or deactivate (`users:update`) and assign roles
+  (`roles:assign`). The last active super administrator is protected.
+- **Roles** (`/roles`, `/permissions`): create, edit and delete roles with any set of permissions (`roles:manage`);
+  system roles are immutable. Permission changes apply immediately because authorisation reads the database, not the
+  token.
+- **Forced change (jwt):** a user an administrator creates is born with `mustChangePassword: true`. While it is on
+  only `GET /auth/me`, `POST /auth/password/change`, `POST /auth/refresh` and `POST /auth/logout` work; anything else
+  answers `403 PASSWORD_CHANGE_REQUIRED`. The frontend sends the user to a change screen without a menu.
+- **`GET /auth/config`** (public): `{ authProvider, publicRegistration, passwordReset, passwordChange }`; with
+  Firebase, password reset and change are `false`.
+- **Lists:** `page`, `pageSize`, `sort=field:dir`, `q`, `filter[field]`, with a per-resource whitelist. Reference:
+  [list contract](../list-contract.md).
+
+## 9. Not available yet
+
+`add` for pieces other than `module` (read-by-id, update, delete, extending an existing DDD context), more patterns
+(Cloud Tasks, Kafka, saga), other languages and databases, other frontends and Firebase login in the frontend.

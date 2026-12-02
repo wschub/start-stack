@@ -93,7 +93,7 @@ tests/             tests; tests/msw/backend.ts is the simulated API
   hides parts of the UI, and the `RequireAuth`, `RequirePermission` and `RequireRole` guards protect routes. A
   permission is declared in two places that must match: the route (`routes/router.tsx`) and its menu entry
   (`routes/nav.ts`). **Hiding is a convenience; the API is what authorises.**
-- Lists are requested with `api.list(path, params)`; the serializer follows `docs/list-contract.md`. The dashboard
+- Lists are requested with `api.list(path, params)`; the serializer follows the [list contract](https://github.com/wschub/start-stack/blob/main/docs/list-contract.md). The dashboard
   numbers come from `meta.total` of a one-item page, with no new endpoints.
 
 ## Users table and table components

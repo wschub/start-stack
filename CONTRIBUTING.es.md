@@ -33,6 +33,19 @@ npm run verify           # lint + formato + tipos + pruebas (+ compilación en e
 Los hooks de git están en `.githooks/` y ejecutan el `verify` correspondiente antes de cada commit
 (`npm install` configura `core.hooksPath`). Por favor, no los saltes.
 
+## Ejecutar el CLI desde un clon
+
+```bash
+cd cli
+npm install
+npm run build && npm link      # deja disponible el comando `start-stack` en tu máquina
+```
+
+El comando enlazado ejecuta lo compilado en `cli/dist`: **tras cambiar el código o actualizar el repositorio, repite
+`npm run build`**. Sin enlazarlo, ejecútalo desde cualquier carpeta con
+`node /ruta/a/start-stack/cli/src/bin.ts <comando>`. Para probar el paquete tal como se publica, `npm pack` dentro
+de `cli/` (su `prepack` copia las plantillas). La guía de uso está en [docs/es/guia-de-uso.md](docs/es/guia-de-uso.md).
+
 ## Lo que es fácil hacer mal
 
 - **La variante Firebase se deriva, no se edita a mano.** Si cambias un archivo del backend que la capa

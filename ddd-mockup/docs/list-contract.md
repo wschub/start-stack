@@ -118,3 +118,12 @@ valueLabel?, default, source, label, description, options?, envVar?, warning?, u
 - `mustChangePassword` (jwt): el alta por un administrador (`POST /users`) deja el usuario con la marca. Mientras esté, solo
   pasan `GET /auth/me`, `POST /auth/password/change`, `POST /auth/refresh` y `POST /auth/logout`; el resto es
   `403 PASSWORD_CHANGE_REQUIRED`. En firebase no existe.
+
+## Documentos relacionados
+
+Este archivo se copia a cada proyecto generado, por eso los enlaces son absolutos.
+
+- Ajustes de la aplicación (`/settings`, registro público cerrado por defecto, rol por defecto): [guía de uso, sección 7](https://github.com/wschub/start-stack/blob/main/docs/es/guia-de-uso.md#7-ajustes-de-la-aplicación)
+  y [usage guide, section 7](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#7-application-settings).
+- Frontend (tablas, filtros en la URL, usuarios, roles y ajustes): [guía de uso, sección Frontend](https://github.com/wschub/start-stack/blob/main/docs/es/guia-de-uso.md#frontend-react--vite).
+- Autenticación y `GET /auth/config`: [guía de uso, sección 8](https://github.com/wschub/start-stack/blob/main/docs/es/guia-de-uso.md#8-usuarios-roles-y-cambio-obligatorio-de-contraseña).

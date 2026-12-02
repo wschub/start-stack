@@ -2,6 +2,24 @@
   "name": "create-start-stack",
   "version": "0.1.0",
   "description": "npm create start-stack <name>: shortcut for npx start-stack create <name>.",
+  "author": "wschub",
+  "homepage": "https://github.com/wschub/start-stack#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wschub/start-stack.git",
+    "directory": "create-start-stack"
+  },
+  "bugs": {
+    "url": "https://github.com/wschub/start-stack/issues"
+  },
+  "keywords": [
+    "create",
+    "scaffold",
+    "start-stack",
+    "generator",
+    "typescript",
+    "backend"
+  ],
   "license": "MIT",
   "type": "module",
   "bin": {
