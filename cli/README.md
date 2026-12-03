@@ -74,7 +74,7 @@ start-stack create <name> [options]
   --architecture <hexagonal|ddd|clean|mvc>   (default: hexagonal)
   --auth <jwt|firebase>                      (default: jwt)
   --frontend <none|react-vite>               (default: none)
-  --pattern <outbox|cqrs>                    add a pattern (repeatable; cqrs requires outbox)
+  --pattern <outbox|cqrs>                    repeatable; cqrs requires outbox, not available with mvc
   --type, --language, --package-manager      other choices; only the default is supported for now
   --no-docker       leave out the Dockerfile and the API container
   --no-git          do not initialise a git repository

@@ -4,6 +4,8 @@ import { parseArgs } from "node:util";
 import { addModule } from "./add/add.ts";
 import { addPattern } from "./add/add-pattern.ts";
 import type { ProjectOptions } from "./options.ts";
+import { PATTERN_IDS } from "./patterns/pattern.ts";
+import { PATTERNS } from "./patterns/registry.ts";
 import { applyPatternsToTree } from "./patterns/tree.ts";
 import { banner } from "./banner.ts";
 import { runDoctor } from "./doctor.ts";
@@ -18,7 +20,7 @@ import { generateJwtSecret, renderProject, writeTree } from "./generate.ts";
 import { type PostResult, runPostSteps } from "./post.ts";
 import { ENVIRONMENT_CREDENTIALS } from "./variants/firebase.ts";
 import { applyVariant } from "./variants/layer.ts";
-import { ARCHITECTURE_INFO, STEPS } from "./registry.ts";
+import { ARCHITECTURE_INFO, ARCHITECTURES, STEPS } from "./registry.ts";
 import { isDockerAvailable, type Runner } from "./runner.ts";
 import { readTemplate, type Tree } from "./template.ts";
 import type { Prompter, Ui } from "./ui.ts";
@@ -36,6 +38,17 @@ export interface Dependencies {
   readTemplate?: typeof readTemplate;
 }
 
+/** Una línea por patrón, con lo que declara el propio patrón: así la ayuda no promete lo que luego se rechaza. */
+const PATTERN_HELP = PATTERN_IDS.map((id) => {
+  const { requires, supports } = PATTERNS[id];
+  const missing = ARCHITECTURES.filter((a) => !supports.architectures.includes(a));
+  const notes = [
+    ...requires.map((required) => `requires ${required}`),
+    ...(missing.length > 0 ? [`not available with ${missing.join(", ")}`] : []),
+  ];
+  return `${" ".repeat(43)}${id}${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`;
+}).join("\n");
+
 export const HELP = `start-stack — scaffold a tested backend from a reference architecture
 
 Usage
@@ -50,7 +63,8 @@ Options
   --frontend <none|react-vite>           add a React + Vite app next to the API (backend/ + frontend/;
                                          not available with --auth firebase yet)
   --type, --language, --package-manager  other choices; only the default is supported for now
-  --pattern <name>                       add a pattern (repeatable): outbox, cqrs
+  --pattern <name>                       add a pattern (repeatable):
+${PATTERN_HELP}
   --no-docker                            leave out the Dockerfile and the API container
   --no-git                               do not initialise a git repository
   --no-install                           do not install dependencies
