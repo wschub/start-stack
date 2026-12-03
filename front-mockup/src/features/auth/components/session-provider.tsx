@@ -1,5 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
+import { AUTH_CONFIG_KEY } from "@/app/auth-config";
 import { useServices, useSession } from "@/app/hooks";
 import { refreshSession, restoreSession } from "../session-actions";
 
@@ -31,7 +32,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
-    if (status === "anonymous") queryClient.clear();
+    if (status !== "anonymous") return;
+    // Todo menos `/auth/config`: es pública y el login puede estar esperándola. Vaciar la caché entera la
+    // cancelaba a medio camino y el login se quedaba sin los enlaces de recuperar y de crear cuenta.
+    const publicConfig = hashKey(AUTH_CONFIG_KEY);
+    queryClient.removeQueries({ predicate: (query) => query.queryHash !== publicConfig });
+    queryClient.getMutationCache().clear();
   }, [status, queryClient]);
 
   return children;

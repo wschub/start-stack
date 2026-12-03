@@ -1,3 +1,4 @@
+import { AUTH_CONFIG_KEY } from "@/app/auth-config";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useApi, useSession } from "@/app/hooks";
@@ -6,7 +7,7 @@ import { apiErrorText, errorText } from "@/lib/api/error-messages";
 import type { Setting } from "@/lib/api/types";
 import { notify } from "@/lib/notify";
 import { settingsApi } from "../api";
-import { AUTH_CONFIG_KEY, settingsKeys } from "../queryKeys";
+import { settingsKeys } from "../queryKeys";
 
 /** `GET /settings` (con `settings:read`). El idioma va en la clave de caché. */
 export function useSettings() {

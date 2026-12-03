@@ -2,6 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { FALLBACK_AUTH_CONFIG, type AuthConfig } from "@/lib/api/types";
 import { useApi } from "./hooks";
 
+/** Clave de caché de `GET /auth/config`: es pública, así que sobrevive al cierre de sesión. */
+export const AUTH_CONFIG_KEY = ["auth", "config"] as const;
+
 export interface AuthConfigState {
   config: AuthConfig;
   /** Todavía no hay respuesta (ni error): las rutas condicionales esperan en vez de redirigir. */
@@ -18,7 +21,7 @@ export interface AuthConfigState {
 export function useAuthConfig(): AuthConfigState {
   const api = useApi();
   const query = useQuery({
-    queryKey: ["auth", "config"],
+    queryKey: AUTH_CONFIG_KEY,
     queryFn: ({ signal }) => api.request<AuthConfig>("/auth/config", { signal }),
     staleTime: 5_000,
     refetchOnWindowFocus: true,

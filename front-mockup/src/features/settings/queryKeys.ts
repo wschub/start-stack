@@ -6,6 +6,3 @@ export const settingsKeys = {
   all: ["settings"] as const,
   list: (language: string) => ["settings", "list", language] as const,
 };
-
-/** La configuración pública que lee el frontend para saber qué pantallas existen (registro, recuperar…). */
-export const AUTH_CONFIG_KEY = ["auth", "config"] as const;

@@ -409,6 +409,8 @@ export function createBackend() {
   };
   /** Access tokens que dejaron de valer porque la contraseña cambió (`401 PASSWORD_CHANGED`). */
   const stale = new Set<string>();
+  /** Cuentas desactivadas (correo). */
+  const inactive = new Set<string>();
 
   const countUsers = (roleName: string) =>
     usersState.items.filter((user) => user.roles.includes(roleName)).length;
@@ -502,6 +504,7 @@ export function createBackend() {
     if (bearer && stale.has(bearer)) return { error: problem(401, "PASSWORD_CHANGED") };
     const account = accountOf(request);
     if (!account) return { error: problem(401, "UNAUTHENTICATED") };
+    if (inactive.has(account.email)) return { error: problem(403, "ACCOUNT_INACTIVE") };
     // Con la marca de cambio obligatorio solo pasan /auth/me, el cambio de contraseña, refresh y logout.
     if (account.me.user.mustChangePassword && !options.allowPending)
       return { error: problem(403, "PASSWORD_CHANGE_REQUIRED") };
@@ -533,6 +536,7 @@ export function createBackend() {
       if (state.refreshDelayMs) await new Promise((r) => setTimeout(r, state.refreshDelayMs));
       if (state.refreshFailure) return problem(state.refreshFailure, "INTERNAL_ERROR");
       if (!state.cookie) return problem(401, "INVALID_REFRESH_TOKEN");
+      if (inactive.has(state.cookie)) return problem(403, "ACCOUNT_INACTIVE");
       return HttpResponse.json({
         accessToken: newToken(state.cookie),
         tokenType: "Bearer",
@@ -999,6 +1003,10 @@ export function createBackend() {
     signInCookie(account: Account) {
       state.cookie = account.email;
     },
+    /** Desactiva la cuenta en otro sitio: desde ya, el backend responde 403 a su token y a su cookie. */
+    deactivate(account: Account) {
+      inactive.add(account.email);
+    },
     /** Invalida los access tokens emitidos (como si hubieran caducado) sin tocar la cookie. */
     expireAccessTokens() {
       state.tokens.clear();
@@ -1028,6 +1036,7 @@ export function createBackend() {
       state.codeAttempts.clear();
       state.forgotRequests = [];
       stale.clear();
+      inactive.clear();
     },
   };
 }
