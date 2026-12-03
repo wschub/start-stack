@@ -1,33 +1,18 @@
-# CI rápida del propio CLI (cli/): lint, formato, tipos, pruebas unitarias, compilación y auditoría.
+# CI rápida del propio CLI (cli/): lint, formato, tipos, pruebas unitarias, compilación y auditoría, más la
+# construcción de la imagen Docker de un proyecto recién generado (verify solo construye la de las maquetas).
 # GitHub solo ejecuta workflows desde la raíz del repositorio, por eso este archivo vive aquí y trabaja
-# dentro de cli/. El CLI usa las maquetas como plantillas, así que cualquier cambio en ellas también lo
-# dispara (la prueba de oro las compara con lo que genera). La e2e completa (genera proyectos, los instala
-# y ejecuta su verify) es lenta y está aparte: e2e.yml.
+# dentro de cli/.
+# El workflow corre SIEMPRE en cada PR y en cada push a main (así sus checks se pueden exigir sin que se queden
+# esperando); el ahorro está dentro: el trabajo "changes" mira si el cambio toca el CLI o las maquetas (el CLI
+# las usa como plantillas) y, si no, los pasos se saltan y el trabajo termina en verde en segundos. La e2e
+# completa (genera proyectos, los instala y ejecuta su verify) es lenta y está aparte: e2e.yml.
 name: cli CI
 
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - "cli/**"
-      - "create-start-stack/**"
-      - "hex-mockup/**"
-      - "ddd-mockup/**"
-      - "clean-mockup/**"
-      - "mvc-mockup/**"
-      - "front-mockup/**"
-      - ".github/workflows/cli-ci.yml"
   push:
     branches: [main]
-    paths:
-      - "cli/**"
-      - "create-start-stack/**"
-      - "hex-mockup/**"
-      - "ddd-mockup/**"
-      - "clean-mockup/**"
-      - "mvc-mockup/**"
-      - "front-mockup/**"
-      - ".github/workflows/cli-ci.yml"
 
 permissions:
   contents: read
@@ -36,26 +21,96 @@ concurrency:
   group: cli-ci-${{ github.ref }}
   cancel-in-progress: true
 
-defaults:
-  run:
-    working-directory: cli
-
 jobs:
+  changes:
+    name: qué cambia
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cli: ${{ steps.diff.outputs.cli }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) base="$BASE_SHA" ;;
+            push) base="$BEFORE_SHA" ;;
+            *) base="" ;;
+          esac
+          # Sin base fiable (ejecución a mano, rama nueva, historia reescrita): se ejecuta todo.
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "cli=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed="$(git diff --name-only "$base" HEAD)"
+          pattern='^(cli|create-start-stack|hex-mockup|ddd-mockup|clean-mockup|mvc-mockup|front-mockup)/|^\.github/workflows/cli-ci\.yml$'
+          if grep -qE "$pattern" <<< "$changed"; then run=true; else run=false; fi
+          echo "cli=$run" >> "$GITHUB_OUTPUT"
+          echo "Cambios en el CLI o las maquetas: $run"
+
   quality:
+    needs: changes
     name: Calidad y pruebas unitarias
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUN: ${{ needs.changes.outputs.cli }}
+    defaults:
+      run:
+        working-directory: cli
     steps:
       - uses: actions/checkout@v7
+        if: env.RUN == 'true'
       - uses: actions/setup-node@v7
+        if: env.RUN == 'true'
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: cli/package-lock.json
       - run: npm ci
+        if: env.RUN == 'true'
       - run: npm run lint
+        if: env.RUN == 'true'
       - run: npm run format:check
+        if: env.RUN == 'true'
       - run: npm run typecheck
+        if: env.RUN == 'true'
       - run: npm test
+        if: env.RUN == 'true'
       - run: npm run build
+        if: env.RUN == 'true'
       - run: npm audit --omit=dev --audit-level=high
+        if: env.RUN == 'true'
+
+  docker:
+    needs: changes
+    name: Imagen Docker de un proyecto generado
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUN: ${{ needs.changes.outputs.cli }}
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v7
+        if: env.RUN == 'true'
+      - uses: actions/setup-node@v7
+        if: env.RUN == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cli/package-lock.json
+      - run: npm ci
+        if: env.RUN == 'true'
+      # Solo la construcción del plano jwt; el resto de docker-generated.test.ts corre en la e2e.
+      - name: Construir la imagen de un proyecto recién generado
+        if: env.RUN == 'true'
+        run: npx vitest run --project e2e tests/e2e/docker-generated.test.ts -t "build del plano jwt"
