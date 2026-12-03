@@ -168,14 +168,14 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   });
 
   subscribeIdentityEventHandlers(events, {
-    // Adaptador de desarrollo: escribe el enlace o el código en el log. Sustitúyelo por uno
-    // que envíe correo antes de salir a producción (allí no revela nada).
+    // Adaptador sin envío: solo registra la solicitud (el enlace, solo con PASSWORD_RESET_LOG_LINK en local).
+    // Sustitúyelo por uno que envíe correo antes de salir a producción.
     notifier:
       overrides.passwordResetNotifier ??
       new LogPasswordResetNotifier({
         logger,
         resetUrl: env.PASSWORD_RESET_URL,
-        revealSecret: env.NODE_ENV !== "production",
+        revealSecret: env.PASSWORD_RESET_LOG_LINK,
       }),
     refreshTokens,
   });

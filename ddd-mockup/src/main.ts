@@ -1,6 +1,6 @@
 import type { Server } from "node:http";
 import { composeApp } from "./composition.ts";
-import { type Env, EnvError, loadEnv } from "./config/env.ts";
+import { type Env, EnvError, loadEnv, productionWarnings } from "./config/env.ts";
 import { startServer } from "./shared/http/start-server.ts";
 import { scheduleEvery } from "./shared/scheduler.ts";
 // start-stack:imports
@@ -22,6 +22,9 @@ function readEnv(): Env {
 const env = readEnv();
 const composed = composeApp(env);
 const { app, logger, shutdown, purgeExpiredTokens, purgeExpiredPasswordResets } = composed;
+for (const { variable, message } of productionWarnings(env)) {
+  logger.warn({ variable }, `${variable} ${message}`);
+}
 
 let server: Server;
 try {

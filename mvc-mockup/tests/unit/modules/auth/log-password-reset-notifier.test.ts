@@ -33,7 +33,7 @@ const message = (overrides: Partial<PasswordResetMessage> = {}): PasswordResetMe
 });
 
 describe("LogPasswordResetNotifier", () => {
-  it("en desarrollo escribe el enlace completo, con el token codificado en la URL", async () => {
+  it("con revealSecret escribe el enlace completo, con el token codificado en la URL", async () => {
     const { notifier, entries } = build(true);
 
     await notifier.notify(message());
@@ -48,7 +48,7 @@ describe("LogPasswordResetNotifier", () => {
     });
   });
 
-  it("en desarrollo escribe el código cuando el método es code", async () => {
+  it("con revealSecret escribe el código cuando el método es code", async () => {
     const { notifier, entries } = build(true);
 
     await notifier.notify(message({ method: "code", secret: "123456" }));
@@ -57,7 +57,7 @@ describe("LogPasswordResetNotifier", () => {
   });
 
   it.each(["link", "code"] as const)(
-    "sin revealSecret avisa de que falta un proveedor y no escribe el secreto (%s)",
+    "sin revealSecret registra solo que hubo una solicitud, sin secreto ni correo (%s)",
     async (method) => {
       const { notifier, entries } = build(false);
 
@@ -65,7 +65,8 @@ describe("LogPasswordResetNotifier", () => {
 
       expect(entries).toHaveLength(1);
       expect(entries[0]?.level).toBe("warn");
-      expect(JSON.stringify(entries)).not.toContain("secreto-123456");
+      expect(entries[0]?.data).toEqual({ method, expiresAt: new Date("2026-11-15T10:30:00Z") });
+      expect(JSON.stringify(entries)).not.toMatch(/secreto-123456|ana@example\.com/);
     },
   );
 });

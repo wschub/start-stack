@@ -34,6 +34,11 @@ function isHttpUrl(value: string): boolean {
   return URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
 }
 
+/** URL de esta máquina: lo único que se espera en un entorno local. */
+function isLocalUrl(value: string): boolean {
+  return ["localhost", "127.0.0.1"].includes(new URL(value).hostname);
+}
+
 /** Booleano con valor por defecto. Lo usan los patrones que añaden variables (p. ej. outbox: OUTBOX_WORKER). */
 export function booleanFlag(fallback: "true" | "false") {
   return z.preprocess(
@@ -79,6 +84,8 @@ const schema = z.object({
     .string()
     .refine(isHttpUrl, "must be an http(s) URL")
     .default("http://localhost:5173/reset-password"),
+  // Solo para local: escribe en el log el enlace (o código) de recuperación. loadEnv impide encenderla en un servidor.
+  PASSWORD_RESET_LOG_LINK: booleanFlag("false"),
   // Valor INICIAL del ajuste `public_registration`; una vez que alguien lo cambia en la aplicación, manda la BD.
   PUBLIC_REGISTRATION: optionalBooleanFlag(),
   // Cuánto dura en memoria la copia de los ajustes (otras instancias ven un cambio en como máximo este tiempo).
@@ -127,5 +134,53 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       "none requires NODE_ENV=production because the cookie must be Secure",
     );
   }
+  if (env.PASSWORD_RESET_LOG_LINK) checkResetLogLink(env);
   return env;
+}
+
+/** El enlace de recuperación en el log permite apoderarse de la cuenta: solo se admite en local. */
+function checkResetLogLink(env: Env): void {
+  if (env.NODE_ENV === "production") {
+    throw new EnvError(
+      ["PASSWORD_RESET_LOG_LINK"],
+      "cannot be true with NODE_ENV=production: the logs would contain password reset secrets",
+    );
+  }
+  if (!isLocalUrl(env.PASSWORD_RESET_URL)) {
+    throw new EnvError(
+      ["PASSWORD_RESET_LOG_LINK"],
+      "true is only allowed when PASSWORD_RESET_URL points to localhost or 127.0.0.1; " +
+        "this looks like a local .env that ended up on a server",
+    );
+  }
+}
+
+export interface ConfigWarning {
+  variable: string;
+  message: string;
+}
+
+/** Configuración que en producción casi seguro es un olvido. Se avisa al arrancar, sin impedirlo. */
+export function productionWarnings(env: Env): ConfigWarning[] {
+  if (env.NODE_ENV !== "production") return [];
+  const warnings: ConfigWarning[] = [];
+  if (isLocalUrl(env.PASSWORD_RESET_URL) || env.PASSWORD_RESET_URL.startsWith("http:")) {
+    warnings.push({
+      variable: "PASSWORD_RESET_URL",
+      message: "should be the public https:// page of your front end: reset links would not work",
+    });
+  }
+  if (env.CORS_ORIGINS.length === 0) {
+    warnings.push({
+      variable: "CORS_ORIGINS",
+      message:
+        "is empty: a browser app cannot keep its session (refresh and logout answer 403, even on the same origin)",
+    });
+  } else if (env.CORS_ORIGINS.some((origin) => origin.startsWith("http:"))) {
+    warnings.push({
+      variable: "CORS_ORIGINS",
+      message: "includes http:// origins: use https:// in production",
+    });
+  }
+  return warnings;
 }

@@ -10,14 +10,14 @@ export interface LogPasswordResetNotifierOptions {
   /** Página del front que recibe el token: se le añade `?token=…`. */
   resetUrl: string;
   /**
-   * Si es true, escribe el enlace o el código en el log (solo para desarrollo). Con false no se
-   * escribe ningún secreto: en producción hay que sustituir este adaptador por uno que envíe correo.
+   * Si es true, escribe el enlace o el código en el log (solo en local: PASSWORD_RESET_LOG_LINK).
+   * Con false solo queda constancia de que hubo una solicitud, sin secreto ni correo.
    */
   revealSecret: boolean;
 }
 
 /**
- * Adaptador de desarrollo: en vez de enviar un correo, deja el enlace o el código en el log.
+ * Adaptador sin envío de correo: registra la solicitud y, solo si se pide, el enlace o el código.
  * Para producción, implementa PasswordResetNotifier con tu proveedor (SMTP, Resend, SES…) y
  * conéctalo en composition.ts.
  */
@@ -33,15 +33,18 @@ export class LogPasswordResetNotifier implements PasswordResetNotifier {
   }
 
   async notify(message: PasswordResetMessage): Promise<void> {
-    const base = { to: message.email, method: message.method, expiresAt: message.expiresAt };
+    const request = { method: message.method, expiresAt: message.expiresAt };
 
     if (!this.revealSecret) {
-      this.logger.warn(base, "password reset requested but no email provider is configured");
+      this.logger.warn(request, "password reset requested but no email provider is configured");
       return;
     }
     const secret =
       message.method === "link" ? { link: this.linkFor(message.secret) } : { code: message.secret };
-    this.logger.info({ ...base, ...secret }, "password reset requested (no email was sent)");
+    this.logger.info(
+      { to: message.email, ...request, ...secret },
+      "password reset requested (no email was sent)",
+    );
   }
 
   private linkFor(token: string): string {
