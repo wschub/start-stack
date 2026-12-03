@@ -39,7 +39,8 @@
   "files": [
     "dist",
     "templates",
-    "variants"
+    "variants",
+    "patterns"
   ],
   "engines": {
     "node": ">=24"

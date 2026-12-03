@@ -51,6 +51,8 @@ jobs:
             files: tests/e2e/frontend-and-verify.test.ts
           - group: docker
             files: tests/e2e/docker-generated.test.ts
+          - group: tarball
+            files: tests/e2e/packaged-tarball.test.ts
           - group: generate y pattern-rules
             files: tests/e2e/generate-and-verify.test.ts tests/e2e/pattern-rules-e2e.test.ts
     env:
