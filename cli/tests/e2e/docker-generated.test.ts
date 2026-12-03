@@ -74,6 +74,29 @@ describe("imagen Docker de un proyecto generado: plano jwt", () => {
     expect(build.code, build.output).toBe(0);
   });
 
+  it("la API del contenedor recibe la configuración del .env generado", async () => {
+    const config = await processRunner.run(
+      "docker",
+      ["compose", "-p", `smoke-${name}`, "--profile", "app", "config", "--format", "json"],
+      { cwd: join(workspace, name), env: { ...PLAIN_OUTPUT_ENV } },
+    );
+    expect(config.code, config.output.slice(-4000)).toBe(0);
+    const json = stripAnsi(config.output);
+    const { services } = JSON.parse(json.slice(json.indexOf("{"))) as {
+      services: { api: { environment: Record<string, string> } };
+    };
+
+    expect(services.api.environment).toMatchObject({
+      NODE_ENV: "development",
+      CORS_ORIGINS: "",
+      TRUST_PROXY: "0",
+      PASSWORD_RESET_URL: "http://localhost:5173/reset-password",
+      PASSWORD_RESET_LOG_LINK: "true",
+      COOKIE_SAME_SITE: "strict",
+      PUBLIC_REGISTRATION: "false",
+    });
+  });
+
   it("arranca con las migraciones aplicadas y responde en /health/ready", async () => {
     const up = await compose("up", "--detach", "--wait");
     const logs = up.code === 0 ? "" : (await compose("logs")).output;

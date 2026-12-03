@@ -1,3 +1,6 @@
+# Para desarrollo y pruebas locales. NO es una plantilla de producción: la base de datos lleva una contraseña fija
+# y los puertos solo escuchan en esta máquina. Para desplegar, mira la sección «Despliegue» de la guía de uso:
+# https://github.com/wschub/start-stack/blob/main/docs/es/guia-de-uso.md
 services:
   postgres:
     image: postgres:17-alpine
@@ -33,8 +36,15 @@ services:
       context: .
       target: runtime
     environment:
-      # Con "production" la cookie del refresh exige HTTPS; aquí es solo una demo local.
-      NODE_ENV: development
+      # Los valores con ${...} salen del .env de la carpeta (o del entorno); sin definirlos valen como se ve aquí.
+      # Con API_NODE_ENV=production la cookie del refresh exige HTTPS y la API no arranca con PASSWORD_RESET_LOG_LINK=true.
+      NODE_ENV: ${API_NODE_ENV:-development}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:5173/reset-password}
+      PASSWORD_RESET_LOG_LINK: ${PASSWORD_RESET_LOG_LINK:-false}
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}
+      PUBLIC_REGISTRATION: ${PUBLIC_REGISTRATION:-false}
       DATABASE_URL: postgresql://clean:clean@postgres:5432/clean_mockup
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?define JWT_ACCESS_SECRET en el archivo .env}
     ports:
