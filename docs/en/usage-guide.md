@@ -370,12 +370,17 @@ NODE_ENV=production                 # the cookie becomes Secure: serve the API o
 DATABASE_URL=postgresql://…
 JWT_ACCESS_SECRET=…                 # openssl rand -base64 48
 PASSWORD_RESET_URL=https://app.example.com/reset-password
+PASSWORD_RESET_LOG_LINK=false       # the generated .env has true: change it
 CORS_ORIGINS=https://app.example.com
 TRUST_PROXY=1                       # number of proxies in front
 COOKIE_SAME_SITE=strict
 ```
 
-Firebase has no `JWT_ACCESS_SECRET`, `PASSWORD_RESET_URL` or `COOKIE_SAME_SITE`; add its credentials
+**When you move to production, set `PASSWORD_RESET_LOG_LINK=false` (or remove it).** The generated `.env` has `true`, and
+with `NODE_ENV=production` the API refuses to start: `Invalid or missing environment variables: PASSWORD_RESET_LOG_LINK
+(…)`. The same happens when you try the compose file with `API_NODE_ENV=production` and that `.env`.
+
+Firebase has no `JWT_ACCESS_SECRET`, `PASSWORD_RESET_URL`, `PASSWORD_RESET_LOG_LINK` or `COOKIE_SAME_SITE`; add its credentials
 ([Configuring Firebase](#set-up-firebase)). Before starting: `npm run db:migrate`; then the super administrator:
 `npm run admin:create:prod` (in the image: `node dist/cli/create-admin.js`).
 

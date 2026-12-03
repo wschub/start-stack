@@ -138,19 +138,22 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   return env;
 }
 
+const TURN_LOG_LINK_OFF =
+  "To fix it, set PASSWORD_RESET_LOG_LINK=false (or remove it) in .env or in the server's variables";
+
 /** El enlace de recuperación en el log permite apoderarse de la cuenta: solo se admite en local. */
 function checkResetLogLink(env: Env): void {
   if (env.NODE_ENV === "production") {
     throw new EnvError(
       ["PASSWORD_RESET_LOG_LINK"],
-      "cannot be true with NODE_ENV=production: the logs would contain password reset secrets",
+      `cannot be true with NODE_ENV=production: the logs would contain password reset secrets. ${TURN_LOG_LINK_OFF}`,
     );
   }
   if (!isLocalUrl(env.PASSWORD_RESET_URL)) {
     throw new EnvError(
       ["PASSWORD_RESET_LOG_LINK"],
       "true is only allowed when PASSWORD_RESET_URL points to localhost or 127.0.0.1; " +
-        "this looks like a local .env that ended up on a server",
+        `this looks like a local .env that ended up on a server. ${TURN_LOG_LINK_OFF}`,
     );
   }
 }

@@ -34,6 +34,7 @@ describe("PASSWORD_RESET_LOG_LINK", () => {
     const error = errorOf({ ...base, NODE_ENV: "production", PASSWORD_RESET_LOG_LINK: "true" });
     expect(error.variables).toEqual(["PASSWORD_RESET_LOG_LINK"]);
     expect(error.message).toContain("NODE_ENV=production");
+    expect(error.message).toContain("set PASSWORD_RESET_LOG_LINK=false");
   });
 
   it.each([
@@ -44,6 +45,7 @@ describe("PASSWORD_RESET_LOG_LINK", () => {
     const error = errorOf({ ...base, PASSWORD_RESET_LOG_LINK: "true", PASSWORD_RESET_URL: url });
     expect(error.variables).toEqual(["PASSWORD_RESET_LOG_LINK"]);
     expect(error.message).toContain("PASSWORD_RESET_URL");
+    expect(error.message).toContain("set PASSWORD_RESET_LOG_LINK=false");
   });
 
   it("apagada no pone condiciones a producción ni a la URL", () => {

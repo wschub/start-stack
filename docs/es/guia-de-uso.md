@@ -389,13 +389,19 @@ NODE_ENV=production                 # la cookie pasa a Secure: sirve la API por 
 DATABASE_URL=postgresql://…
 JWT_ACCESS_SECRET=…                 # openssl rand -base64 48
 PASSWORD_RESET_URL=https://app.ejemplo.com/reset-password
+PASSWORD_RESET_LOG_LINK=false       # el .env generado la trae en true: cámbiala
 CORS_ORIGINS=https://app.ejemplo.com
 TRUST_PROXY=1                       # número de proxies delante
 COOKIE_SAME_SITE=strict
 ```
 
-Con Firebase no hay `JWT_ACCESS_SECRET`, `PASSWORD_RESET_URL` ni `COOKIE_SAME_SITE`; añade sus credenciales
-([Configurar Firebase](#configurar-firebase)). Antes de arrancar: `npm run db:migrate`; después, el superadministrador:
+**Al pasar a producción, pon `PASSWORD_RESET_LOG_LINK=false` (o quítala).** El `.env` generado la trae en `true` y con
+`NODE_ENV=production` la API no arranca: `Invalid or missing environment variables: PASSWORD_RESET_LOG_LINK (…)`. Pasa
+igual al probar el compose con `API_NODE_ENV=production` y ese `.env`.
+
+Con Firebase no hay `JWT_ACCESS_SECRET`, `PASSWORD_RESET_URL`, `PASSWORD_RESET_LOG_LINK` ni `COOKIE_SAME_SITE`; añade
+sus credenciales ([Configurar Firebase](#configurar-firebase)). Antes de arrancar: `npm run db:migrate`; después, el
+superadministrador:
 `npm run admin:create:prod` (en la imagen: `node dist/cli/create-admin.js`).
 
 ### El frontend
