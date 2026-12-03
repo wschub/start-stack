@@ -87,7 +87,7 @@ cd shop/frontend && npm run verify   # lint + format + types + tests + build
   `apps[0].path` (inside `backend/` they tell you to go up one level).
 - **Variables:** the frontend reads `VITE_API_URL` (`http://localhost:3000` by default; baked in at build time: no
   secrets in `VITE_*`). The backend allows the origin `http://localhost:5173` (`CORS_ORIGINS`): add your
-  frontend's origin there when you deploy.
+  frontend's origin there when you deploy (see [Deployment](#9-deployment)).
 - **Cookies:** the refresh token uses `SameSite=Strict` and `Path=/auth`. In production the frontend and the API must
   share a site (same registrable domain), and the Vite proxy (`/api`) does not carry that cookie.
 - **Firebase is backend only for now:** `--auth firebase` with `--frontend react-vite` fails on purpose, with a clear
@@ -350,7 +350,108 @@ curl -X PATCH http://localhost:3000/settings/public_registration \
 - **Lists:** `page`, `pageSize`, `sort=field:dir`, `q`, `filter[field]`, with a per-resource whitelist. Reference:
   [list contract](../list-contract.md).
 
-## 9. Not available yet
+## 9. Deployment
+
+**With the domains that platforms give you by default (`vercel.app`, `railway.app`, `onrender.com`, `run.app`) the
+front end and the API end up on different sites and the session does not survive there: you need your own domain with
+subdomains, or a proxy that serves both from the same origin.**
+
+This applies to `jwt`, which keeps the session in a cookie (Firebase uses none). "Same site" means the same registrable
+domain: `app.example.com` and `api.example.com` are; `a.vercel.app` and `b.vercel.app` are not, because those suffixes
+are on the [Public Suffix List](https://publicsuffix.org).
+
+> The generated project's `docker-compose.yml` is for development and local testing, **it is not a production
+> template**.
+
+### API variables
+
+```bash
+NODE_ENV=production                 # the cookie becomes Secure: serve the API over HTTPS
+DATABASE_URL=postgresql://…
+JWT_ACCESS_SECRET=…                 # openssl rand -base64 48
+PASSWORD_RESET_URL=https://app.example.com/reset-password
+CORS_ORIGINS=https://app.example.com
+TRUST_PROXY=1                       # number of proxies in front
+COOKIE_SAME_SITE=strict
+```
+
+Firebase has no `JWT_ACCESS_SECRET`, `PASSWORD_RESET_URL` or `COOKIE_SAME_SITE`; add its credentials
+([Configuring Firebase](#set-up-firebase)). Before starting: `npm run db:migrate`; then the super administrator:
+`npm run admin:create:prod` (in the image: `node dist/cli/create-admin.js`).
+
+### The front end
+
+- `VITE_API_URL` is baked in **at build time**: each domain needs a new build.
+- It is a single-page application: the server must answer `index.html` for any path that is not a file (in Nginx,
+  `try_files`); otherwise reloading on `/users` returns 404.
+
+### Option A: same origin, with the API under `/api`
+
+Front end: `VITE_API_URL=/api npm run build`. API: `CORS_ORIGINS=https://app.example.com` (needed even without CORS:
+the CSRF check uses it) and `TRUST_PROXY=1` (`2` if there is also a load balancer in front).
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name app.example.com;
+  # ssl_certificate and ssl_certificate_key
+
+  root /srv/web;                       # the contents of frontend/dist
+  location / { try_files $uri /index.html; }
+
+  location /api/ {
+    proxy_pass http://api:3000/;       # the trailing slash strips /api
+    proxy_cookie_path /auth /api/auth; # required: without it the session is lost on reload
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  }
+}
+```
+
+> This Nginx example has been **tested without TLS** (plain HTTP locally, with Chromium). The certificate and HTTPS
+> lines have not been tested.
+
+### Option B: subdomains of your own domain
+
+`https://app.example.com` and `https://api.example.com`. Front end: `VITE_API_URL=https://api.example.com`. API:
+`CORS_ORIGINS=https://app.example.com`, `COOKIE_SAME_SITE=strict` and `TRUST_PROXY` according to the proxies in front.
+
+### Exception with no guarantees: `COOKIE_SAME_SITE=none`
+
+Across different sites, `COOKIE_SAME_SITE=none` (requires `NODE_ENV=production`) depends on third-party cookies:
+browsers that block them, such as Safari, lose the session on reload. It has only been seen working in Chromium. Use A
+or B.
+
+### `TRUST_PROXY`
+
+It is the exact number of proxies in front of the API. Too few: every client shares the attempt limits. Too many: a
+client can spoof its IP.
+
+### Startup warnings
+
+With `NODE_ENV=production` the API starts, but logs a warning if:
+
+- `PASSWORD_RESET_URL` points to `localhost` or `127.0.0.1`, or does not use HTTPS;
+- `CORS_ORIGINS` is empty or holds `http://` origins.
+
+The warning will become an error once the email adapter exists.
+
+### Password recovery
+
+There is no email delivery: implement `PasswordResetNotifier` for it to work in production. Without it, the log only says
+there was a request. `PASSWORD_RESET_LOG_LINK=true` writes the link to the log **locally only**: the API refuses to start
+if it is `true` with `NODE_ENV=production` or with a `PASSWORD_RESET_URL` other than `localhost` or `127.0.0.1`. The
+generated `.env` has it on; do not copy that file to a server.
+
+### Check
+
+1. `GET /health/ready` answers 200.
+2. Sign in and reload the page: the session is still there.
+3. Sign out and reload: it asks you to sign in.
+4. In the browser tools, the cookie is `HttpOnly` and `Secure`, with `Path` `/auth` (`/api/auth` in option A).
+5. Reload on `/users`: the application loads, not a 404.
+
+## 10. Not available yet
 
 `add` for pieces other than `module` (read-by-id, update, delete, extending an existing DDD context), more patterns
 (Cloud Tasks, Kafka, saga), other languages and databases, other frontends and Firebase login in the frontend.

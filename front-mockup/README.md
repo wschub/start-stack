@@ -151,10 +151,10 @@ deshabilitadas redirigen a `/login`. **Si la configuración no se puede leer, la
   exista o no la cuenta. **Reset** (`/reset-password?token=…`): el token se lee una vez y se quita de la URL con
   `history.replaceState`; `index.html` lleva `<meta name="referrer" content="no-referrer">`. Un reset correcto revoca todas
   las sesiones: lleva al login.
-- **Token de reset en desarrollo:** el backend no envía correos; en desarrollo (`NODE_ENV` ≠ `production`) el notificador
-  por defecto escribe el enlace o el código en el **log del backend** (`revealSecret`). Copia el `token` de ahí. En
-  producción no se escribe el secreto: sustituye el notificador (`PasswordResetNotifier`) por un proveedor real de correo
-  (SES, Resend, SMTP…) en la composición del backend.
+- **Token de reset en local:** el backend no envía correos. Con `PASSWORD_RESET_LOG_LINK=true` (así viene en el `.env`
+  generado; solo vale en local) el notificador por defecto escribe el enlace o el código en el **log del backend**: copia
+  el `token` de ahí. Sin la variable solo queda constancia de la solicitud. En producción sustituye el notificador
+  (`PasswordResetNotifier`) por un proveedor real de correo (SES, Resend, SMTP…) en la composición del backend.
 - **Perfil** (`/profile`): nombre, apellido e idioma (`PATCH /auth/me`); el correo, los roles y los permisos son de solo
   lectura. El idioma del perfil fija el de la interfaz al iniciar sesión y al guardar.
 - **Cambiar contraseña** (perfil): actual + nueva + confirmación (`POST /auth/password/change`). La respuesta trae un

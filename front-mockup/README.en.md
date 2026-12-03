@@ -152,10 +152,10 @@ hidden) and keeps working.
   account exists or not. **Reset** (`/reset-password?token=…`): the token is read once and removed from the URL with
   `history.replaceState`; `index.html` has `<meta name="referrer" content="no-referrer">`. A successful reset revokes
   every session: it goes to the login.
-- **Reset token in development:** the backend sends no email; in development (`NODE_ENV` ≠ `production`) the default
-  notifier writes the link or code to the **backend log** (`revealSecret`). Copy the `token` from there. In production
-  the secret is not logged: replace the notifier (`PasswordResetNotifier`) with a real email provider (SES, Resend,
-  SMTP…) in the backend's composition root.
+- **Reset token locally:** the backend sends no email. With `PASSWORD_RESET_LOG_LINK=true` (as in the generated `.env`;
+  only valid locally) the default notifier writes the link or code to the **backend log**: copy the `token` from there.
+  Without the variable only the request is recorded. In production replace the notifier (`PasswordResetNotifier`) with a
+  real email provider (SES, Resend, SMTP…) in the backend's composition root.
 - **Profile** (`/profile`): first name, last name and language (`PATCH /auth/me`); email, roles and permissions are
   read-only. The profile language sets the UI language on sign-in and on save.
 - **Change password** (profile): current + new + confirmation (`POST /auth/password/change`). The response carries a new

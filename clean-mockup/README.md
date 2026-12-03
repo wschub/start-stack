@@ -80,23 +80,24 @@ curl http://localhost:3000/health/ready
 Se validan al arrancar (`src/config/env.ts`); si falta alguna o no es válida, el servidor no arranca y dice
 cuál. `.env.example` las documenta todas y una prueba comprueba que no se desincronice.
 
-| Variable                         | Valores                                                      | Por defecto                             |
-| -------------------------------- | ------------------------------------------------------------ | --------------------------------------- |
-| `NODE_ENV`                       | `development`, `test`, `production`                          | `development`                           |
-| `PORT`                           | 1–65535                                                      | `3000`                                  |
-| `DATABASE_URL`                   | URL de PostgreSQL                                            | **obligatoria**                         |
-| `LOG_LEVEL`                      | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info`                                  |
-| `JWT_ACCESS_SECRET`              | Al menos 32 caracteres; se rechaza el valor de ejemplo       | **obligatoria**                         |
-| `JWT_ISSUER` / `JWT_AUDIENCE`    | Texto                                                        | el nombre del proyecto y `<nombre>-api` |
-| `ACCESS_TOKEN_EXPIRATION_TIME`   | Duración: `30s`, `50m`, `1h`, `7d` (máximo 24 h)             | `60m`                                   |
-| `REFRESH_TOKEN_EXPIRATION_TIME`  | Duración (máximo 90 d; mayor que la del access token)        | `7d`                                    |
-| `PASSWORD_RESET_EXPIRATION_TIME` | Vigencia del enlace de recuperación (máximo 24 h)            | `30m`                                   |
-| `PASSWORD_RESET_URL`             | Página del front que recibe el token (`?token=…`)            | `http://localhost:5173/reset-password`  |
-| `PUBLIC_REGISTRATION`            | `true`, `false` (valor **inicial** del ajuste)               | sin definir = cerrado                   |
-| `SETTINGS_CACHE_TTL_SECONDS`     | 0–300                                                        | `5`                                     |
-| `COOKIE_SAME_SITE`               | `strict`, `lax`, `none` (`none` exige `NODE_ENV=production`) | `strict`                                |
-| `CORS_ORIGINS`                   | Orígenes exactos separados por comas, sin `/` final ni `*`   | vacío (CORS desactivado)                |
-| `TRUST_PROXY`                    | 0–10: proxies de confianza delante de la API                 | `0`                                     |
+| Variable                         | Valores                                                            | Por defecto                             |
+| -------------------------------- | ------------------------------------------------------------------ | --------------------------------------- |
+| `NODE_ENV`                       | `development`, `test`, `production`                                | `development`                           |
+| `PORT`                           | 1–65535                                                            | `3000`                                  |
+| `DATABASE_URL`                   | URL de PostgreSQL                                                  | **obligatoria**                         |
+| `LOG_LEVEL`                      | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`       | `info`                                  |
+| `JWT_ACCESS_SECRET`              | Al menos 32 caracteres; se rechaza el valor de ejemplo             | **obligatoria**                         |
+| `JWT_ISSUER` / `JWT_AUDIENCE`    | Texto                                                              | el nombre del proyecto y `<nombre>-api` |
+| `ACCESS_TOKEN_EXPIRATION_TIME`   | Duración: `30s`, `50m`, `1h`, `7d` (máximo 24 h)                   | `60m`                                   |
+| `REFRESH_TOKEN_EXPIRATION_TIME`  | Duración (máximo 90 d; mayor que la del access token)              | `7d`                                    |
+| `PASSWORD_RESET_EXPIRATION_TIME` | Vigencia del enlace de recuperación (máximo 24 h)                  | `30m`                                   |
+| `PASSWORD_RESET_URL`             | Página del front que recibe el token (`?token=…`)                  | `http://localhost:5173/reset-password`  |
+| `PASSWORD_RESET_LOG_LINK`        | Solo local: escribe en el log el enlace (o código) de recuperación | `false` (`true` en `.env.example`)      |
+| `PUBLIC_REGISTRATION`            | `true`, `false` (valor **inicial** del ajuste)                     | sin definir = cerrado                   |
+| `SETTINGS_CACHE_TTL_SECONDS`     | 0–300                                                              | `5`                                     |
+| `COOKIE_SAME_SITE`               | `strict`, `lax`, `none` (`none` exige `NODE_ENV=production`)       | `strict`                                |
+| `CORS_ORIGINS`                   | Orígenes exactos separados por comas, sin `/` final ni `*`         | vacío (CORS desactivado)                |
+| `TRUST_PROXY`                    | 0–10: proxies de confianza delante de la API                       | `0`                                     |
 
 ## Endpoints
 
@@ -204,11 +205,11 @@ En los dos casos la respuesta de `forgot` es la misma exista o no la cuenta, sol
 secreto, una solicitud nueva invalida la anterior y, al cambiar la contraseña, se cierran todas las
 sesiones del usuario.
 
-> **El envío de correo no está incluido.** El adaptador por defecto
-> (`LogPasswordResetNotifier`) escribe el enlace o el código en el log; en producción solo avisa de que falta un proveedor, sin
-> revelar el secreto.
-> Antes de publicar, implementa el puerto `PasswordResetNotifier` con tu proveedor (SMTP, Resend, SES…) y
-> conéctalo en `src/composition.ts`.
+> **El envío de correo no está incluido.** El adaptador por defecto (`LogPasswordResetNotifier`) solo registra que
+> hubo una solicitud, sin token ni correo. En local, `PASSWORD_RESET_LOG_LINK=true` (así viene en el `.env` generado)
+> hace que además escriba el enlace o el código; la API **no arranca** si está en `true` con `NODE_ENV=production` o con
+> un `PASSWORD_RESET_URL` que no sea `localhost` o `127.0.0.1`. Antes de publicar, implementa el puerto
+> `PasswordResetNotifier` con tu proveedor (SMTP, Resend, SES…) y conéctalo en `src/composition.ts`.
 
 ## Ajustes de la aplicación
 
@@ -315,6 +316,9 @@ API_PORT=3100 docker compose --profile app up -d --build   # Postgres + migracio
 docker compose --profile app rm -sf api migrate        # detiene y borra la API y la migración
 ```
 
+- El `docker-compose.yml` es para desarrollo y pruebas locales: **no es una plantilla de producción**. La API del
+  contenedor toma del `.env` `CORS_ORIGINS`, `TRUST_PROXY`, `PASSWORD_RESET_URL`, `PASSWORD_RESET_LOG_LINK`,
+  `COOKIE_SAME_SITE` y `PUBLIC_REGISTRATION`; `NODE_ENV` es `development` salvo que definas `API_NODE_ENV`.
 - El `Dockerfile` es multi-stage; la imagen final lleva solo las dependencias de producción y corre con el
   usuario `node`, con `HEALTHCHECK`.
 - Las migraciones son un paso aparte (servicio `migrate`): la API nunca migra al arrancar.
@@ -343,6 +347,10 @@ Para plataformas que construyen desde el repositorio (Railway, Render y similare
 > plataforma para conservarlas en ese paso.
 
 Con `NODE_ENV=production` la cookie del refresh token es `Secure`: la API debe servirse por HTTPS.
+
+Al arrancar en producción la API avisa en el log, sin impedirlo, si `PASSWORD_RESET_URL` apunta a esta máquina o no
+usa HTTPS, o si `CORS_ORIGINS` está vacío o tiene orígenes `http://`. No definas `PASSWORD_RESET_LOG_LINK`: con `true`
+no arranca. Dominios, proxy y cookies: [guía de uso, «Despliegue»](https://github.com/wschub/start-stack/blob/main/docs/es/guia-de-uso.md#9-despliegue).
 
 ## Hooks y CI
 

@@ -79,6 +79,7 @@ start and names it. `.env.example` documents all of them and a test checks that 
 | `REFRESH_TOKEN_EXPIRATION_TIME`  | Duration (90 d at most; longer than the access token's)         | `7d`                                   |
 | `PASSWORD_RESET_EXPIRATION_TIME` | Lifetime of the recovery link (24 h at most)                    | `30m`                                  |
 | `PASSWORD_RESET_URL`             | Front-end page that receives the token (`?token=…`)             | `http://localhost:5173/reset-password` |
+| `PASSWORD_RESET_LOG_LINK`        | Local only: writes the recovery link (or code) to the log       | `false` (`true` in `.env.example`)     |
 | `PUBLIC_REGISTRATION`            | `true`, `false` (**initial** value of the setting)              | unset = closed                         |
 | `SETTINGS_CACHE_TTL_SECONDS`     | 0–300                                                           | `5`                                    |
 | `COOKIE_SAME_SITE`               | `strict`, `lax`, `none` (`none` requires `NODE_ENV=production`) | `strict`                               |
@@ -191,10 +192,11 @@ In both cases the `forgot` response is the same whether or not the account exist
 secret is stored, a new request invalidates the previous one and, once the password changes, all of the
 user's sessions are closed.
 
-> **Email delivery is not included.** The default adapter (`LogPasswordResetNotifier`) writes the link or
-> the code to the log; in production it only warns that a provider is missing, without revealing the
-> secret. Before going live, implement the `PasswordResetNotifier` port with your provider (SMTP, Resend,
-> SES…) and wire it in `src/composition.ts`.
+> **Email delivery is not included.** The default adapter (`LogPasswordResetNotifier`) only records that there was a
+> request, with no token and no email address. Locally, `PASSWORD_RESET_LOG_LINK=true` (as in the generated `.env`)
+> makes it write the link or the code too; the API **refuses to start** if it is `true` with `NODE_ENV=production` or
+> with a `PASSWORD_RESET_URL` other than `localhost` or `127.0.0.1`. Before going live, implement the
+> `PasswordResetNotifier` port with your provider (SMTP, Resend, SES…) and wire it in `src/composition.ts`.
 
 ## Application settings
 
@@ -299,6 +301,9 @@ API_PORT=3100 docker compose --profile app up -d --build   # Postgres + migratio
 docker compose --profile app rm -sf api migrate            # stops and removes the API and the migration
 ```
 
+- `docker-compose.yml` is for development and local testing: **it is not a production template**. The containerised
+  API takes `CORS_ORIGINS`, `TRUST_PROXY`, `PASSWORD_RESET_URL`, `PASSWORD_RESET_LOG_LINK`, `COOKIE_SAME_SITE` and
+  `PUBLIC_REGISTRATION` from `.env`; `NODE_ENV` is `development` unless you set `API_NODE_ENV`.
 - The `Dockerfile` is multi-stage; the final image holds production dependencies only and runs as the
   `node` user, with a `HEALTHCHECK`.
 - Migrations are a separate step (the `migrate` service): the API never migrates at startup.
@@ -327,6 +332,11 @@ For platforms that build from the repository (Railway, Render and the like):
 > step.
 
 With `NODE_ENV=production` the refresh token cookie is `Secure`: the API must be served over HTTPS.
+
+When it starts in production the API logs a warning, without refusing to start, if `PASSWORD_RESET_URL` points to
+this machine or does not use HTTPS, or if `CORS_ORIGINS` is empty or holds `http://` origins. Do not set
+`PASSWORD_RESET_LOG_LINK`: with `true` it does not start. Domains, proxy and cookies:
+[usage guide, "Deployment"](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#9-deployment).
 
 ## Hooks and CI
 
