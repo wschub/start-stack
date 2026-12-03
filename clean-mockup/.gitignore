@@ -8,3 +8,8 @@ src/generated
 .DS_Store
 .qodo
 notes.txt
+
+# Claves de cuenta de servicio: nunca al repositorio (un archivo con otro nombre no queda cubierto)
+*firebase-adminsdk*.json
+service-account*.json
+*serviceAccount*.json

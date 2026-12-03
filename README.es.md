@@ -15,6 +15,9 @@ npm create start-stack mi-api
 > **Estado:** v0.1. Guía de uso: [docs/es/guia-de-uso.md](docs/es/guia-de-uso.md). La referencia de comandos está en
 > [`cli/README.md`](cli/README.md) (en inglés).
 
+> ⚠️ **Firebase (`--auth firebase`): pendiente de probar contra un proyecto real.** Es solo backend y sus pruebas
+> usan un SDK simulado.
+
 ## Arquitecturas
 
 | Arquitectura | Organización                                                                        |

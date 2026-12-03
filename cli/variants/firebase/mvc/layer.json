@@ -68,6 +68,7 @@
     "src/lib/identity/firebase-identity-provider.ts",
     "src/lib/identity/identity-provider.ts",
     "src/services/identity-sync.service.ts",
+    "tests/acceptance/startup.test.ts",
     "tests/unit/lib/firebase-identity-provider.test.ts",
     "tests/unit/services/identity-sync.service.test.ts"
   ],

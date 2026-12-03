@@ -16,6 +16,7 @@ import {
 } from "./frontend.ts";
 import { generateJwtSecret, renderProject, writeTree } from "./generate.ts";
 import { type PostResult, runPostSteps } from "./post.ts";
+import { ENVIRONMENT_CREDENTIALS } from "./variants/firebase.ts";
 import { applyVariant } from "./variants/layer.ts";
 import { ARCHITECTURE_INFO, STEPS } from "./registry.ts";
 import { isDockerAvailable, type Runner } from "./runner.ts";
@@ -45,7 +46,7 @@ Usage
 
 Options
   --architecture <hexagonal|ddd|clean|mvc>   architecture of the project (default: hexagonal)
-  --auth <jwt|firebase>                  authentication (default: jwt)
+  --auth <jwt|firebase>                  authentication (default: jwt; firebase is backend only)
   --frontend <none|react-vite>           add a React + Vite app next to the API (backend/ + frontend/;
                                          not available with --auth firebase yet)
   --type, --language, --package-manager  other choices; only the default is supported for now
@@ -117,9 +118,18 @@ function nextSteps(
   name: string,
   guide: string,
   result: PostResult,
-  frontend: ProjectOptions["frontend"],
+  { frontend, auth }: ProjectOptions,
 ): string {
   const lines = [`cd ${name}`];
+  if (auth === "firebase") {
+    // Firebase es solo backend por ahora, así que el .env está siempre en la raíz del proyecto.
+    lines.push(
+      "# First fill in FIREBASE_PROJECT_ID,",
+      "# FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in .env",
+      `# (or set ${ENVIRONMENT_CREDENTIALS}).`,
+      "# See README.en.md, “Set up Firebase”.",
+    );
+  }
   if (result.manual.length > 0) lines.push(...result.manual);
   if (frontend === "none") {
     lines.push(
@@ -224,7 +234,7 @@ async function create(
     yes,
   });
 
-  deps.ui.note(nextSteps(options.name, info.guide, result, options.frontend), "Next steps");
+  deps.ui.note(nextSteps(options.name, info.guide, result, options), "Next steps");
   deps.ui.outro(`Done. Start with ${join(options.name, "README.md")}`);
 }
 

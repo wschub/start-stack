@@ -2,6 +2,11 @@
 
 > 🇬🇧 [English version](README.en.md)
 
+> ⚠️ **Pendiente: probar contra un proyecto real de Firebase.** La integración tiene pruebas con un proveedor
+> de identidad en memoria y un SDK simulado, pero **todavía no se ha ejecutado contra un Firebase real**.
+> Antes de usarla en producción, recorre con tu proyecto `npm run admin:create`, el inicio de sesión y el
+> registro. Es **solo backend**: la variante Firebase aún no tiene frontend.
+
 API backend en Node.js + TypeScript con **Clean Architecture**: capas concéntricas en las que el código
 solo depende de lo que tiene más adentro, con controladores que no conocen el framework web, construida con
 TDD. Trae resuelto lo que casi todo proyecto necesita antes de escribir su primera funcionalidad: salud del
@@ -42,13 +47,13 @@ src/
 
 - Node.js 24 o superior (`nvm use` lee `.nvmrc`).
 - Docker, para la base de datos local y para las pruebas de integración.
-- Un proyecto de Firebase con Authentication activado y una cuenta de servicio (ver [Firebase](#firebase)).
+- Un proyecto de Firebase con Authentication activado y una cuenta de servicio (ver [Configurar Firebase](#configurar-firebase)).
 
 ## Puesta en marcha
 
 ```bash
 npm install
-cp .env.example .env          # y rellena las variables FIREBASE_* (ver Firebase)
+cp .env.example .env          # y rellena las FIREBASE_* (ver Configurar Firebase)
 docker compose up -d          # Postgres en 127.0.0.1:55434
 npm run db:generate           # cliente de Prisma
 npm run db:migrate            # crea las tablas y el rol SUPER_ADMIN
@@ -82,21 +87,22 @@ curl http://localhost:3000/health/ready
 Se validan al arrancar (`src/config/env.ts`); si falta alguna o no es válida, el servidor no arranca y dice
 cuál. `.env.example` las documenta todas y una prueba comprueba que no se desincronice.
 
-| Variable                          | Valores                                                      | Por defecto                   |
-| --------------------------------- | ------------------------------------------------------------ | ----------------------------- |
-| `NODE_ENV`                        | `development`, `test`, `production`                          | `development`                 |
-| `PORT`                            | 1–65535                                                      | `3000`                        |
-| `DATABASE_URL`                    | URL de PostgreSQL                                            | **obligatoria**               |
-| `LOG_LEVEL`                       | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info`                        |
-| `FIREBASE_PROJECT_ID`             | ID del proyecto de Firebase                                  | **obligatoria en producción** |
-| `FIREBASE_CLIENT_EMAIL`           | Correo de la cuenta de servicio                              | **obligatoria en producción** |
-| `FIREBASE_PRIVATE_KEY`            | Clave privada de la cuenta de servicio (`\n` como texto)     | **obligatoria en producción** |
-| `FIREBASE_CHECK_REVOKED`          | `true`, `false`: rechaza tokens revocados (una consulta más) | `false`                       |
-| `FIREBASE_REQUIRE_EMAIL_VERIFIED` | `true`, `false`: exige el correo verificado al registrarse   | `false`                       |
-| `PUBLIC_REGISTRATION`             | `true`, `false` (valor **inicial** del ajuste)               | sin definir = cerrado         |
-| `SETTINGS_CACHE_TTL_SECONDS`      | 0–300                                                        | `5`                           |
-| `CORS_ORIGINS`                    | Orígenes exactos separados por comas, sin `/` final ni `*`   | vacío (CORS desactivado)      |
-| `TRUST_PROXY`                     | 0–10: proxies de confianza delante de la API                 | `0`                           |
+| Variable                           | Valores                                                                                              | Por defecto                                      |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `NODE_ENV`                         | `development`, `test`, `production`                                                                  | `development`                                    |
+| `PORT`                             | 1–65535                                                                                              | `3000`                                           |
+| `DATABASE_URL`                     | URL de PostgreSQL                                                                                    | **obligatoria**                                  |
+| `LOG_LEVEL`                        | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                                         | `info`                                           |
+| `FIREBASE_PROJECT_ID`              | ID del proyecto de Firebase                                                                          | **obligatoria** (salvo credenciales del entorno) |
+| `FIREBASE_CLIENT_EMAIL`            | Correo de la cuenta de servicio                                                                      | **obligatoria** (salvo credenciales del entorno) |
+| `FIREBASE_PRIVATE_KEY`             | Clave privada de la cuenta de servicio (`\n` como texto)                                             | **obligatoria** (salvo credenciales del entorno) |
+| `FIREBASE_USE_DEFAULT_CREDENTIALS` | `true`, `false`: usa las credenciales del entorno (gcloud, Cloud Run) en lugar de las tres de arriba | `false`                                          |
+| `FIREBASE_CHECK_REVOKED`           | `true`, `false`: rechaza tokens revocados (una consulta más)                                         | `false`                                          |
+| `FIREBASE_REQUIRE_EMAIL_VERIFIED`  | `true`, `false`: exige el correo verificado al registrarse                                           | `false`                                          |
+| `PUBLIC_REGISTRATION`              | `true`, `false` (valor **inicial** del ajuste)                                                       | sin definir = cerrado                            |
+| `SETTINGS_CACHE_TTL_SECONDS`       | 0–300                                                                                                | `5`                                              |
+| `CORS_ORIGINS`                     | Orígenes exactos separados por comas, sin `/` final ni `*`                                           | vacío (CORS desactivado)                         |
+| `TRUST_PROXY`                      | 0–10: proxies de confianza delante de la API                                                         | `0`                                              |
 
 ## Endpoints
 
@@ -179,36 +185,68 @@ GET /users?page=1&pageSize=20&sort=createdAt:desc&q=ana
 - Express 5 no entiende los corchetes: `parseListQuery` (`src/interface-adapters/http/list-query.ts`) los lee de las claves planas.
 - Referencia completa del contrato (también para `GET /users/summaries` y `add module`): [`docs/list-contract.md`](./docs/list-contract.md).
 
-## Firebase
+## Configurar Firebase
 
-Firebase es la **identidad** (quién eres); los **roles y permisos** siguen en la base de datos y son la única
-autoridad: cada petición se autoriza contra la base, nunca contra el token.
+1. **Crea el proyecto** en la [consola de Firebase](https://console.firebase.google.com) (_Add project_).
+2. **Activa Authentication:** _Build → Authentication → Get started_ y, en _Sign-in method_, habilita los
+   proveedores que vayas a usar (como mínimo _Email/Password_ para el superadministrador).
+3. **Da credenciales a la API** de una de estas dos formas. Sin ninguna, no arranca.
 
-1. **Variables.** En la consola de Firebase: _Configuración del proyecto → Cuentas de servicio → Generar nueva
-   clave privada_. Copia `project_id`, `client_email` y `private_key` a `FIREBASE_PROJECT_ID`,
-   `FIREBASE_CLIENT_EMAIL` y `FIREBASE_PRIVATE_KEY` en tu `.env` (nunca en el repositorio; `.env.example` va
-   vacío). En producción son obligatorias y la API no arranca sin ellas. En desarrollo, si
-   `FIREBASE_PRIVATE_KEY` está vacía se usan las credenciales por defecto de Google
-   (`gcloud auth application-default login`).
-2. **Cómo se identifica a alguien.** `requireAuth` verifica el ID token, busca al usuario local por su `uid`
+### Opción A: cuenta de servicio (por defecto)
+
+En la consola: _Project settings → Service accounts → Generate new private key_. Se descarga un JSON; copia
+tres de sus campos a tu `.env`:
+
+| Variable                | Campo del JSON |
+| ----------------------- | -------------- |
+| `FIREBASE_PROJECT_ID`   | `project_id`   |
+| `FIREBASE_CLIENT_EMAIL` | `client_email` |
+| `FIREBASE_PRIVATE_KEY`  | `private_key`  |
+
+La clave va en una sola línea, entre comillas dobles en el `.env` y con los saltos de línea escritos como
+`\n`, tal como aparece en el JSON: de `-----BEGIN PRIVATE KEY-----` a `-----END PRIVATE KEY-----\n`. Si pones la
+variable en el panel de un proveedor de hosting, pégala sin comillas. La API comprueba al arrancar que la
+clave se puede leer.
+
+> ⚠️ **La clave privada nunca se sube a git ni entra en la imagen.** `.env` está ignorado, y también los JSON
+> llamados `*firebase-adminsdk*.json`, `service-account*.json` o `*serviceAccount*.json` (en `.gitignore` y en
+> `.dockerignore`). **Un archivo con otro nombre no queda cubierto:** guárdalo fuera del proyecto o bórralo
+> después de copiar los valores. Si la clave se filtra, elimínala en Google Cloud (_IAM → Service accounts →
+> Keys_) y genera otra.
+
+### Opción B: credenciales del entorno (recomendada en producción sobre Google Cloud)
+
+No hay ninguna clave de larga vida que guardar. Pon `FIREBASE_USE_DEFAULT_CREDENTIALS=true`; las tres variables
+de la opción A dejan de hacer falta.
+
+- **Cloud Run u otro servicio de GCP:** asigna al servicio una cuenta de servicio con permiso sobre Firebase
+  Authentication (rol _Firebase Authentication Admin_).
+- **En local:** `gcloud auth application-default login` y, como esas credenciales no suelen indicar el
+  proyecto, define `FIREBASE_PROJECT_ID`.
+
+Al arrancar, la API pide un token y averigua el proyecto; si no puede, se detiene y dice por qué.
+
+### Cómo funciona
+
+1. **Cómo se identifica a alguien.** `requireAuth` verifica el ID token, busca al usuario local por su `uid`
    y responde **401** si no existe (`USER_NOT_REGISTERED`), **403** si está inactivo (`ACCOUNT_INACTIVE`) y
    **500** si falla la base de datos o Firebase (nunca 401). Un token vencido, mal formado o inválido da 401
    con `TOKEN_EXPIRED`, `MALFORMED_TOKEN` o `INVALID_TOKEN`.
-3. **Registro.** El front inicia sesión o crea la cuenta con el SDK de Firebase y después llama a
+2. **Registro.** El front inicia sesión o crea la cuenta con el SDK de Firebase y después llama a
    `POST /auth/register` con el ID token y el perfil `{ firstName, lastName, … }`. El correo, el `uid` y el
    proveedor (`password`, `google.com`…) salen del token, no del cuerpo. El usuario nace sin roles. Si ya
    existe un usuario con ese correo y otro `uid` responde 409 (no se enlazan cuentas solas).
-4. **Alta por un administrador.** `POST /users` (permiso `users:manage`; sustituye al antiguo `POST /auth/users`)
+3. **Alta por un administrador.** `POST /users` (permiso `users:manage`; sustituye al antiguo `POST /auth/users`)
    crea la cuenta en Firebase, guarda el usuario local, asigna los roles pedidos (`roleIds`) y escribe los claims.
    Solo si quien la crea es **superadministrador** genera y devuelve un `passwordResetLink` de Firebase (con
    `Cache-Control: no-store`) para que la persona fije su contraseña (hasta que exista el envío por correo); para
    cualquier otro, el enlace no se genera. Solo un superadministrador puede conceder `SUPER_ADMIN`. Si Firebase ya tiene ese correo responde 409 `IDENTITY_EMAIL_ALREADY_EXISTS`; si falla el guardado
    en la base, la cuenta recién creada en Firebase se borra.
-5. **Claims.** Los roles viajan en el token como custom claims, `{ userId, roles }` (`userId` es el `publicId`
+4. **Claims.** Los roles viajan en el token como custom claims, `{ userId, roles }` (`userId` es el `publicId`
    del usuario; `roles`, solo nombres de rol, nunca permisos). Son una **pista** para el front y otros
    servicios: se actualizan después de confirmar el cambio en la base (al asignar roles, y al renombrar o
    borrar un rol), con concurrencia limitada y los fallos en el log, sin revertir nada.
-6. **Estado.** Al pasar un usuario a `INACTIVE` se deshabilita su cuenta de Firebase y se revocan sus refresh
+5. **Estado.** Al pasar un usuario a `INACTIVE` se deshabilita su cuenta de Firebase y se revocan sus refresh
    tokens; al reactivarlo se habilita. La base ya lo bloquea aunque Firebase no responda.
 
 **Para el front:**
@@ -326,6 +364,9 @@ API_PORT=3100 docker compose --profile app up -d --build   # Postgres + migracio
 docker compose --profile app rm -sf api migrate        # detiene y borra la API y la migración
 ```
 
+La imagen necesita las tres variables `FIREBASE_*` en tu `.env`: `docker compose --profile app` no hereda las
+credenciales de tu equipo ([opción A](#configurar-firebase)).
+
 - El `Dockerfile` es multi-stage; la imagen final lleva solo las dependencias de producción y corre con el
   usuario `node`, con `HEALTHCHECK`.
 - Las migraciones son un paso aparte (servicio `migrate`): la API nunca migra al arrancar.
@@ -340,14 +381,14 @@ docker compose --profile app run --rm -e ADMIN_PASSWORD api \
 
 Para plataformas que construyen desde el repositorio (Railway, Render y similares):
 
-| Paso                | Valor                                                                                                                         |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Instalación         | `npm ci`                                                                                                                      |
-| Compilación         | `npm run db:generate && npm run build`                                                                                        |
-| Antes de desplegar  | `npm run db:migrate`                                                                                                          |
-| Arranque            | `npm start`                                                                                                                   |
-| Variables a definir | `NODE_ENV=production`, `DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `CORS_ORIGINS` |
-| Detrás de un proxy  | `TRUST_PROXY=1`                                                                                                               |
+| Paso                | Valor                                                                                                                                                                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instalación         | `npm ci`                                                                                                                                                                                                                                |
+| Compilación         | `npm run db:generate && npm run build`                                                                                                                                                                                                  |
+| Antes de desplegar  | `npm run db:migrate`                                                                                                                                                                                                                    |
+| Arranque            | `npm start`                                                                                                                                                                                                                             |
+| Variables a definir | `NODE_ENV=production`, `DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (o `FIREBASE_USE_DEFAULT_CREDENTIALS=true` en lugar de las tres de Firebase: recomendado en Google Cloud), `CORS_ORIGINS` |
+| Detrás de un proxy  | `TRUST_PROXY=1`                                                                                                                                                                                                                         |
 
 > La CLI de Prisma (`prisma`) es una dependencia de desarrollo. Si tu plataforma elimina las
 > `devDependencies` antes de ejecutar `npm run db:migrate`, muévela a `dependencies` o configura la

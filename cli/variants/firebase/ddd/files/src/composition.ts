@@ -4,6 +4,7 @@ import { createApp } from "./app.ts";
 import type { Env } from "./config/env.ts";
 import { PrismaClient } from "./generated/prisma/client.ts";
 import {
+  checkDefaultCredentials,
   createFirebaseAuth,
   FirebaseIdentityProvider,
 } from "./contexts/identity/infrastructure/identity/firebase-identity-provider.ts";
@@ -76,6 +77,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     new FirebaseIdentityProvider({
       auth: createFirebaseAuth(
         {
+          useDefaultCredentials: env.FIREBASE_USE_DEFAULT_CREDENTIALS,
           projectId: env.FIREBASE_PROJECT_ID,
           clientEmail: env.FIREBASE_CLIENT_EMAIL,
           privateKey: env.FIREBASE_PRIVATE_KEY,
@@ -210,6 +212,11 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     logger,
     shutdown: () => prisma.$disconnect(),
     createSuperAdmin: new CreateSuperAdmin({ users, roles, identity, claims }),
+    /** Con las credenciales del entorno, comprueba al arrancar que sirven (la cuenta de servicio la valida env). */
+    checkIdentityCredentials: async () => {
+      if (!env.FIREBASE_USE_DEFAULT_CREDENTIALS || overrides.identity) return;
+      await checkDefaultCredentials({ projectId: env.FIREBASE_PROJECT_ID });
+    },
     // start-stack:returns
   };
 }

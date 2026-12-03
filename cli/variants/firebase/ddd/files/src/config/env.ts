@@ -1,3 +1,4 @@
+import { createPrivateKey } from "node:crypto";
 import { z } from "zod";
 
 const postgresUrl = z.string().refine((value) => {
@@ -45,11 +46,21 @@ const optionalText = z.preprocess(
   z.string().optional(),
 );
 
-const REQUIRED_IN_PRODUCTION = [
+const SERVICE_ACCOUNT = [
   "FIREBASE_PROJECT_ID",
   "FIREBASE_CLIENT_EMAIL",
   "FIREBASE_PRIVATE_KEY",
 ] as const;
+
+const HOW_TO_GET_CREDENTIALS =
+  "required. Get them in the Firebase console: Project settings → Service accounts → Generate new private key, " +
+  "and copy project_id, client_email and private_key from the downloaded JSON into .env. " +
+  "To use Google's environment credentials instead (gcloud, Cloud Run), set FIREBASE_USE_DEFAULT_CREDENTIALS=true";
+
+const KEY_FORMAT =
+  "the private key cannot be read. Copy the whole private_key value of the service account JSON, from " +
+  "-----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----, with the line breaks written as \\n, " +
+  "without extra literal quotes and without truncating it";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -62,8 +73,9 @@ const schema = z.object({
   SETTINGS_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(300).default(5),
   CORS_ORIGINS: originList,
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
-  // Firebase: opcionales en desarrollo (valen las credenciales por defecto de Google); en producción
-  // son obligatorias y la API no arranca sin ellas.
+  // Firebase: las tres de la cuenta de servicio son obligatorias, salvo que se pidan las credenciales del
+  // entorno (gcloud en local, Cloud Run) con FIREBASE_USE_DEFAULT_CREDENTIALS.
+  FIREBASE_USE_DEFAULT_CREDENTIALS: booleanFlag("false"),
   FIREBASE_PROJECT_ID: optionalText,
   FIREBASE_CLIENT_EMAIL: optionalText,
   FIREBASE_PRIVATE_KEY: optionalText,
@@ -98,9 +110,26 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
 
   const env = result.data;
-  if (env.NODE_ENV === "production") {
-    const missing = REQUIRED_IN_PRODUCTION.filter((name) => env[name] === undefined);
-    if (missing.length > 0) throw new EnvError(missing, "required in production");
-  }
+  if (!env.FIREBASE_USE_DEFAULT_CREDENTIALS) checkServiceAccount(env);
   return env;
+}
+
+/** Sin cuenta de servicio utilizable no se arranca: Firebase solo fallaría en la primera petición, con un 500. */
+function checkServiceAccount(env: Env): void {
+  const missing = SERVICE_ACCOUNT.filter((name) => env[name] === undefined);
+  if (missing.length > 0) throw new EnvError(missing, HOW_TO_GET_CREDENTIALS);
+  if (!isReadableKey(env.FIREBASE_PRIVATE_KEY ?? "")) {
+    throw new EnvError(["FIREBASE_PRIVATE_KEY"], KEY_FORMAT);
+  }
+}
+
+function isReadableKey(key: string): boolean {
+  try {
+    // Los "\n" escritos como texto se convierten igual que al entregar la clave a Firebase.
+    createPrivateKey(key.replaceAll("\\n", "\n"));
+    return true;
+  } catch {
+    // El motivo no se propaga: podría citar trozos de la clave.
+    return false;
+  }
 }

@@ -20,6 +20,14 @@ const env = readEnv();
 const composed = composeApp(env);
 const { app, logger, shutdown } = composed;
 
+try {
+  await composed.checkIdentityCredentials();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "the Firebase credentials are not usable");
+  await shutdown();
+  process.exit(1);
+}
+
 let server: Server;
 try {
   server = await startServer(app, env.PORT);

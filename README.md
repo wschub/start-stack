@@ -15,6 +15,9 @@ npm create start-stack my-api
 > **Status:** v0.1. Usage guide: [docs/en/usage-guide.md](docs/en/usage-guide.md). The command reference is in
 > [`cli/README.md`](cli/README.md).
 
+> ⚠️ **Firebase (`--auth firebase`): pending a test against a real project.** It is backend only and its tests use a
+> faked SDK.
+
 ## Architectures
 
 | Architecture | Organisation                                                                   |

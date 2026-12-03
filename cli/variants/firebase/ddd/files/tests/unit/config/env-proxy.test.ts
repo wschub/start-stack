@@ -3,6 +3,7 @@ import { EnvError, loadEnv } from "../../../src/config/env.ts";
 
 const valid = {
   DATABASE_URL: "postgresql://ddd:ddd@127.0.0.1:55433/ddd_mockup",
+  FIREBASE_USE_DEFAULT_CREDENTIALS: "true",
 };
 
 function variablesOf(source: NodeJS.ProcessEnv): readonly string[] {

@@ -89,6 +89,7 @@
     "src/use-cases/auth/sync-role-claims.ts",
     "src/use-cases/auth/verify-identity.use-case.ts",
     "src/use-cases/users/ports/account-status-sync.ts",
+    "tests/acceptance/startup.test.ts",
     "tests/unit/frameworks/identity/firebase-identity-provider.test.ts",
     "tests/unit/use-cases/auth/identity-propagation.test.ts",
     "tests/unit/use-cases/auth/sync-role-claims.test.ts"

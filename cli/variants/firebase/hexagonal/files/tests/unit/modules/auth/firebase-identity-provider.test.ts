@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { IdentityProviderError } from "../../../../src/modules/auth/application/ports/identity-provider.ts";
 import {
+  checkDefaultCredentials,
   createFirebaseAuth,
+  FirebaseCredentialsError,
   FirebaseIdentityProvider,
   normalizePrivateKey,
 } from "../../../../src/modules/auth/infrastructure/identity/firebase-identity-provider.ts";
@@ -264,7 +266,7 @@ describe("createFirebaseAuth", () => {
   it("no inicializa nada hasta que se pide la autenticación (inicialización diferida)", () => {
     const { sdk, events } = fakeSdk();
 
-    createFirebaseAuth({ projectId: "p" }, logger, sdk);
+    createFirebaseAuth({ useDefaultCredentials: true, projectId: "p" }, logger, sdk);
 
     expect(events).toEqual([]);
   });
@@ -283,10 +285,14 @@ describe("createFirebaseAuth", () => {
     );
   });
 
-  it("sin clave privada usa las credenciales por defecto de Google", () => {
+  it("con useDefaultCredentials usa las credenciales por defecto de Google, aunque haya clave", () => {
     const { sdk, events } = fakeSdk();
 
-    createFirebaseAuth({ projectId: "p" }, logger, sdk)();
+    createFirebaseAuth(
+      { useDefaultCredentials: true, projectId: "p", privateKey: "k" },
+      logger,
+      sdk,
+    )();
 
     expect(events[0]).toBe(
       `init:${JSON.stringify({ credential: { default: true }, projectId: "p" })}`,
@@ -295,7 +301,7 @@ describe("createFirebaseAuth", () => {
 
   it("inicializa una sola vez aunque se pida muchas", () => {
     const { sdk, events } = fakeSdk();
-    const auth = createFirebaseAuth({ projectId: "p" }, logger, sdk);
+    const auth = createFirebaseAuth({ useDefaultCredentials: true, projectId: "p" }, logger, sdk);
 
     auth();
     auth();
@@ -306,7 +312,7 @@ describe("createFirebaseAuth", () => {
   it("reutiliza la app si el SDK ya tiene una", () => {
     const { sdk, events } = fakeSdk(1);
 
-    createFirebaseAuth({ projectId: "p" }, logger, sdk)();
+    createFirebaseAuth({ useDefaultCredentials: true, projectId: "p" }, logger, sdk)();
 
     expect(events.filter((event) => event.startsWith("init:"))).toEqual([]);
   });
@@ -320,4 +326,83 @@ describe("createFirebaseAuth", () => {
     expect(logs).toHaveLength(1);
     expect(logs[0]?.message).not.toContain("SECRETO");
   });
+});
+
+describe("checkDefaultCredentials", () => {
+  const sdkWith = (credential: Record<string, unknown>) => ({
+    applicationDefault: () => credential,
+  });
+  const withToken = { getAccessToken: async () => ({ access_token: "t" }) };
+
+  async function failureOf(promise: Promise<void>): Promise<Error> {
+    try {
+      await promise;
+    } catch (error) {
+      if (error instanceof FirebaseCredentialsError) return error;
+      throw error;
+    }
+    throw new Error("no falló");
+  }
+
+  it("pasa si hay token y el ID del proyecto está configurado", async () => {
+    await expect(
+      checkDefaultCredentials({ projectId: "p" }, sdkWith(withToken)),
+    ).resolves.toBeUndefined();
+  });
+
+  it("pasa si el ID del proyecto lo dan las propias credenciales", async () => {
+    const credential = { ...withToken, getProjectId: async () => "del-entorno" };
+
+    await expect(checkDefaultCredentials({}, sdkWith(credential))).resolves.toBeUndefined();
+  });
+
+  it("sin credenciales de entorno explica qué hacer y no repite el error del SDK", async () => {
+    const credential = {
+      getAccessToken: async () => {
+        throw new Error("detalle-interno");
+      },
+    };
+
+    const error = await failureOf(checkDefaultCredentials({ projectId: "p" }, sdkWith(credential)));
+
+    for (const hint of [
+      "FIREBASE_USE_DEFAULT_CREDENTIALS",
+      "gcloud auth application-default login",
+      "GOOGLE_APPLICATION_CREDENTIALS",
+      "Cloud Run",
+    ]) {
+      expect(error.message).toContain(hint);
+    }
+    expect(error.message).not.toContain("detalle-interno");
+  });
+
+  it("no se queda esperando si las credenciales no responden", async () => {
+    const credential = { getAccessToken: () => new Promise(() => {}) };
+
+    const error = await failureOf(
+      checkDefaultCredentials({ projectId: "p" }, sdkWith(credential), 20),
+    );
+
+    expect(error.message).toContain("gcloud auth application-default login");
+  });
+
+  it.each([
+    ["no lo conocen", { ...withToken, getProjectId: async () => undefined }],
+    [
+      "fallan al buscarlo",
+      {
+        ...withToken,
+        getProjectId: async () => {
+          throw new Error("sin proyecto");
+        },
+      },
+    ],
+  ])(
+    "sin ID de proyecto y si las credenciales %s, pide FIREBASE_PROJECT_ID",
+    async (_, credential) => {
+      const error = await failureOf(checkDefaultCredentials({}, sdkWith(credential)));
+
+      expect(error.message).toContain("FIREBASE_PROJECT_ID");
+    },
+  );
 });

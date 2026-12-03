@@ -75,6 +75,7 @@
     "src/modules/auth/infrastructure/identity/firebase-identity-provider.ts",
     "src/modules/auth/presentation/middlewares/identity-errors.ts",
     "src/modules/users/application/ports/account-status-sync.ts",
+    "tests/acceptance/startup.test.ts",
     "tests/unit/modules/auth/firebase-identity-provider.test.ts",
     "tests/unit/modules/auth/identity-propagation.test.ts",
     "tests/unit/modules/auth/sync-role-claims.test.ts"

@@ -26,6 +26,9 @@ npm create start-stack my-api -- -y --architecture clean --frontend react-vite
 | `--no-docker --no-git --no-install --no-database` | leave that part out                            |
 | `-y`, `--yes` / `--dry-run`                       | no questions / only list what would be created |
 
+`--auth firebase` is backend only (not with `--frontend react-vite`) and **has not been tested against a real
+Firebase project yet**.
+
 Requires **Node 24+**; Docker is needed for the database and the integration tests.
 
 ## Documentation

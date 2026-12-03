@@ -15,3 +15,8 @@ src/generated
 Dockerfile
 .dockerignore
 docker-compose.yml
+
+# Claves de cuenta de servicio: nunca dentro de la imagen
+**/*firebase-adminsdk*.json
+**/service-account*.json
+**/*serviceAccount*.json

@@ -195,7 +195,7 @@ export async function runPostSteps(ctx: PostContext): Promise<PostResult> {
     } else if (options.auth === "firebase") {
       // Crear la cuenta exige las credenciales de Firebase, que solo tiene quien despliega.
       ctx.ui.info(
-        "Fill in FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in .env, then create the super administrator.",
+        "Fill in FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in .env (or set FIREBASE_USE_DEFAULT_CREDENTIALS=true), then create the super administrator.",
       );
       result.manual.push(inFolder(ctx, BACKEND_FOLDER, "npm run admin:create"));
     } else if (ctx.yes) {

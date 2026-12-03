@@ -19,6 +19,7 @@ describe("flujo de autenticación completo (Postgres real, identidad falsa)", ()
     db = await startTestDatabase();
     const env = loadEnv({
       NODE_ENV: "test",
+      FIREBASE_USE_DEFAULT_CREDENTIALS: "true",
       DATABASE_URL: db.url,
       CORS_ORIGINS: ORIGIN,
       LOG_LEVEL: "silent",

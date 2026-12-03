@@ -189,6 +189,9 @@ describe("capas firebase", () => {
 
       expect(tree.has("Dockerfile")).toBe(false);
       expect(text(tree, "README.md")).not.toContain("## Docker");
+      for (const readme of ["README.md", "README.en.md"]) {
+        expect(text(tree, readme)).not.toContain("docker compose --profile app");
+      }
       expect(text(tree, ".github/workflows/ci.yml")).not.toContain("docker");
     });
   });

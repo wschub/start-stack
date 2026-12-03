@@ -39,7 +39,7 @@ A Node.js + TypeScript API (Express, Prisma, PostgreSQL) with:
 
 - **Authentication**: e-mail and password with a short-lived access token and a rotating refresh token in an
   `HttpOnly` cookie, password recovery, forced password change for users created by an administrator, and a
-  public `GET /auth/config` so a frontend knows what the backend supports. Or Firebase ([below](#authentication)).
+  public `GET /auth/config` so a frontend knows what the backend supports. Or Firebase ([below](#authentication); backend only, **not yet tested against a real Firebase project**).
 - **Roles and permissions** stored in the database and editable at runtime, a protected `SUPER_ADMIN` role, and
   users and roles administration endpoints with a shared list contract (pagination, sorting, filters).
 - **[Application settings](#application-settings)** that a super administrator changes without redeploying
@@ -125,8 +125,8 @@ npm run verify            # lint, format, types, tests and build
   add your frontend origin there when you deploy.
 - **Cookies:** the refresh token uses `SameSite=Strict` and `Path=/auth`. In production the frontend and the API
   must share a site (same registrable domain), and the Vite proxy (`/api`) does not carry that cookie.
-- **Limitation:** `--auth firebase` with `--frontend react-vite` fails with a clear message; the Firebase login
-  of the frontend is not implemented yet.
+- **Limitation:** Firebase is backend only for now: `--auth firebase` with `--frontend react-vite` fails on purpose,
+  with a clear message; the Firebase login of the frontend is not implemented yet.
 
 Frontend details: [front-mockup README](https://github.com/wschub/start-stack/blob/main/front-mockup/README.en.md).
 
@@ -186,12 +186,35 @@ created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
   the caller is a super administrator, and deletes the Firebase account if saving locally fails); it
   has **no** login, refresh, logout or password recovery (the front end does those with the Firebase SDK).
   Role names travel as custom claims `{ userId, roles }` as a hint for the front end. Deactivating a user
-  disables the Firebase account. Variables: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`,
-  `FIREBASE_PRIVATE_KEY` (required in production; `.env.example` ships them empty — you fill in `.env`),
-  `FIREBASE_CHECK_REVOKED` and `FIREBASE_REQUIRE_EMAIL_VERIFIED` (both off by default). Tests use an
-  in-memory identity provider that issues tokens: no emulator needed. `npm run admin:create` creates (or
-  links, by email) the Firebase account and the local super administrator; `create` leaves that step for you,
-  because it needs your credentials.
+  disables the Firebase account. `FIREBASE_CHECK_REVOKED` and `FIREBASE_REQUIRE_EMAIL_VERIFIED` are off by
+  default. Tests use an in-memory identity provider that issues tokens: no emulator needed. `npm run admin:create`
+  creates (or links, by email) the Firebase account and the local super administrator; `create` leaves that step
+  for you, because it needs your credentials.
+
+### Set up Firebase
+
+> ⚠️ **Pending: testing against a real Firebase project.** The variant is tested with a faked SDK, but it has not
+> been run against a real Firebase yet.
+
+1. Create the project in the [Firebase console](https://console.firebase.google.com) (_Add project_).
+2. Enable Authentication (_Build → Authentication → Get started_) and turn on your providers under _Sign-in method_
+   (at least _Email/Password_).
+3. Give the API credentials. **Without one of these two ways it does not start**, in development or production:
+   - **Service account (default).** _Project settings → Service accounts → Generate new private key_, then copy from
+     the JSON into your `.env`: `FIREBASE_PROJECT_ID` (`project_id`), `FIREBASE_CLIENT_EMAIL` (`client_email`) and
+     `FIREBASE_PRIVATE_KEY` (`private_key`, on one line, quoted, with line breaks written as `\n`). The key is
+     checked at startup.
+   - **Environment credentials (recommended for production on Google Cloud).**
+     `FIREBASE_USE_DEFAULT_CREDENTIALS=true`. On Cloud Run, give the service a service account with the _Firebase
+     Authentication Admin_ role; locally, `gcloud auth application-default login` and set `FIREBASE_PROJECT_ID`.
+     There is no long-lived key to store.
+4. `npm run db:migrate && npm run admin:create && npm run dev`.
+
+> ⚠️ **The private key never goes into git.** The generated project ignores `.env` and JSON files named
+> `*firebase-adminsdk*.json`, `service-account*.json` or `*serviceAccount*.json` (in `.gitignore` and
+> `.dockerignore`). **A file with any other name is not covered:** keep it outside the project.
+
+`start-stack doctor` warns while the variables are still empty in `.env`.
 
 The manifest records it as `auth.strategy: "firebase"` (with `rbac` and `customClaims`). `add module`, the
 patterns (`outbox`, `cqrs`) and `doctor` work on both variants.

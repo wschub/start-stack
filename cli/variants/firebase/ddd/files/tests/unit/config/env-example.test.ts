@@ -41,29 +41,26 @@ describe(".env.example", () => {
     expect(unknown).toEqual([]);
   });
 
-  it("sus valores de ejemplo son válidos en desarrollo", () => {
-    expect(() => loadEnv(example)).not.toThrow();
+  const NAMES = ["FIREBASE_PROJECT_ID", "FIREBASE_CLIENT_EMAIL", "FIREBASE_PRIVATE_KEY"];
+
+  it("sus valores de ejemplo son válidos en cuanto hay credenciales de Firebase", () => {
+    expect(() => loadEnv({ ...example, FIREBASE_USE_DEFAULT_CREDENTIALS: "true" })).not.toThrow();
   });
 
   it("las credenciales de Firebase van vacías: los valores reales los pone quien despliega", () => {
-    for (const name of ["FIREBASE_PROJECT_ID", "FIREBASE_CLIENT_EMAIL", "FIREBASE_PRIVATE_KEY"]) {
-      expect(example[name]).toBe("");
-    }
+    for (const name of NAMES) expect(example[name]).toBe("");
+    expect(example["FIREBASE_USE_DEFAULT_CREDENTIALS"]).toBe("false");
   });
 
-  it("en producción no arranca hasta rellenar las credenciales de Firebase", () => {
+  it("tal cual no arranca: hay que rellenar las credenciales de Firebase", () => {
     let error: unknown;
     try {
-      loadEnv({ ...example, NODE_ENV: "production" });
+      loadEnv(example);
     } catch (caught) {
       error = caught;
     }
 
     expect(error).toBeInstanceOf(EnvError);
-    expect((error as EnvError).variables).toEqual([
-      "FIREBASE_PROJECT_ID",
-      "FIREBASE_CLIENT_EMAIL",
-      "FIREBASE_PRIVATE_KEY",
-    ]);
+    expect((error as EnvError).variables).toEqual(NAMES);
   });
 });

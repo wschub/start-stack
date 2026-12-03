@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { backendDir, missingManifestMessage } from "./add/add.ts";
 import { countMarker } from "./add/apply.ts";
 import { MARKERS, MODULE_LAYOUT } from "./add/markers.ts";
@@ -9,7 +9,7 @@ import { PATTERNS } from "./patterns/registry.ts";
 import { checkPatterns } from "./patterns/rules.ts";
 import { ARCHITECTURES, type Architecture } from "./registry.ts";
 import type { Ui } from "./ui.ts";
-import { firebaseChecks } from "./variants/firebase.ts";
+import { credentialsWarning, firebaseChecks } from "./variants/firebase.ts";
 
 export interface Finding {
   level: "error" | "warning";
@@ -186,6 +186,9 @@ export function diagnose(cwd: string): Finding[] {
         error(`auth (firebase): ${check.message} (${check.path}).`);
       }
     }
+    // Un aviso, no un error: en CI o en producción las variables pueden venir del entorno.
+    const credentials = credentialsWarning(read(dir, ".env"), relative(cwd, join(dir, ".env")));
+    if (credentials) warning(`auth (firebase): ${credentials}`);
   }
   return findings;
 }

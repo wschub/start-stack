@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -63,6 +63,9 @@ describe.each(supportedArchitectures("firebase", ARCHITECTURES))("firebase: %s",
 
     const doctorUi = new FakeUi();
     expect(await main(["doctor"], deps(project, doctorUi)), doctorUi.lines.join("\n")).toBe(0);
+    // Recién creado, lo único pendiente son las credenciales.
+    expect(doctorUi.has("FIREBASE_PRIVATE_KEY")).toBe(true);
+    expect(doctorUi.has("0 problem(s), 1 warning(s).")).toBe(true);
   });
 
   it("add module con migración y doctor: el módulo pasa el verify de la variante", async () => {
@@ -97,6 +100,14 @@ describe.each(supportedArchitectures("firebase", ARCHITECTURES))("firebase: %s",
       );
       expect(added, ui.lines.join("\n")).toBe(0);
 
+      const envFile = join(project, ".env");
+      writeFileSync(
+        envFile,
+        readFileSync(envFile, "utf8").replace(
+          /^FIREBASE_USE_DEFAULT_CREDENTIALS=.*$/m,
+          "FIREBASE_USE_DEFAULT_CREDENTIALS=true",
+        ),
+      );
       const doctorUi = new FakeUi();
       expect(await main(["doctor"], deps(project, doctorUi)), doctorUi.lines.join("\n")).toBe(0);
       expect(doctorUi.has("Everything is in place.")).toBe(true);

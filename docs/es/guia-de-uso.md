@@ -91,12 +91,16 @@ cd tienda/frontend && npm run verify   # lint + formato + tipos + pruebas + comp
   del frontend al desplegar.
 - **Cookies:** el refresh token usa `SameSite=Strict` y `Path=/auth`. En producción el frontend y la API deben
   compartir sitio (mismo dominio registrable), y el proxy de Vite (`/api`) no lleva esa cookie.
-- **Limitación temporal:** `--auth firebase` con `--frontend react-vite` falla con un mensaje claro; el login de
-  Firebase en el frontend aún no está implementado.
+- **Firebase es solo backend por ahora:** `--auth firebase` con `--frontend react-vite` falla a propósito, con un
+  mensaje claro; el login de Firebase en el frontend aún no está implementado.
 
 Detalle del frontend: [front-mockup/README.md](https://github.com/wschub/start-stack/blob/main/front-mockup/README.md).
 
 ### Autenticación con Firebase
+
+> ⚠️ **Pendiente: probar contra un proyecto real de Firebase.** La variante tiene pruebas con un proveedor de
+> identidad en memoria y un SDK simulado, pero **todavía no se ha ejecutado contra un Firebase real**. Es
+> **solo backend**.
 
 Con `--auth firebase` (o el paso "Authentication" del asistente) la identidad la gestiona Firebase y los
 roles y permisos siguen en la base de datos, que es la autoridad. Se elige **al crear**: no hay `add auth`.
@@ -110,10 +114,9 @@ start-stack create tienda --auth firebase
   (permiso `users:manage`; genera y devuelve un enlace de reset solo si quien da el alta es superadministrador, y
   borra la cuenta de Firebase si falla el guardado local; sustituye al antiguo `POST /auth/users`). No hay `login`,
   `refresh`, `logout` ni recuperación de contraseña: los hace el front con el SDK de Firebase.
-- Variables (en tu `.env`, nunca en el repositorio; `.env.example` va vacío): `FIREBASE_PROJECT_ID`,
-  `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`. Obligatorias en producción. Opcionales y apagadas:
-  `FIREBASE_CHECK_REVOKED`, `FIREBASE_REQUIRE_EMAIL_VERIFIED`. Desaparecen `JWT_*`, la cookie, SameSite y CSRF.
-- El asistente no crea el superadministrador (hacen falta tus credenciales): rellena el `.env` y ejecuta
+- Desaparecen `JWT_*`, la cookie, SameSite y CSRF. Opcionales y apagadas: `FIREBASE_CHECK_REVOKED`,
+  `FIREBASE_REQUIRE_EMAIL_VERIFIED`.
+- El asistente no crea el superadministrador (hacen falta tus credenciales): configura Firebase (abajo) y ejecuta
   `npm run admin:create`. Si el correo ya existe en Firebase, se enlaza esa cuenta.
 - Para el front: login y registro con el SDK de Firebase; recuperar contraseña con
   `sendPasswordResetEmail`; tras un cambio de roles, `getIdToken(true)` para renovar los claims
@@ -122,6 +125,28 @@ start-stack create tienda --auth firebase
   donde aplica) funcionan igual: las pruebas que generan usan el helper `tests/helpers/identity.ts`, que la
   variante reemplaza.
 - Los ajustes de la aplicación, el guard del registro y el rol por defecto funcionan igual con Firebase (la ruta de registro exige el token).
+
+#### Configurar Firebase
+
+1. Crea el proyecto en la [consola de Firebase](https://console.firebase.google.com) (_Add project_).
+2. Activa Authentication (_Build → Authentication → Get started_) y habilita en _Sign-in method_ tus proveedores
+   (como mínimo _Email/Password_).
+3. Da credenciales a la API. **Sin una de estas dos formas no arranca**, ni en desarrollo ni en producción:
+   - **Cuenta de servicio (por defecto).** _Project settings → Service accounts → Generate new private key_, y copia
+     del JSON a tu `.env`: `FIREBASE_PROJECT_ID` (`project_id`), `FIREBASE_CLIENT_EMAIL` (`client_email`) y
+     `FIREBASE_PRIVATE_KEY` (`private_key`, en una línea, entre comillas y con los saltos escritos como `\n`). La
+     clave se comprueba al arrancar.
+   - **Credenciales del entorno (recomendada en producción sobre Google Cloud).**
+     `FIREBASE_USE_DEFAULT_CREDENTIALS=true`. En Cloud Run, asigna al servicio una cuenta de servicio con el rol
+     _Firebase Authentication Admin_; en local, `gcloud auth application-default login` y define
+     `FIREBASE_PROJECT_ID`. No hay ninguna clave de larga vida que guardar.
+4. `npm run db:migrate && npm run admin:create && npm run dev`.
+
+> ⚠️ **La clave privada nunca se sube a git.** El proyecto generado ignora `.env` y los JSON llamados
+> `*firebase-adminsdk*.json`, `service-account*.json` o `*serviceAccount*.json` (en `.gitignore` y
+> `.dockerignore`). **Un archivo con otro nombre no queda cubierto:** guárdalo fuera del proyecto.
+
+`start-stack doctor` avisa si las variables siguen vacías en `.env`.
 
 ## 3. Arrancar el proyecto
 

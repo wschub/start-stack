@@ -3,6 +3,7 @@ import { EnvError, loadEnv } from "../../../src/config/env.ts";
 
 const valid = {
   DATABASE_URL: "postgresql://clean:clean@127.0.0.1:55434/clean_mockup",
+  FIREBASE_USE_DEFAULT_CREDENTIALS: "true",
 };
 
 function variablesOf(source: NodeJS.ProcessEnv): readonly string[] {

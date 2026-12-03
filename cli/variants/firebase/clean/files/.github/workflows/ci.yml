@@ -72,11 +72,13 @@ jobs:
       - name: Humo del contenedor (migraciones, API y rutas protegidas)
         env:
           API_PORT: "3100"
-          # Valores de relleno: Firebase se inicializa al verificar el primer token, no al arrancar.
+          # Valores de relleno: no corresponden a ningún proyecto real.
           FIREBASE_PROJECT_ID: ci-project
           FIREBASE_CLIENT_EMAIL: ci@ci-project.iam.gserviceaccount.com
-          FIREBASE_PRIVATE_KEY: ci-placeholder
         run: |
+          # La API exige una clave legible para arrancar: se crea una desechable, que no abre nada.
+          FIREBASE_PRIVATE_KEY="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | awk '{printf "%s\\n", $0}')"
+          export FIREBASE_PRIVATE_KEY
           docker compose --profile app up -d
           api="http://127.0.0.1:${API_PORT}"
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors "$api/health/ready"

@@ -80,6 +80,7 @@
     "src/contexts/identity/application/services/sync-role-claims.ts",
     "src/contexts/identity/infrastructure/identity/firebase-identity-provider.ts",
     "src/contexts/identity/presentation/middlewares/identity-errors.ts",
+    "tests/acceptance/startup.test.ts",
     "tests/unit/contexts/identity/application/commands/claims-propagation.test.ts",
     "tests/unit/contexts/identity/application/services/sync-role-claims.test.ts",
     "tests/unit/contexts/identity/infrastructure/identity/firebase-identity-provider.test.ts"

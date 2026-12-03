@@ -12,6 +12,7 @@ import { CreateUserAsAdmin } from "./modules/auth/application/use-cases/create-u
 import { SyncAccountStatus } from "./modules/auth/application/use-cases/sync-account-status.use-case.ts";
 import { SyncRoleClaims } from "./modules/auth/application/use-cases/sync-role-claims.use-case.ts";
 import {
+  checkDefaultCredentials,
   createFirebaseAuth,
   FirebaseIdentityProvider,
 } from "./modules/auth/infrastructure/identity/firebase-identity-provider.ts";
@@ -69,6 +70,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     new FirebaseIdentityProvider({
       auth: createFirebaseAuth(
         {
+          useDefaultCredentials: env.FIREBASE_USE_DEFAULT_CREDENTIALS,
           projectId: env.FIREBASE_PROJECT_ID,
           clientEmail: env.FIREBASE_CLIENT_EMAIL,
           privateKey: env.FIREBASE_PRIVATE_KEY,
@@ -194,6 +196,11 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     logger,
     shutdown: () => prisma.$disconnect(),
     createSuperAdmin: new CreateSuperAdmin({ users, roles, identity, claims }),
+    /** Con las credenciales del entorno, comprueba al arrancar que sirven (la cuenta de servicio la valida env). */
+    checkIdentityCredentials: async () => {
+      if (!env.FIREBASE_USE_DEFAULT_CREDENTIALS || overrides.identity) return;
+      await checkDefaultCredentials({ projectId: env.FIREBASE_PROJECT_ID });
+    },
     // start-stack:returns
   };
 }

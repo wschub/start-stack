@@ -10,6 +10,8 @@ import {
 } from "../../application/ports/identity-provider.ts";
 
 export interface FirebaseConfig {
+  /** Usar las credenciales del entorno (gcloud, Cloud Run) en lugar de una cuenta de servicio. */
+  useDefaultCredentials?: boolean | undefined;
   projectId?: string | undefined;
   clientEmail?: string | undefined;
   privateKey?: string | undefined;
@@ -37,10 +39,68 @@ export function normalizePrivateKey(key: string): string {
   return key.replaceAll("\\n", "\n");
 }
 
+/** Lo que se usa de las credenciales del entorno al comprobarlas. */
+interface DefaultCredential {
+  getAccessToken: () => Promise<unknown>;
+  getProjectId?: () => Promise<string | null | undefined>;
+}
+
+export class FirebaseCredentialsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FirebaseCredentialsError";
+  }
+}
+
+const NO_DEFAULT_CREDENTIALS =
+  "FIREBASE_USE_DEFAULT_CREDENTIALS=true, but Google's environment credentials could not be obtained. " +
+  "Locally, run: gcloud auth application-default login (or point GOOGLE_APPLICATION_CREDENTIALS to a valid file). " +
+  "On Cloud Run or GCP, attach a service account to the service. " +
+  "Or set FIREBASE_USE_DEFAULT_CREDENTIALS=false and fill in the FIREBASE_* variables";
+
+const NO_PROJECT_ID =
+  "FIREBASE_USE_DEFAULT_CREDENTIALS=true, but the environment credentials do not say which Firebase project to use. " +
+  "Set FIREBASE_PROJECT_ID";
+
+async function within<T>(promise: Promise<T>, milliseconds: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timeout")), milliseconds);
+  });
+  try {
+    return await Promise.race([promise, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Con las credenciales del entorno no hay nada que validar en .env: se comprueba al arrancar que entregan un
+ * token y que se sabe el proyecto, para no descubrirlo con un 500 en la primera petición.
+ */
+export async function checkDefaultCredentials(
+  config: Pick<FirebaseConfig, "projectId">,
+  sdk: Pick<FirebaseSdk, "applicationDefault"> = defaultSdk,
+  timeoutMs = 10_000,
+): Promise<void> {
+  let credential: DefaultCredential;
+  try {
+    credential = sdk.applicationDefault() as DefaultCredential;
+    await within(credential.getAccessToken(), timeoutMs);
+  } catch {
+    throw new FirebaseCredentialsError(NO_DEFAULT_CREDENTIALS);
+  }
+  if (config.projectId) return;
+  const projectId = await within(Promise.resolve(credential.getProjectId?.()), timeoutMs).catch(
+    () => undefined,
+  );
+  if (!projectId) throw new FirebaseCredentialsError(NO_PROJECT_ID);
+}
+
 /**
  * Devuelve una función que entrega el cliente de autenticación y lo inicializa en la primera llamada,
- * no al importar el módulo: así arrancar la API o las pruebas no exige credenciales. Con clave privada
- * usa ese certificado; sin ella, las credenciales por defecto de Google (Workload Identity, gcloud).
+ * no al importar el módulo: así las pruebas no exigen credenciales. Usa la cuenta de servicio de las
+ * variables FIREBASE_* o, con `useDefaultCredentials`, las credenciales del entorno.
  */
 export function createFirebaseAuth(
   config: FirebaseConfig,
@@ -51,16 +111,7 @@ export function createFirebaseAuth(
   return () => {
     if (auth) return auth;
     if (sdk.getApps().length === 0) {
-      if (config.privateKey) {
-        sdk.initializeApp({
-          credential: sdk.cert({
-            projectId: config.projectId,
-            clientEmail: config.clientEmail,
-            privateKey: normalizePrivateKey(config.privateKey),
-          }),
-        });
-        logger.info({ projectId: config.projectId }, "Firebase initialised with a service account");
-      } else {
+      if (config.useDefaultCredentials) {
         sdk.initializeApp({
           credential: sdk.applicationDefault(),
           ...(config.projectId ? { projectId: config.projectId } : {}),
@@ -69,6 +120,15 @@ export function createFirebaseAuth(
           { projectId: config.projectId },
           "Firebase initialised with Google default credentials",
         );
+      } else {
+        sdk.initializeApp({
+          credential: sdk.cert({
+            projectId: config.projectId,
+            clientEmail: config.clientEmail,
+            privateKey: normalizePrivateKey(config.privateKey ?? ""),
+          }),
+        });
+        logger.info({ projectId: config.projectId }, "Firebase initialised with a service account");
       }
     }
     auth = sdk.getAuth();

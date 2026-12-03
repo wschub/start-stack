@@ -33,10 +33,12 @@ services:
       context: .
       target: runtime
     environment:
-      # Demo local. En producción NODE_ENV=production exige las variables FIREBASE_*.
+      # Demo local.
       NODE_ENV: development
       DATABASE_URL: postgresql://mvc:mvc@postgres:5432/mvc_mockup
-      # Los valores salen del .env de quien despliega; vacías, se usan las credenciales por defecto de Google.
+      # Los valores salen del .env de quien despliega. La API no arranca sin las tres FIREBASE_* de la cuenta
+      # de servicio, salvo con FIREBASE_USE_DEFAULT_CREDENTIALS=true (el contenedor necesita esas credenciales).
+      FIREBASE_USE_DEFAULT_CREDENTIALS: ${FIREBASE_USE_DEFAULT_CREDENTIALS:-false}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
       FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}

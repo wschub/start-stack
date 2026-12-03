@@ -59,15 +59,17 @@ async function main(): Promise<void> {
   }
 
   const env = loadEnv({ ...process.env, LOG_LEVEL: "silent" });
-  const email = values.email ?? (await ask("Email: "));
-  const firstName = values["first-name"] ?? (await ask("First name: "));
-  const lastName = values["last-name"] ?? (await ask("Last name: "));
-  const password =
-    process.env.ADMIN_PASSWORD ??
-    (await ask("Password (only used if the account does not exist yet): ", { hidden: true }));
-
-  const { createSuperAdmin, shutdown } = composeApp(env);
+  const { createSuperAdmin, checkIdentityCredentials, shutdown } = composeApp(env);
   try {
+    // Antes de preguntar nada: sin credenciales utilizables no hay nada que crear.
+    await checkIdentityCredentials();
+    const email = values.email ?? (await ask("Email: "));
+    const firstName = values["first-name"] ?? (await ask("First name: "));
+    const lastName = values["last-name"] ?? (await ask("Last name: "));
+    const password =
+      process.env.ADMIN_PASSWORD ??
+      (await ask("Password (only used if the account does not exist yet): ", { hidden: true }));
+
     const { user, created, linked } = await createSuperAdmin({
       email,
       password,

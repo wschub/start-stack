@@ -52,7 +52,14 @@ export function userRow(
 /** La app compuesta, como arranca de verdad, contra la base de las pruebas (con identidad en memoria). */
 export function composeTestApp(databaseUrl: string, extraEnv: Record<string, string> = {}) {
   return composeApp(
-    loadEnv({ NODE_ENV: "test", DATABASE_URL: databaseUrl, LOG_LEVEL: "silent", ...extraEnv }),
+    loadEnv({
+      NODE_ENV: "test",
+      DATABASE_URL: databaseUrl,
+      LOG_LEVEL: "silent",
+      // La identidad es en memoria: estas pruebas no tocan Firebase.
+      FIREBASE_USE_DEFAULT_CREDENTIALS: "true",
+      ...extraEnv,
+    }),
     { identity },
   );
 }

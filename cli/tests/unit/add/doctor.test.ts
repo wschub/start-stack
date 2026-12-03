@@ -192,11 +192,20 @@ describe.each(supportedArchitectures("firebase", ARCHITECTURES))(
         dependencies({ cwd }),
       );
       project = join(cwd, "shop");
+      // Con credenciales configuradas: lo que se revisa aquí es el código, no el aviso de .env vacío.
+      const env = join(project, ".env");
+      writeFileSync(
+        env,
+        readFileSync(env, "utf8").replace(
+          /^FIREBASE_USE_DEFAULT_CREDENTIALS=.*$/m,
+          "FIREBASE_USE_DEFAULT_CREDENTIALS=true",
+        ),
+      );
     }
 
     const messages = () => diagnose(project).map((finding) => finding.message);
 
-    it("un proyecto recién generado no tiene problemas ni avisos", async () => {
+    it("un proyecto recién generado y con credenciales no tiene problemas ni avisos", async () => {
       await createFirebase();
 
       expect(diagnose(project)).toEqual([]);
