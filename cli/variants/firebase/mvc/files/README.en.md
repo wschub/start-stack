@@ -356,6 +356,9 @@ docker compose --profile app rm -sf api migrate            # stops and removes t
 The image needs the three `FIREBASE_*` variables in your `.env`: `docker compose --profile app` does not inherit
 your machine's credentials ([option A](#set-up-firebase)).
 
+- `docker-compose.yml` is for development and local testing: **it is not a production template**. The containerised
+  API takes the `FIREBASE_*` variables, `CORS_ORIGINS`, `TRUST_PROXY` and `PUBLIC_REGISTRATION` from `.env`;
+  `NODE_ENV` is `development` unless you set `API_NODE_ENV`.
 - The `Dockerfile` is multi-stage; the final image holds production dependencies only and runs as the
   `node` user, with a `HEALTHCHECK`.
 - Migrations are a separate step (the `migrate` service): the API never migrates at startup.
@@ -384,6 +387,9 @@ For platforms that build from the repository (Railway, Render and the like):
 > step.
 
 Serve the API over HTTPS: ID tokens travel in the `Authorization` header.
+
+When it starts in production the API logs a warning, without refusing to start, if `CORS_ORIGINS` is empty or holds
+`http://` origins. Domains and proxy: [usage guide, "Deployment"](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#9-deployment).
 
 ## Hooks and CI
 

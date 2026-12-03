@@ -114,6 +114,30 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   return env;
 }
 
+export interface ConfigWarning {
+  variable: string;
+  message: string;
+}
+
+/** Configuración que en producción casi seguro es un olvido. Se avisa al arrancar, sin impedirlo. */
+export function productionWarnings(env: Env): ConfigWarning[] {
+  if (env.NODE_ENV !== "production") return [];
+  if (env.CORS_ORIGINS.length === 0) {
+    return [
+      {
+        variable: "CORS_ORIGINS",
+        message: "is empty: a browser app on another origin cannot call the API",
+      },
+    ];
+  }
+  if (env.CORS_ORIGINS.some((origin) => origin.startsWith("http:"))) {
+    return [
+      { variable: "CORS_ORIGINS", message: "includes http:// origins: use https:// in production" },
+    ];
+  }
+  return [];
+}
+
 /** Sin cuenta de servicio utilizable no se arranca: Firebase solo fallaría en la primera petición, con un 500. */
 function checkServiceAccount(env: Env): void {
   const missing = SERVICE_ACCOUNT.filter((name) => env[name] === undefined);
