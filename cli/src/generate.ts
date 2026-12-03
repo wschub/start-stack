@@ -84,7 +84,10 @@ export function renderProject(template: Tree, options: RenderOptions): Tree {
   }
 
   // La maqueta vive dentro de un repositorio con los hooks en la raíz; el proyecto nuevo es la raíz.
-  edit(tree, "package.json", (text) => text.replace(/"prepare": "[^"]*"/, '"prepare": "husky"'));
+  // «|| true»: la imagen de producción instala con --omit=dev, sin husky, y npm ejecuta prepare igual.
+  edit(tree, "package.json", (text) =>
+    text.replace(/"prepare": "[^"]*"/, '"prepare": "husky || true"'),
+  );
   for (const hook of [".husky/pre-commit", ".husky/pre-push"]) {
     edit(tree, hook, (text) => text.replace(/^cd .*\r?\n/m, ""));
   }

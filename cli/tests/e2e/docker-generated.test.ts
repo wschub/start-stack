@@ -1,0 +1,107 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { main } from "../../src/cli.ts";
+import { findFreePort } from "../../src/ports.ts";
+import { processRunner } from "../../src/runner.ts";
+import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
+import { PLAIN_OUTPUT_ENV, stripAnsi } from "./ansi.ts";
+
+/**
+ * La imagen Docker de un proyecto GENERADO. `verify` construye la de la maqueta, que no es la misma: al
+ * generar, el CLI reescribe el `package.json` (p. ej. `prepare`). Solo hexagonal: el Dockerfile y las
+ * reescrituras son iguales en las cuatro arquitecturas.
+ *
+ * Cada proyecto usa un nombre de proyecto de compose propio y al final borra solo lo suyo.
+ */
+const workspace = mkdtempSync(join(tmpdir(), "start-stack-e2e-docker-"));
+const cleanups: (() => Promise<unknown>)[] = [];
+
+afterAll(async () => {
+  for (const cleanup of cleanups) await cleanup();
+  rmSync(workspace, { recursive: true, force: true });
+});
+
+async function generate(name: string, flags: string[]): Promise<string> {
+  const ui = new FakeUi();
+  const code = await main(
+    ["create", name, "--yes", "--no-git", "--no-install", "--no-database", ...flags],
+    {
+      prompter: new ScriptedPrompter([]),
+      ui,
+      runner: processRunner,
+      cwd: workspace,
+      cliVersion: "0.0.0-e2e",
+      findFreePort: () => findFreePort(),
+    },
+  );
+  expect(code, ui.lines.join("\n")).toBe(0);
+  return join(workspace, name);
+}
+
+/** `docker compose` sobre un proyecto generado, con el perfil de la API. */
+function composeOf(project: string, name: string, options: string[], env: Record<string, string>) {
+  const run = async (...args: string[]) => {
+    const result = await processRunner.run(
+      "docker",
+      ["compose", "-p", `smoke-${name}`, ...options, "--profile", "app", ...args],
+      { cwd: project, env: { ...PLAIN_OUTPUT_ENV, ...env } },
+    );
+    return { code: result.code, output: stripAnsi(result.output).slice(-4000) };
+  };
+  cleanups.push(async () => {
+    await run("down", "--volumes");
+    // Por nombre: `down --rmi local` no borra las imágenes si solo se construyó y no hay contenedores.
+    const images = ["api", "migrate"].map((service) => `smoke-${name}-${service}`);
+    await processRunner.run("docker", ["image", "rm", ...images], { cwd: project });
+  });
+  return run;
+}
+
+describe("imagen Docker de un proyecto generado: plano jwt", () => {
+  const name = "e2e-docker-jwt";
+  let compose: ReturnType<typeof composeOf>;
+  let apiPort: number;
+
+  it("build del plano jwt", async () => {
+    const project = await generate(name, []);
+    // Otro rango: sin argumento devolvería el mismo puerto que se acaba de dar a Postgres.
+    apiPort = await findFreePort(3100);
+    compose = composeOf(project, name, [], { API_PORT: String(apiPort) });
+
+    const build = await compose("build");
+    expect(build.code, build.output).toBe(0);
+  });
+
+  it("arranca con las migraciones aplicadas y responde en /health/ready", async () => {
+    const up = await compose("up", "--detach", "--wait");
+    const logs = up.code === 0 ? "" : (await compose("logs")).output;
+    expect(up.code, `${up.output}\n${logs}`).toBe(0);
+
+    const response = await fetch(`http://127.0.0.1:${apiPort}/health/ready`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: "ready" });
+  });
+});
+
+// Solo se construye: arrancar con Firebase exige credenciales reales.
+describe("imagen Docker de un proyecto generado: plano firebase", () => {
+  it("build del plano firebase", async () => {
+    const name = "e2e-docker-firebase";
+    const project = await generate(name, ["--auth", "firebase"]);
+
+    const build = await composeOf(project, name, [], {})("build");
+    expect(build.code, build.output).toBe(0);
+  });
+});
+
+describe("imagen Docker de un proyecto generado: con frontend", () => {
+  it("build del monorepo con el .env de backend/", async () => {
+    const name = "e2e-docker-mono";
+    const project = await generate(name, ["--frontend", "react-vite"]);
+
+    const build = await composeOf(project, name, ["--env-file", "backend/.env"], {})("build");
+    expect(build.code, build.output).toBe(0);
+  });
+});

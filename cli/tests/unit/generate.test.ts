@@ -86,7 +86,8 @@ describe.each(ARCHITECTURES)("plantilla %s", (architecture) => {
   it("los hooks de git y el script prepare funcionan con el proyecto como raíz", () => {
     const tree = render(architecture);
 
-    expect(JSON.parse(text(tree, "package.json")).scripts.prepare).toBe("husky");
+    // «|| true»: en la imagen de producción (npm ci --omit=dev) husky no está instalado.
+    expect(JSON.parse(text(tree, "package.json")).scripts.prepare).toBe("husky || true");
     for (const hook of [".husky/pre-commit", ".husky/pre-push"]) {
       expect(text(tree, hook)).not.toMatch(/^cd /m);
       expect(text(tree, hook)).toContain("npm run");
