@@ -121,6 +121,14 @@ const ENV_SCHEMA = [
   "  OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(10),",
 ];
 
+/** Lo que el contenedor de la API toma del `.env`; sin definirlas valen como en el esquema. */
+const ENV_COMPOSE = [
+  "      OUTBOX_WORKER: ${OUTBOX_WORKER:-true}",
+  "      OUTBOX_POLL_INTERVAL_MS: ${OUTBOX_POLL_INTERVAL_MS:-2000}",
+  "      OUTBOX_BATCH_SIZE: ${OUTBOX_BATCH_SIZE:-50}",
+  "      OUTBOX_MAX_ATTEMPTS: ${OUTBOX_MAX_ATTEMPTS:-10}",
+];
+
 const ENV_EXAMPLE = [
   "# Patrón outbox: el worker que entrega los mensajes guardados (true o false)",
   "OUTBOX_WORKER=true",
@@ -984,6 +992,7 @@ function render(context: PatternContext): Rendered {
     { path: "src/main.ts", marker: "stop", lines: [`    outboxWorker?.stop();`] },
     { path: "src/config/env.ts", marker: "env-schema", lines: ENV_SCHEMA },
     { path: ".env.example", marker: "env-example", lines: ENV_EXAMPLE },
+    { path: "docker-compose.yml", marker: "compose-env", lines: ENV_COMPOSE, onlyWithDocker: true },
     { path: "prisma/schema.prisma", marker: "models", lines: MODEL },
   ];
 

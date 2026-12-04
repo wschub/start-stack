@@ -120,9 +120,9 @@ export function readManifest(cwd: string): {
   return { manifest, architecture, type, dirs: { root: cwd, backend: backendDir(cwd, app) } };
 }
 
-/** El manifiesto vive en la raíz del proyecto; todo lo demás, en la carpeta del backend. */
+/** El manifiesto y el compose viven en la raíz del proyecto; todo lo demás, en la carpeta del backend. */
 export function pathOwner(dirs: ProjectDirs, path: string): string {
-  return path === ".scaffold.json" ? dirs.root : dirs.backend;
+  return path === ".scaffold.json" || path === "docker-compose.yml" ? dirs.root : dirs.backend;
 }
 
 /** Lector de archivos del plan: cada ruta se busca en su carpeta. */

@@ -47,6 +47,14 @@ services:
       PUBLIC_REGISTRATION: ${PUBLIC_REGISTRATION:-false}
       DATABASE_URL: postgresql://ddd:ddd@postgres:5432/ddd_mockup
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?define JWT_ACCESS_SECRET en el archivo .env}
+      JWT_ISSUER: ${JWT_ISSUER:-ddd-mockup}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-ddd-mockup-api}
+      ACCESS_TOKEN_EXPIRATION_TIME: ${ACCESS_TOKEN_EXPIRATION_TIME:-60m}
+      REFRESH_TOKEN_EXPIRATION_TIME: ${REFRESH_TOKEN_EXPIRATION_TIME:-7d}
+      PASSWORD_RESET_EXPIRATION_TIME: ${PASSWORD_RESET_EXPIRATION_TIME:-30m}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SETTINGS_CACHE_TTL_SECONDS: ${SETTINGS_CACHE_TTL_SECONDS:-5}
+      # start-stack:compose-env
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     depends_on:

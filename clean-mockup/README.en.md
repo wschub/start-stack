@@ -314,8 +314,9 @@ docker compose --profile app rm -sf api migrate            # stops and removes t
 ```
 
 - `docker-compose.yml` is for development and local testing: **it is not a production template**. The containerised
-  API takes `CORS_ORIGINS`, `TRUST_PROXY`, `PASSWORD_RESET_URL`, `PASSWORD_RESET_LOG_LINK`, `COOKIE_SAME_SITE` and
-  `PUBLIC_REGISTRATION` from `.env`; `NODE_ENV` is `development` unless you set `API_NODE_ENV`.
+  API takes the variables documented in `.env.example` from `.env`, except `DATABASE_URL` (compose builds it),
+  `PORT` (use `API_PORT` to choose the port outside the container) and `NODE_ENV`, which is `development` unless you
+  set `API_NODE_ENV`.
 - The `Dockerfile` is multi-stage; the final image holds production dependencies only and runs as the
   `node` user, with a `HEALTHCHECK`.
 - Migrations are a separate step (the `migrate` service): the API never migrates at startup.

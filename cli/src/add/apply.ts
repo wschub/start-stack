@@ -38,6 +38,12 @@ export function insertAboveMarker(
   return `${content.slice(0, at)}${insertion.join("\n")}\n${content.slice(at)}`;
 }
 
+/** El proyecto se creó con `--no-docker` solo si su manifiesto lo dice. */
+function hasDocker(manifest: string | undefined): boolean {
+  const parsed = JSON.parse(manifest ?? "{}") as { deploy?: { docker?: boolean } };
+  return parsed.deploy?.docker !== false;
+}
+
 /**
  * Comprueba todo antes de escribir nada: que ningún archivo nuevo exista y que todos los marcadores
  * estén. `read` devuelve el contenido de un archivo del proyecto o `undefined` si no existe.
@@ -50,8 +56,10 @@ export function planChanges(rendered: Rendered, read: (path: string) => string |
     );
   }
 
+  const docker = hasDocker(read(".scaffold.json"));
   const updated = new Map<string, string>();
   for (const edit of rendered.edits) {
+    if (edit.onlyWithDocker && !docker) continue;
     const current = updated.get(edit.path) ?? read(edit.path);
     if (current === undefined) {
       throw new UserError(`${edit.path} does not exist. Is this a start-stack project?`);

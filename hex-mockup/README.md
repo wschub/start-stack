@@ -304,8 +304,9 @@ docker compose --profile app rm -sf api migrate        # detiene y borra la API 
 ```
 
 - El `docker-compose.yml` es para desarrollo y pruebas locales: **no es una plantilla de producción**. La API del
-  contenedor toma del `.env` `CORS_ORIGINS`, `TRUST_PROXY`, `PASSWORD_RESET_URL`, `PASSWORD_RESET_LOG_LINK`,
-  `COOKIE_SAME_SITE` y `PUBLIC_REGISTRATION`; `NODE_ENV` es `development` salvo que definas `API_NODE_ENV`.
+  contenedor toma del `.env` las variables que documenta `.env.example`, salvo `DATABASE_URL` (la arma el compose),
+  `PORT` (fuera del contenedor se elige con `API_PORT`) y `NODE_ENV`, que es `development` salvo que definas
+  `API_NODE_ENV`.
 - El `Dockerfile` es multi-stage; la imagen final lleva solo las dependencias de producción y corre con el
   usuario `node`, con `HEALTHCHECK`.
 - Las migraciones son un paso aparte (servicio `migrate`): la API nunca migra al arrancar.

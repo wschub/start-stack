@@ -30,6 +30,8 @@ export interface Edit {
   marker: string;
   /** Líneas que se insertan justo encima del marcador, ya con su sangría. */
   lines: string[];
+  /** La inserción es en el servicio `api` del compose: un proyecto sin Docker no lo tiene y se omite. */
+  onlyWithDocker?: boolean;
 }
 
 export const lines = (items: string[]): string => items.join("\n");
