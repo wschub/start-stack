@@ -89,7 +89,7 @@ describe("create --frontend react-vite", () => {
 
     expect(code).toBe(1);
     expect(ui.has("not available with Firebase authentication yet")).toBe(true);
-    expect(ui.has("temporary limitation")).toBe(true);
+    expect(ui.has("use --auth jwt, or leave out --frontend")).toBe(true);
     expect(existsSync(join(cwd, "shop"))).toBe(false);
   });
 });

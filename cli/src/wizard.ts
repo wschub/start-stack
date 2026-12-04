@@ -46,6 +46,10 @@ export interface WizardEnvironment {
 const defaultHasFirebaseLayer = (architecture: Architecture): boolean =>
   readLayer("firebase", architecture) !== undefined;
 
+// Temporal: la variante firebase aún no tiene frontend (el login del front usaría el SDK de Firebase).
+const NO_FRONTEND_WITH_FIREBASE =
+  "Frontend not available with Firebase authentication yet (JWT only); it arrives in an upcoming version";
+
 /** Lo que una opción necesita de las elecciones anteriores. Devuelve el motivo si no se puede elegir. */
 function unavailableReason(
   step: Step,
@@ -53,9 +57,10 @@ function unavailableReason(
   chosen: Record<string, string>,
   env: WizardEnvironment,
 ): string | undefined {
-  // Temporal: la variante firebase aún no tiene frontend (el login del front usaría el SDK de Firebase).
-  if (step.id === "frontend" && value !== "none" && chosen.auth === "firebase") {
-    return "The React + Vite frontend is not available with Firebase authentication yet (temporary limitation: use --auth jwt, or leave out --frontend)";
+  // Solo para lo que hoy se genera: lo demás ya es «coming soon» con cualquier autenticación.
+  if (step.id === "frontend") {
+    const blocked = value !== "none" && isSupported(step, value) && chosen.auth === "firebase";
+    return blocked ? NO_FRONTEND_WITH_FIREBASE : undefined;
   }
   if (step.id !== "auth" || value !== "firebase") return undefined;
   const architecture = chosen.architecture as Architecture;
@@ -70,6 +75,10 @@ async function askChoice(
   env: WizardEnvironment,
   chosen: Record<string, string>,
 ): Promise<string> {
+  // Se dice antes de preguntar: la opción sigue a la vista, y así se sabe por qué no se puede elegir.
+  if (step.id === "frontend" && chosen.auth === "firebase") {
+    env.ui.info(`${NO_FRONTEND_WITH_FIREBASE}.`);
+  }
   for (;;) {
     const value = await env.prompter.select({
       message: step.question,
@@ -91,7 +100,7 @@ async function askChoice(
     }
     if (isSupported(step, value)) return value;
     env.ui.warn(
-      `${step.question}: "${value}" is not supported yet. Pick one of the other options.`,
+      `${step.question}: "${value}" is not supported yet (coming soon). Pick one of the other options.`,
     );
   }
 }
@@ -106,7 +115,10 @@ async function decideChoice(
   if (given !== undefined) {
     validateChoice(step, given);
     const reason = unavailableReason(step, given, chosen, env);
-    if (reason !== undefined) throw new UserError(`${reason}.`);
+    if (reason !== undefined) {
+      const fix = step.id === "frontend" ? ": use --auth jwt, or leave out --frontend" : "";
+      throw new UserError(`${reason}${fix}.`);
+    }
     return given;
   }
   return flags.yes ? step.default : askChoice(step, env, chosen);
