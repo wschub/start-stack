@@ -122,6 +122,10 @@ export interface ConfigWarning {
 /** Configuración que en producción casi seguro es un olvido. Se avisa al arrancar, sin impedirlo. */
 export function productionWarnings(env: Env): ConfigWarning[] {
   if (env.NODE_ENV !== "production") return [];
+  return [...corsWarnings(env), ...revocationWarnings(env)];
+}
+
+function corsWarnings(env: Env): ConfigWarning[] {
   if (env.CORS_ORIGINS.length === 0) {
     return [
       {
@@ -136,6 +140,19 @@ export function productionWarnings(env: Env): ConfigWarning[] {
     ];
   }
   return [];
+}
+
+/** Sin comprobar la revocación, un ID token ya emitido vale hasta que caduca (1 h). */
+function revocationWarnings(env: Env): ConfigWarning[] {
+  if (env.FIREBASE_CHECK_REVOKED) return [];
+  return [
+    {
+      variable: "FIREBASE_CHECK_REVOKED",
+      message:
+        "is false: accounts disabled or sessions revoked in Firebase stay valid for up to 1 h; " +
+        "deactivating users from the API is immediate",
+    },
+  ];
 }
 
 /** Sin cuenta de servicio utilizable no se arranca: Firebase solo fallaría en la primera petición, con un 500. */

@@ -2,10 +2,27 @@
 
 > 🇪🇸 [Versión en español](README.md)
 
-> ⚠️ **Pending: testing against a real Firebase project.** The integration is tested with an in-memory identity
-> provider and a faked SDK, but **it has not been run against a real Firebase yet**. Before using it in
-> production, go through `npm run admin:create`, sign-in and registration with your own project. It is
-> **backend only**: the Firebase variant has no frontend yet.
+> ⚠️ **Tested once against a real Firebase: this is not a general guarantee.** On 4 December 2026, on `main` after
+> the deployment PR and with a disposable Firebase project, 38 checks passed for the Firebase integration of the
+> start-stack template:
+>
+> - `admin:create` and the super administrator signing in with a real ID token.
+> - `GET /auth/me` with a valid token, with no token, with something that is not a token and with a tampered
+>   signature.
+> - Public registration (opening and closing it), creating the account in Firebase and `PATCH /auth/me`.
+> - `POST /users` with a password link, setting the password through the link and signing in.
+> - Roles and permissions, and the `userId` and `roles` claims in the token.
+> - Deactivating a user from the API (rejected immediately, account disabled in Firebase) and reactivating it.
+>
+> **Not verified against a real Firebase:**
+>
+> - `FIREBASE_CHECK_REVOKED=true`: it has never been run.
+> - With `false`, an account disabled only from the Firebase console: the revocation part was skipped.
+> - The protection of the last super administrator (covered by the backend tests).
+> - Environment credentials (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), neither locally nor on Cloud Run.
+>
+> Before using it in production, go through `npm run admin:create`, sign-in and registration with your own
+> project. It is **backend only**: the Firebase variant has no frontend yet.
 
 Backend API in Node.js + TypeScript with **Clean Architecture**: concentric layers where code only depends
 on what lies further in, with controllers that do not know the web framework, built with TDD. It ships what almost every project needs before its first feature: service health, identity with
@@ -96,7 +113,7 @@ start and names it. `.env.example` documents all of them and a test checks that 
 | `FIREBASE_CLIENT_EMAIL`            | Service account email                                                                           | **required** (unless environment credentials) |
 | `FIREBASE_PRIVATE_KEY`             | Service account private key (`\n` written as text)                                              | **required** (unless environment credentials) |
 | `FIREBASE_USE_DEFAULT_CREDENTIALS` | `true`, `false`: use the environment credentials (gcloud, Cloud Run) instead of the three above | `false`                                       |
-| `FIREBASE_CHECK_REVOKED`           | `true`, `false`: reject revoked tokens (one more call)                                          | `false`                                       |
+| `FIREBASE_CHECK_REVOKED`           | `true`, `false`: reject what Firebase revoked ([details](#firebase_check_revoked))              | `false`                                       |
 | `FIREBASE_REQUIRE_EMAIL_VERIFIED`  | `true`, `false`: require a verified email to register                                           | `false`                                       |
 | `PUBLIC_REGISTRATION`              | `true`, `false` (**initial** value of the setting)                                              | unset = closed                                |
 | `SETTINGS_CACHE_TTL_SECONDS`       | 0–300                                                                                           | `5`                                           |
@@ -224,6 +241,26 @@ are no longer needed.
   project, set `FIREBASE_PROJECT_ID`.
 
 At startup the API asks for a token and finds out the project; if it cannot, it stops and says why.
+
+### `FIREBASE_CHECK_REVOKED`
+
+Deactivating users from the API (setting them to `INACTIVE`) is immediate with both values: the API looks the user
+up in the database on every request. The variable decides what happens with changes made **only in Firebase**
+(console, Admin SDK or another service). With `true`, a user deactivated from the API gets `401` instead of `403`
+because the Firebase account is disabled and the token is rejected before the database is read:
+
+| Case                          | `false` (default)                                         | `true`                                             |
+| ----------------------------- | --------------------------------------------------------- | -------------------------------------------------- |
+| User deactivated from the API | Rejected immediately (`403 ACCOUNT_INACTIVE`)             | Rejected immediately (`401 INVALID_TOKEN`)         |
+| Account disabled in Firebase  | ID tokens already issued stay valid for up to 1 h         | Rejected on the next request (`401 INVALID_TOKEN`) |
+| Sessions revoked in Firebase  | ID tokens already issued stay valid for up to 1 h         | Rejected on the next request (`401 INVALID_TOKEN`) |
+| Cost                          | The token is verified without checking the account status | One call to Firebase on every request with a token |
+
+With `false`, the API logs a warning when it starts in production: `FIREBASE_CHECK_REVOKED is false: accounts
+disabled or sessions revoked in Firebase stay valid for up to 1 h; deactivating users from the API is immediate`.
+
+> ⚠️ **`FIREBASE_CHECK_REVOKED=true` has not been verified against a real Firebase yet.** What the table says about
+> `true` is the SDK behaviour, covered only by tests with doubles.
 
 ### How it works
 
@@ -366,7 +403,8 @@ docker compose --profile app rm -sf api migrate            # stops and removes t
 ```
 
 The image needs the three `FIREBASE_*` variables in your `.env`: `docker compose --profile app` does not inherit
-your machine's credentials ([option A](#set-up-firebase)).
+your machine's credentials ([option A](#set-up-firebase)). `FIREBASE_USE_DEFAULT_CREDENTIALS` reaches the container
+too, but compose mounts no credentials into it: with `true`, on your machine the API does not start.
 
 - `docker-compose.yml` is for development and local testing: **it is not a production template**. The containerised
   API takes the `FIREBASE_*` variables, `CORS_ORIGINS`, `TRUST_PROXY` and `PUBLIC_REGISTRATION` from `.env`;
@@ -402,6 +440,9 @@ Serve the API over HTTPS: ID tokens travel in the `Authorization` header.
 
 When it starts in production the API logs a warning, without refusing to start, if `CORS_ORIGINS` is empty or holds
 `http://` origins. Domains and proxy: [usage guide, "Deployment"](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#9-deployment).
+
+With Firebase it also warns when `FIREBASE_CHECK_REVOKED` is `false` (the default): accounts disabled or sessions
+revoked in Firebase stay valid for up to 1 h; deactivating users from the API is immediate.
 
 ## Hooks and CI
 

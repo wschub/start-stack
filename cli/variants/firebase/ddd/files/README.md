@@ -2,8 +2,24 @@
 
 > 🇬🇧 [English version](README.en.md)
 
-> ⚠️ **Pendiente: probar contra un proyecto real de Firebase.** La integración tiene pruebas con un proveedor
-> de identidad en memoria y un SDK simulado, pero **todavía no se ha ejecutado contra un Firebase real**.
+> ⚠️ **Probado una sola vez contra un Firebase real: no es una garantía general.** El 4 de diciembre de 2026, sobre
+> `main` tras el PR de despliegue y con un proyecto de Firebase desechable, pasaron 38 comprobaciones de la
+> integración Firebase de la plantilla de start-stack:
+>
+> - `admin:create` y el inicio de sesión del superadministrador con un ID token real.
+> - `GET /auth/me` con un token válido, sin token, con algo que no es un token y con la firma alterada.
+> - Registro público (abrirlo y cerrarlo), alta de la cuenta en Firebase y `PATCH /auth/me`.
+> - `POST /users` con enlace de contraseña, fijar la contraseña con el enlace y entrar.
+> - Roles y permisos, y los claims `userId` y `roles` en el token.
+> - Desactivar un usuario desde la API (rechazo inmediato y cuenta deshabilitada en Firebase) y reactivarlo.
+>
+> **No verificado contra un Firebase real:**
+>
+> - `FIREBASE_CHECK_REVOKED=true`: nunca se ejecutó.
+> - Con `false`, una cuenta inhabilitada solo desde la consola de Firebase: la parte de revocación se omitió.
+> - La protección del último superadministrador (la cubren las pruebas del backend).
+> - Las credenciales del entorno (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), ni en local ni en Cloud Run.
+>
 > Antes de usarla en producción, recorre con tu proyecto `npm run admin:create`, el inicio de sesión y el
 > registro. Es **solo backend**: la variante Firebase aún no tiene frontend.
 
@@ -97,7 +113,7 @@ cuál. `.env.example` las documenta todas y una prueba comprueba que no se desin
 | `FIREBASE_CLIENT_EMAIL`            | Correo de la cuenta de servicio                                                                      | **obligatoria** (salvo credenciales del entorno) |
 | `FIREBASE_PRIVATE_KEY`             | Clave privada de la cuenta de servicio (`\n` como texto)                                             | **obligatoria** (salvo credenciales del entorno) |
 | `FIREBASE_USE_DEFAULT_CREDENTIALS` | `true`, `false`: usa las credenciales del entorno (gcloud, Cloud Run) en lugar de las tres de arriba | `false`                                          |
-| `FIREBASE_CHECK_REVOKED`           | `true`, `false`: rechaza tokens revocados (una consulta más)                                         | `false`                                          |
+| `FIREBASE_CHECK_REVOKED`           | `true`, `false`: rechaza lo revocado en Firebase ([detalle](#firebase_check_revoked))                | `false`                                          |
 | `FIREBASE_REQUIRE_EMAIL_VERIFIED`  | `true`, `false`: exige el correo verificado al registrarse                                           | `false`                                          |
 | `PUBLIC_REGISTRATION`              | `true`, `false` (valor **inicial** del ajuste)                                                       | sin definir = cerrado                            |
 | `SETTINGS_CACHE_TTL_SECONDS`       | 0–300                                                                                                | `5`                                              |
@@ -225,6 +241,26 @@ de la opción A dejan de hacer falta.
   proyecto, define `FIREBASE_PROJECT_ID`.
 
 Al arrancar, la API pide un token y averigua el proyecto; si no puede, se detiene y dice por qué.
+
+### `FIREBASE_CHECK_REVOKED`
+
+Desactivar usuarios desde la API (pasarlos a `INACTIVE`) es inmediato con los dos valores: la API consulta el
+usuario en la base de datos en cada petición. La variable decide qué pasa con lo que se hace **solo en
+Firebase** (consola, Admin SDK u otro servicio). Con `true`, el usuario desactivado desde la API recibe `401`
+en lugar de `403` porque su cuenta de Firebase queda deshabilitada y el token se rechaza antes de mirar la base:
+
+| Caso                             | `false` (por defecto)                                     | `true`                                                 |
+| -------------------------------- | --------------------------------------------------------- | ------------------------------------------------------ |
+| Usuario desactivado desde la API | Rechazo inmediato (`403 ACCOUNT_INACTIVE`)                | Rechazo inmediato (`401 INVALID_TOKEN`)                |
+| Cuenta inhabilitada en Firebase  | Sus ID tokens ya emitidos siguen valiendo hasta 1 h       | Rechazo en la siguiente petición (`401 INVALID_TOKEN`) |
+| Sesiones revocadas en Firebase   | Los ID tokens ya emitidos siguen valiendo hasta 1 h       | Rechazo en la siguiente petición (`401 INVALID_TOKEN`) |
+| Coste                            | El token se verifica sin consultar el estado de la cuenta | Una consulta a Firebase en cada petición con token     |
+
+Con `false`, al arrancar en producción la API lo avisa en el log (en inglés): «las cuentas inhabilitadas o
+sesiones revocadas en Firebase seguirán válidas hasta 1 h; desactivar usuarios desde la API sí es inmediato».
+
+> ⚠️ **`FIREBASE_CHECK_REVOKED=true` no se ha verificado contra un Firebase real todavía.** Lo que dice la tabla
+> para `true` es el comportamiento del SDK, cubierto solo con pruebas con dobles.
 
 ### Cómo funciona
 
@@ -365,7 +401,8 @@ docker compose --profile app rm -sf api migrate        # detiene y borra la API 
 ```
 
 La imagen necesita las tres variables `FIREBASE_*` en tu `.env`: `docker compose --profile app` no hereda las
-credenciales de tu equipo ([opción A](#configurar-firebase)).
+credenciales de tu equipo ([opción A](#configurar-firebase)). `FIREBASE_USE_DEFAULT_CREDENTIALS` también llega al
+contenedor, pero el compose no le monta ninguna credencial: con `true`, en tu equipo la API no arranca.
 
 - El `docker-compose.yml` es para desarrollo y pruebas locales: **no es una plantilla de producción**. La API del
   contenedor toma del `.env` las variables `FIREBASE_*`, `CORS_ORIGINS`, `TRUST_PROXY` y `PUBLIC_REGISTRATION`;
@@ -401,6 +438,10 @@ Sirve la API por HTTPS: los ID tokens viajan en la cabecera `Authorization`.
 
 Al arrancar en producción la API avisa en el log, sin impedirlo, si `CORS_ORIGINS` está vacío o tiene orígenes
 `http://`. Dominios y proxy: [guía de uso, «Despliegue»](https://github.com/wschub/start-stack/blob/main/docs/es/guia-de-uso.md#9-despliegue).
+
+Con Firebase, además, avisa si `FIREBASE_CHECK_REVOKED` es `false` (el valor por defecto): «las cuentas
+inhabilitadas o sesiones revocadas en Firebase seguirán válidas hasta 1 h; desactivar usuarios desde la API sí es
+inmediato».
 
 ## Hooks y CI
 
