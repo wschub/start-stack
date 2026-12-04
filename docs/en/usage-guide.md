@@ -97,8 +97,26 @@ Frontend details: [front-mockup/README.en.md](https://github.com/wschub/start-st
 
 ### Authentication with Firebase
 
-> ⚠️ **Pending: testing against a real Firebase project.** The variant is tested with an in-memory identity
-> provider and a faked SDK, but **it has not been run against a real Firebase yet**. It is **backend only**.
+> ⚠️ **Tested once against a real Firebase: this is not a general guarantee.** On 4 December 2026, on `main` after
+> the deployment PR and with a disposable Firebase project, 38 checks passed for the Firebase variant:
+>
+> - `admin:create` and the super administrator signing in with a real ID token.
+> - `GET /auth/me` with a valid token, with no token, with something that is not a token and with a tampered
+>   signature.
+> - Public registration (opening and closing it), creating the account in Firebase and `PATCH /auth/me`.
+> - `POST /users` with a password link, setting the password through the link and signing in.
+> - Roles and permissions, and the `userId` and `roles` claims in the token.
+> - Deactivating a user from the API (rejected immediately, account disabled in Firebase) and reactivating it.
+>
+> **Not verified against a real Firebase:**
+>
+> - `FIREBASE_CHECK_REVOKED=true`: it has never been run.
+> - With `false`, an account disabled only from the Firebase console: the revocation part was skipped.
+> - The protection of the last super administrator (covered by the backend tests).
+> - Environment credentials (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), neither locally nor on Cloud Run.
+>
+> Everything else is covered only by tests with an in-memory identity provider and a faked SDK. The variant
+> is **backend only**.
 
 With `--auth firebase` (or the wizard's "Authentication" step) identity is handled by Firebase and roles and
 permissions stay in the database, which is the authority. It is chosen **at creation**: there is no `add auth`. `-y`
@@ -144,6 +162,26 @@ start-stack create shop --auth firebase
 > `.dockerignore`). **A file with any other name is not covered:** keep it outside the project.
 
 `start-stack doctor` warns while the variables are still empty in `.env`.
+
+#### `FIREBASE_CHECK_REVOKED`: what each value covers
+
+Deactivating users from the API (setting them to `INACTIVE`) is immediate with both values: the API looks the user
+up in the database on every request. The variable decides what happens with changes made **only in Firebase**
+(console, Admin SDK or another service). With `true`, a user deactivated from the API gets `401` instead of `403`
+because the Firebase account is disabled and the token is rejected before the database is read:
+
+| Case                          | `false` (default)                                         | `true`                                             |
+| ----------------------------- | --------------------------------------------------------- | -------------------------------------------------- |
+| User deactivated from the API | Rejected immediately (`403 ACCOUNT_INACTIVE`)             | Rejected immediately (`401 INVALID_TOKEN`)         |
+| Account disabled in Firebase  | ID tokens already issued stay valid for up to 1 h         | Rejected on the next request (`401 INVALID_TOKEN`) |
+| Sessions revoked in Firebase  | ID tokens already issued stay valid for up to 1 h         | Rejected on the next request (`401 INVALID_TOKEN`) |
+| Cost                          | The token is verified without checking the account status | One call to Firebase on every request with a token |
+
+With `false`, the API logs a warning when it starts in production: `FIREBASE_CHECK_REVOKED is false: accounts
+disabled or sessions revoked in Firebase stay valid for up to 1 h; deactivating users from the API is immediate`.
+
+> ⚠️ **`FIREBASE_CHECK_REVOKED=true` has not been verified against a real Firebase yet.** What the table says about
+> `true` is the SDK behaviour, covered only by tests with doubles.
 
 ## 3. Start the project
 
@@ -440,6 +478,10 @@ With `NODE_ENV=production` the API starts, but logs a warning if:
 - `CORS_ORIGINS` is empty or holds `http://` origins.
 
 The warning will become an error once the email adapter exists.
+
+With Firebase it also warns when `FIREBASE_CHECK_REVOKED` is `false` (the default): accounts disabled or sessions
+revoked in Firebase stay valid for up to 1 h; deactivating users from the API is immediate
+([what each value covers](#firebase_check_revoked-what-each-value-covers)).
 
 ### Password recovery
 

@@ -39,7 +39,8 @@ A Node.js + TypeScript API (Express, Prisma, PostgreSQL) with:
 
 - **Authentication**: e-mail and password with a short-lived access token and a rotating refresh token in an
   `HttpOnly` cookie, password recovery, forced password change for users created by an administrator, and a
-  public `GET /auth/config` so a frontend knows what the backend supports. Or Firebase ([below](#authentication); backend only, **not yet tested against a real Firebase project**).
+  public `GET /auth/config` so a frontend knows what the backend supports. Or Firebase ([below](#authentication);
+  backend only, **tested only once against a real Firebase project**, see [Set up Firebase](#set-up-firebase)).
 - **Roles and permissions** stored in the database and editable at runtime, a protected `SUPER_ADMIN` role, and
   users and roles administration endpoints with a shared list contract (pagination, sorting, filters).
 - **[Application settings](#application-settings)** that a super administrator changes without redeploying
@@ -187,14 +188,34 @@ created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
   has **no** login, refresh, logout or password recovery (the front end does those with the Firebase SDK).
   Role names travel as custom claims `{ userId, roles }` as a hint for the front end. Deactivating a user
   disables the Firebase account. `FIREBASE_CHECK_REVOKED` and `FIREBASE_REQUIRE_EMAIL_VERIFIED` are off by
-  default. Tests use an in-memory identity provider that issues tokens: no emulator needed. `npm run admin:create`
+  default; with the former off, accounts disabled or sessions revoked only in Firebase stay valid for up to 1 h,
+  and the API warns about it when it starts in production. Tests use an in-memory identity provider that issues
+  tokens: no emulator needed. `npm run admin:create`
   creates (or links, by email) the Firebase account and the local super administrator; `create` leaves that step
   for you, because it needs your credentials.
 
 ### Set up Firebase
 
-> ⚠️ **Pending: testing against a real Firebase project.** The variant is tested with a faked SDK, but it has not
-> been run against a real Firebase yet.
+> ⚠️ **Tested once against a real Firebase: this is not a general guarantee.** On 4 December 2026, on `main` after
+> the deployment PR and with a disposable Firebase project, 38 checks passed for the Firebase variant:
+>
+> - `admin:create` and the super administrator signing in with a real ID token.
+> - `GET /auth/me` with a valid token, with no token, with something that is not a token and with a tampered
+>   signature.
+> - Public registration (opening and closing it), creating the account in Firebase and `PATCH /auth/me`.
+> - `POST /users` with a password link, setting the password through the link and signing in.
+> - Roles and permissions, and the `userId` and `roles` claims in the token.
+> - Deactivating a user from the API (rejected immediately, account disabled in Firebase) and reactivating it.
+>
+> **Not verified against a real Firebase:**
+>
+> - `FIREBASE_CHECK_REVOKED=true`: it has never been run.
+> - With `false`, an account disabled only from the Firebase console: the revocation part was skipped.
+> - The protection of the last super administrator (covered by the backend tests).
+> - Environment credentials (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), neither locally nor on Cloud Run.
+>
+> Everything else is covered only by tests with doubles. What `FIREBASE_CHECK_REVOKED` covers:
+> [usage guide](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#authentication-with-firebase).
 
 1. Create the project in the [Firebase console](https://console.firebase.google.com) (_Add project_).
 2. Enable Authentication (_Build → Authentication → Get started_) and turn on your providers under _Sign-in method_

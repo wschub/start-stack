@@ -15,8 +15,10 @@ npm create start-stack mi-api
 > **Estado:** v0.1. Guía de uso: [docs/es/guia-de-uso.md](docs/es/guia-de-uso.md). La referencia de comandos está en
 > [`cli/README.md`](cli/README.md) (en inglés).
 
-> ⚠️ **Firebase (`--auth firebase`): pendiente de probar contra un proyecto real.** Es solo backend y sus pruebas
-> usan un SDK simulado.
+> ⚠️ **Firebase (`--auth firebase`): probado una sola vez contra un proyecto real desechable (4 de diciembre de
+> 2026, sobre `main` tras el PR de despliegue).** No es una garantía general; `FIREBASE_CHECK_REVOKED=true` y las
+> credenciales del entorno no se han verificado. Es solo backend. [Qué se
+> probó](docs/es/guia-de-uso.md#autenticación-con-firebase).
 
 ## Arquitecturas
 
