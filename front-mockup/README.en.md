@@ -14,7 +14,7 @@ holds the backend in `backend/`.
 | Runtime        | Node.js 24 (LTS), ESM                                                  |
 | UI             | React 19, Tailwind CSS 4, shadcn/ui (Radix), lucide                    |
 | Tables         | TanStack Table 8 (server-driven)                                       |
-| Routing        | react-router 7 in library mode, per-route loading (`lazy`)             |
+| Routing        | react-router 8 in library mode, per-route loading (`lazy`)             |
 | Data and state | TanStack Query (server), Zustand (session), hand-written typed `fetch` |
 | Forms          | react-hook-form + zod                                                  |
 | i18n           | i18next: Spanish and English                                           |
