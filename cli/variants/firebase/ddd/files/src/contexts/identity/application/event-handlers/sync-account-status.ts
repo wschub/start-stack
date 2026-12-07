@@ -1,4 +1,5 @@
 import type { EventHandler } from "../../../../shared/events/event-bus.ts";
+import type { User } from "../../domain/aggregates/user.ts";
 import type { UserStatusChanged } from "../../domain/events/user-events.ts";
 import type { UserRepository } from "../../domain/repositories/user.repository.ts";
 import type { IdentityProvider } from "../ports/identity-provider.ts";
@@ -26,6 +27,23 @@ export function syncAccountStatus(deps: {
       await deps.identity.revokeSessions(user.firebaseUid);
     } catch (error) {
       deps.onError(error, event.userId);
+    }
+  };
+}
+
+/**
+ * Para una cuenta que la base ya da por activa (no hay evento que reaccione): la habilita de nuevo. Un
+ * fallo se registra sin lanzar.
+ */
+export function reenableAccount(deps: {
+  identity: Pick<IdentityProvider, "setDisabled">;
+  onError: (error: unknown, userPublicId: string) => void;
+}): (user: User) => Promise<void> {
+  return async (user) => {
+    try {
+      await deps.identity.setDisabled(user.firebaseUid, false);
+    } catch (error) {
+      deps.onError(error, user.publicId);
     }
   };
 }

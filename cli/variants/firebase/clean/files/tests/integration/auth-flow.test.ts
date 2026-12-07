@@ -164,6 +164,21 @@ describe("flujo de autenticación completo (Postgres real, identidad falsa)", ()
     const blocked = await request(app).get("/auth/me").set("Authorization", memberAuth);
     expect([blocked.status, blocked.body.code]).toEqual([403, "ACCOUNT_INACTIVE"]);
 
+    // La base dice ACTIVE y Firebase quedó deshabilitado (fallo al reactivar, o la consola): volver a pedir
+    // ACTIVE lo repara, y si Firebase falla la API responde igual y lo deja para el siguiente intento.
+    const activate = () =>
+      request(app)
+        .patch(`/users/${memberId}/status`)
+        .set("Authorization", rootAuth)
+        .send({ status: "ACTIVE" });
+    expect((await activate()).status).toBe(200);
+    await identity.setDisabled(memberRow.firebaseUid, true);
+    identity.failNext.setDisabled = new Error("sin red");
+    expect((await activate()).status).toBe(200);
+    expect(identity.accounts.get(memberRow.firebaseUid)?.disabled).toBe(true);
+    expect((await activate()).status).toBe(200);
+    expect(identity.accounts.get(memberRow.firebaseUid)?.disabled).toBe(false);
+
     // Y el sistema nunca se queda sin superadministrador.
     const last = await request(app)
       .put(`/users/${rootMe.body.user.publicId}/roles`)

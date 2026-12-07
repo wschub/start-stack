@@ -24,6 +24,14 @@ export interface UsersServiceDeps {
 export function createUsersService(deps: UsersServiceDeps) {
   const now = deps.now ?? (() => new Date());
 
+  /** Solo un superadministrador activa o desactiva a otro superadministrador. */
+  async function assertCanChangeStatus(actorPublicId: string, userPublicId: string): Promise<void> {
+    const target = await deps.roles.getUserAccess(userPublicId);
+    if (!target.isSuperAdmin) return;
+    const actor = await deps.roles.getUserAccess(actorPublicId);
+    if (!actor.isSuperAdmin) throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
+  }
+
   return {
     async list(query: ListQuery): Promise<Page<UserListEntry>> {
       const { items, total } = await deps.users.list(query);
@@ -63,16 +71,21 @@ export function createUsersService(deps: UsersServiceDeps) {
     }): Promise<PublicUser> {
       const user = await deps.users.findByPublicId(input.userPublicId);
       if (!user) throw new AppError("not_found", { code: "USER_NOT_FOUND" });
-      if (user.status === input.status) return toPublicUser(user);
+      if (user.status === input.status) {
+        // La base ya dice ACTIVE, pero la cuenta de Firebase puede haber quedado deshabilitada (falló la
+        // reactivación, o se hizo en la consola): pedir ACTIVE otra vez la habilita. Como devuelve el acceso, se
+        // protege igual que activar, y nadie se rehabilita a sí mismo con un token que aún no ha caducado.
+        if (input.status === "ACTIVE" && input.actorPublicId !== user.publicId) {
+          await assertCanChangeStatus(input.actorPublicId, user.publicId);
+          await deps.accounts?.statusChanged(user);
+        }
+        return toPublicUser(user);
+      }
 
       if (input.status === "INACTIVE" && input.actorPublicId === user.publicId) {
         throw new AppError("conflict", { code: "CANNOT_DEACTIVATE_SELF" });
       }
-      const target = await deps.roles.getUserAccess(user.publicId);
-      if (target.isSuperAdmin) {
-        const actor = await deps.roles.getUserAccess(input.actorPublicId);
-        if (!actor.isSuperAdmin) throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
-      }
+      await assertCanChangeStatus(input.actorPublicId, user.publicId);
 
       const updated = input.status === "ACTIVE" ? user.activate(now) : user.deactivate(now);
       await deps.users.update(updated);

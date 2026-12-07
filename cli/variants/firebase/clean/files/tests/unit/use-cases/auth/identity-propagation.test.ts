@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { ProtectSuperAdmins } from "../../../../src/use-cases/auth/protect-super-admins.use-case.ts";
 import { AssignUserRoles } from "../../../../src/use-cases/auth/assign-user-roles.use-case.ts";
 import { GetUserAccess } from "../../../../src/use-cases/auth/get-user-access.use-case.ts";
 import { CreateRole } from "../../../../src/use-cases/auth/create-role.use-case.ts";
@@ -57,6 +58,7 @@ describe("los cambios se confirman en la base y después se propagan a la identi
     assign = new AssignUserRoles({ users, roles, getUserAccess, claims });
     changeStatus = new ChangeUserStatus({
       users,
+      guard: new ProtectSuperAdmins({ getUserAccess }),
       accounts: new SyncAccountStatus({ identity, onError: (error) => errors.push(error) }),
     });
     root = await newUser("root");
@@ -169,7 +171,7 @@ describe("los cambios se confirman en la base y después se propagan a la identi
       expect(errors).toHaveLength(1);
     });
 
-    it("pedir el estado que ya tiene no llama al proveedor", async () => {
+    it("pedir el estado que ya tiene no revoca sesiones", async () => {
       await changeStatus.execute({
         actorPublicId: root.publicId,
         userPublicId: ana.publicId,
@@ -177,6 +179,39 @@ describe("los cambios se confirman en la base y después se propagan a la identi
       });
 
       expect(identity.accounts.get("uid-ana")?.revocations).toBe(0);
+    });
+  });
+
+  describe("reparar una cuenta activa en la base y deshabilitada en Firebase", () => {
+    const activate = (actor: User, target: User) =>
+      changeStatus.execute({
+        actorPublicId: actor.publicId,
+        userPublicId: target.publicId,
+        status: "ACTIVE",
+      });
+
+    it("pedir ACTIVE la vuelve a habilitar, sin tocar el usuario local", async () => {
+      await identity.setDisabled("uid-ana", true);
+
+      await activate(root, ana);
+
+      expect(identity.accounts.get("uid-ana")?.disabled).toBe(false);
+      expect((await users.findByPublicId(ana.publicId))?.updatedAt).toEqual(ana.updatedAt);
+    });
+
+    it("nadie rehabilita su propia cuenta", async () => {
+      await identity.setDisabled("uid-ana", true);
+
+      await activate(ana, ana);
+
+      expect(identity.accounts.get("uid-ana")?.disabled).toBe(true);
+    });
+
+    it("solo un superadministrador rehabilita a otro", async () => {
+      await identity.setDisabled("uid-root", true);
+
+      await expect(activate(ana, root)).rejects.toMatchObject({ code: "SUPER_ADMIN_REQUIRED" });
+      expect(identity.accounts.get("uid-root")?.disabled).toBe(true);
     });
   });
 });
