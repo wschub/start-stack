@@ -195,6 +195,18 @@ describe.each(ARCHITECTURES)("proyecto con frontend: %s", (architecture) => {
     expect(compose).toContain("JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}");
   });
 
+  // Sin --env-file el up devuelve 0 y la API sale: ningún comando del README puede omitirlo.
+  it("los README del backend usan el perfil app siempre con --env-file backend/.env", () => {
+    for (const readme of ["backend/README.md", "backend/README.en.md"]) {
+      const content = text(tree, readme);
+
+      expect(content, readme).toContain(
+        "docker compose --env-file backend/.env --profile app up -d --build",
+      );
+      expect(content, readme).not.toContain("docker compose --profile app");
+    }
+  });
+
   it("la CI de la raíz usa working-directory para el backend y añade el trabajo del frontend", () => {
     const ci = text(tree, ".github/workflows/ci.yml");
 

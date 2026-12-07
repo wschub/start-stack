@@ -286,8 +286,9 @@ sesiones revocadas en Firebase seguirán válidas hasta 1 h; desactivar usuarios
    tokens; al reactivarlo se habilita. La base ya lo bloquea aunque Firebase no responda.
    Si la base dice `ACTIVE` y la cuenta quedó deshabilitada en Firebase (falló la reactivación o se hizo en la
    consola), repetir `PATCH /users/:id/status` con `ACTIVE` la vuelve a habilitar. Nadie puede hacerlo sobre su
-   propia cuenta, y a un superadministrador solo lo rehabilita otro. Ojo: una activación en lote también rehabilita
-   las cuentas que alguien inhabilitó a propósito en la consola.
+   propia cuenta, y a un superadministrador solo lo rehabilita otro. **Desactiva siempre desde la API, no desde la
+   consola**: manda la base de datos, y una activación en lote vuelve a habilitar sin avisar las cuentas que alguien
+   inhabilitó en la consola.
 
 **Para el front:**
 

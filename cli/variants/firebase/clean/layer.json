@@ -16,7 +16,7 @@
     "README.md": "f46653a92f296b7ddb7eb2b7980569ec09677a74765ce89a96a801fdd76b9df3",
     "src/cli/create-admin.ts": "936d79c6be49b24cc4845699515ad0f9ab9fd268a1ec32c9aed1f459b66cb144",
     "src/composition.ts": "bc9871515a23c3555875a1b72f25d5858c812ba118602b59e3f75edd00976725",
-    "src/config/env.ts": "f420a9513f3530332dc20e9cd9944b64acaeab7265a6a4247e21af522cae5a28",
+    "src/config/env.ts": "8625739f93a4ae283494f3693c5daa54613c1ecc0aa0afdfad344cb95f18dbf5",
     "src/entities/user.ts": "4740d6ef0517c79552be5e736733a3dd69410d186939987a31441ff619cc5288",
     "src/frameworks/database/prisma-role.repository.ts": "6dd8abff836c4b11a0a409f7cf7dd143f72727e7e5290ae5c4b6fdc49d096208",
     "src/frameworks/database/prisma-user.repository.ts": "7e16f0543b407e3327d8299e50db880becede0c6428a8b6f8251646b44da3186",

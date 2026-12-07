@@ -17,7 +17,7 @@
     "src/app.ts": "54500e25bcdee57a1917775b65aa8f5cb6116fdea699bd989dd3fd265d6a7a1f",
     "src/cli/create-admin.ts": "93e3651f40aa8771f659a4dcff757684a6f7ae5832f1ee954bace4e378bd8c25",
     "src/composition.ts": "f759a52f8368d53d51cf029b6d17bf0d93fd7428a1a06236274d9671907e184e",
-    "src/config/env.ts": "9e36f8579ab9c0301c872cdf26501288207a79889423f1926fd81aebbddc214c",
+    "src/config/env.ts": "cf7c3e161cdc1c7f2d993a591a6c43f989bc1744477bc0f8bfc56a8b0d9b2d39",
     "src/main.ts": "732a54fffbd52e9c518ba13fb3da227bcbf89470fe7e280225910b804418925a",
     "src/modules/auth/application/use-cases/assign-user-roles.use-case.ts": "53376e2935a7da057611a69d400eea1f5ad243282b6c77906d266cc95c2d23ef",
     "src/modules/auth/application/use-cases/create-super-admin.use-case.ts": "9d26e4d90c9b90807102d3581e368906c7c645f74237f2d18ad962c202f5bb6e",

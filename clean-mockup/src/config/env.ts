@@ -114,11 +114,20 @@ export class EnvError extends Error {
   }
 }
 
+// En un proyecto con frontend el .env está en backend/ y compose no lo lee solo: el `up -d` termina bien y la
+// API sale. El mensaje es lo único que se ve en el log.
+const PASS_THE_ENV_FILE =
+  "with docker compose and the .env in backend/, run: " +
+  "docker compose --env-file backend/.env --profile app up --build";
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const result = schema.safeParse(source);
   if (!result.success) {
     const variables = [...new Set(result.error.issues.map((issue) => String(issue.path[0])))];
-    throw new EnvError(variables);
+    throw new EnvError(
+      variables,
+      variables.includes("JWT_ACCESS_SECRET") ? PASS_THE_ENV_FILE : undefined,
+    );
   }
 
   const env = result.data;

@@ -17,7 +17,7 @@
     "src/app.ts": "c47f7a914477808bbbe4dfcaad4cbc9a38c8886aa8d6ba4601a7df19f5044725",
     "src/cli/create-admin.ts": "ca4e2922181ce8171510de3dc6b7a216c6ae2131bf03aaee1bcc622ac7bead44",
     "src/composition.ts": "631929d5a83c65d37f88a714fde61627c446f76e80aab48e288dacd7c5222c9e",
-    "src/config/env.ts": "0b1f05d6012993b588d040f60a6e9cd87e38d4a21c09ed90b7e52abf65f8ceb6",
+    "src/config/env.ts": "60e51389d187b7b93aff6699812cd72f04ab3136a283c28dc404f09d5fbfc9f9",
     "src/controllers/auth.controller.ts": "65434ca36ae30db7e67160eb285d3533a8cc28f93b3950d375825aaca972869c",
     "src/controllers/users.controller.ts": "7cbf225ef78128092d57e35ad2c9d6b7d084fec1989dd1d88bfe1035051ecb26",
     "src/data/models/user.entity.ts": "e7c6790e863d6bca14d66e1635cb32d6f3a12dfac338f6f80e88cb4e1948d22e",
