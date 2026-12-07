@@ -13,7 +13,7 @@ también lleva el backend en `backend/`.
 | -------------- | -------------------------------------------------------------------------- |
 | Runtime        | Node.js 24 (LTS), ESM                                                      |
 | UI             | React 19, Tailwind CSS 4, shadcn/ui (Radix), lucide                        |
-| Rutas          | react-router 7 en modo biblioteca, carga por ruta (`lazy`)                 |
+| Rutas          | react-router 8 en modo biblioteca, carga por ruta (`lazy`)                 |
 | Datos y estado | TanStack Query (servidor), Zustand (sesión), cliente `fetch` tipado a mano |
 | Formularios    | react-hook-form + zod                                                      |
 | i18n           | i18next: español e inglés                                                  |
