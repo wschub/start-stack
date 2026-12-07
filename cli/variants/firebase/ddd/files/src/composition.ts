@@ -34,6 +34,7 @@ import { createRolesRouter } from "./contexts/identity/presentation/routes/roles
 import { USERS_PERMISSIONS } from "./contexts/identity/application/users-permissions.ts";
 import { UpdateUserProfile } from "./contexts/identity/application/commands/update-user-profile.command.ts";
 import { ChangeUserStatus } from "./contexts/identity/application/commands/change-user-status.command.ts";
+import { reenableAccount } from "./contexts/identity/application/event-handlers/sync-account-status.ts";
 import { GetUser } from "./contexts/identity/application/queries/get-user.query.ts";
 import { ListUsers } from "./contexts/identity/application/queries/list-users.query.ts";
 import { createUsersRouter } from "./contexts/identity/presentation/routes/users.routes.ts";
@@ -171,7 +172,11 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     currentUserId: (res) => authenticatedUser(res).publicId,
     listUsers: new ListUsers({ users }),
     getUser: new GetUser({ users }),
-    changeUserStatus: new ChangeUserStatus({ users, roles }),
+    changeUserStatus: new ChangeUserStatus({
+      users,
+      roles,
+      reenableAccount: reenableAccount({ identity, onError: logSyncFailure }),
+    }),
     updateUserProfile,
     createUserAsAdmin: new CreateUserAsAdmin({ users, roles, identity, getUserAccess, claims }),
   });

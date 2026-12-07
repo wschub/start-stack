@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { ListQuery } from "../../../src/lib/pagination.ts";
 import { User } from "../../../src/data/models/user.entity.ts";
+import { createIdentitySync } from "../../../src/services/identity-sync.service.ts";
 import { createRolesService } from "../../../src/services/roles.service.ts";
 import { createUsersService } from "../../../src/services/users.service.ts";
 import { InMemoryUserRepository } from "../../helpers/fakes.ts";
 import { InMemoryRoleRepository, SUPER_ADMIN_ID, testRegistry } from "../../helpers/role-fakes.ts";
+import { FakeIdentityProvider } from "../../helpers/session-fakes.ts";
 
 const NOW = new Date("2026-12-01T10:00:00Z");
 const query = (overrides: Partial<ListQuery> = {}): ListQuery => ({
@@ -148,5 +150,70 @@ describe("usersService.changeStatus", () => {
     await expect(
       service.changeStatus({ actorPublicId: "x", userPublicId: "y", status: "ACTIVE" }),
     ).rejects.toMatchObject({ code: "USER_NOT_FOUND" });
+  });
+});
+
+describe("usersService.changeStatus: reparar una cuenta activa en la base y deshabilitada en Firebase", () => {
+  let identity: FakeIdentityProvider;
+  let service: ReturnType<typeof createUsersService>;
+  let users: InMemoryUserRepository;
+  let root: User;
+  let ana: User;
+
+  beforeEach(async () => {
+    users = new InMemoryUserRepository();
+    const roles = new InMemoryRoleRepository(users);
+    identity = new FakeIdentityProvider();
+    service = createUsersService({
+      users,
+      roles: createRolesService({ roles, users, registry: testRegistry() }),
+      accounts: createIdentitySync({ users, roles, identity, onError: () => {} }),
+    });
+    const newUser = async (name: string) => {
+      identity.addAccount(`uid-${name}`, `${name}@example.com`);
+      const user = User.create({
+        email: `${name}@example.com`,
+        firebaseUid: `uid-${name}`,
+        authProvider: "password",
+        firstName: "Ana",
+        lastName: "Gómez",
+      });
+      await users.add(user);
+      return user;
+    };
+    root = await newUser("root");
+    ana = await newUser("ana");
+    await roles.setUserRoles(root.publicId, [SUPER_ADMIN_ID]);
+  });
+
+  const activate = (actor: User, target: User) =>
+    service.changeStatus({
+      actorPublicId: actor.publicId,
+      userPublicId: target.publicId,
+      status: "ACTIVE",
+    });
+
+  it("pedir ACTIVE la vuelve a habilitar, sin tocar el usuario local", async () => {
+    await identity.setDisabled("uid-ana", true);
+
+    await activate(root, ana);
+
+    expect(identity.accounts.get("uid-ana")?.disabled).toBe(false);
+    expect((await users.findByPublicId(ana.publicId))?.updatedAt).toEqual(ana.updatedAt);
+  });
+
+  it("nadie rehabilita su propia cuenta", async () => {
+    await identity.setDisabled("uid-ana", true);
+
+    await activate(ana, ana);
+
+    expect(identity.accounts.get("uid-ana")?.disabled).toBe(true);
+  });
+
+  it("solo un superadministrador rehabilita a otro", async () => {
+    await identity.setDisabled("uid-root", true);
+
+    await expect(activate(ana, root)).rejects.toMatchObject({ code: "SUPER_ADMIN_REQUIRED" });
+    expect(identity.accounts.get("uid-root")?.disabled).toBe(true);
   });
 });

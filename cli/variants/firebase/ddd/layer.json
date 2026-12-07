@@ -19,6 +19,7 @@
     "src/composition.ts": "03692205b73119c6252b9c8a92c2d14282e3c29cb0beb0d86836c1b1603ba890",
     "src/config/env.ts": "27ffa92b2b2ce099f1f79f7b3d5887106ab788852e7606b1243447f9be60909b",
     "src/contexts/identity/application/commands/assign-user-roles.command.ts": "2a95b44a20e78448fe2ae2b017aba049a9356e5633a1017e77b0ab7b71c23a09",
+    "src/contexts/identity/application/commands/change-user-status.command.ts": "b1159dcb15a9049516c74709867ea971862ed7e03ca81bedf68143605cbd1e6f",
     "src/contexts/identity/application/commands/create-super-admin.command.ts": "1cb7daebae33b8db2272739cafcde00d196ffb824b9a76243a7d0e7c029868ab",
     "src/contexts/identity/application/commands/create-user-as-admin.command.ts": "67994a5b8cca34617500b2a599e324e2f9027aa5d6100b64c968423a6288c57f",
     "src/contexts/identity/application/commands/delete-role.command.ts": "f54c3f63c5a4c4546ab45b43caa84cb1a2c42d9eb23bce635fb8ed7a2ace7c03",
@@ -84,6 +85,7 @@
     "src/contexts/identity/presentation/middlewares/identity-errors.ts",
     "tests/acceptance/startup.test.ts",
     "tests/unit/contexts/identity/application/commands/claims-propagation.test.ts",
+    "tests/unit/contexts/identity/application/commands/reenable-account.test.ts",
     "tests/unit/contexts/identity/application/services/sync-role-claims.test.ts",
     "tests/unit/contexts/identity/infrastructure/identity/firebase-identity-provider.test.ts"
   ],

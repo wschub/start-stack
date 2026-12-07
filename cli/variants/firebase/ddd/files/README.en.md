@@ -287,6 +287,10 @@ disabled or sessions revoked in Firebase stay valid for up to 1 h; deactivating 
    and when a role is renamed or deleted), with limited concurrency and failures logged, never rolled back.
 5. **Status.** Setting a user to `INACTIVE` disables their Firebase account and revokes their refresh tokens;
    reactivating enables it again. The database already blocks them even if Firebase is down.
+   If the database says `ACTIVE` and the account stayed disabled in Firebase (reactivation failed, or it was done in
+   the console), sending `PATCH /users/:id/status` with `ACTIVE` again enables it. Nobody can do it on their own
+   account, and only a super administrator can re-enable another one. Note: a bulk activation also re-enables
+   accounts that someone disabled on purpose in the console.
 
 **For the front end:**
 

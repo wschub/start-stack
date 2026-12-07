@@ -1,5 +1,5 @@
 import { AppError } from "../../../../shared/errors/app-error.ts";
-import type { UserStatus } from "../../domain/entities/user.entity.ts";
+import type { User, UserStatus } from "../../domain/entities/user.entity.ts";
 import type { UserRepository } from "../../domain/repositories/user.repository.ts";
 import type { AccountStatusSync } from "../ports/account-status-sync.ts";
 import type { UserStatusGuard } from "../ports/user-status-guard.ts";
@@ -34,7 +34,10 @@ export class ChangeUserStatus {
   async execute(input: ChangeUserStatusInput): Promise<PublicUser> {
     const user = await this.users.findByPublicId(input.userPublicId);
     if (!user) throw new AppError("not_found", { code: "USER_NOT_FOUND" });
-    if (user.status === input.status) return toPublicUser(user);
+    if (user.status === input.status) {
+      if (input.status === "ACTIVE") await this.repairAccess(input.actorPublicId, user);
+      return toPublicUser(user);
+    }
 
     // Nadie se desactiva a sí mismo: así quien administra nunca se queda fuera por error.
     if (input.status === "INACTIVE" && input.actorPublicId === user.publicId) {
@@ -46,5 +49,16 @@ export class ChangeUserStatus {
     await this.users.update(updated);
     await this.accounts?.statusChanged(updated);
     return toPublicUser(updated);
+  }
+
+  /**
+   * La base ya dice ACTIVE, pero la cuenta de Firebase puede haber quedado deshabilitada (falló la
+   * reactivación, o se hizo en la consola): pedir ACTIVE otra vez la habilita. Como devuelve el acceso, se
+   * protege igual que activar, y nadie se rehabilita a sí mismo con un token que aún no ha caducado.
+   */
+  private async repairAccess(actorPublicId: string, user: User): Promise<void> {
+    if (actorPublicId === user.publicId) return;
+    await this.guard?.assertCanChangeStatus(actorPublicId, user.publicId);
+    await this.accounts?.statusChanged(user);
   }
 }
