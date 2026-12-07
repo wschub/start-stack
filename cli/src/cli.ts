@@ -132,7 +132,7 @@ function nextSteps(
   name: string,
   guide: string,
   result: PostResult,
-  { frontend, auth }: ProjectOptions,
+  { frontend, auth, docker }: ProjectOptions,
 ): string {
   const lines = [`cd ${name}`];
   if (auth === "firebase") {
@@ -157,6 +157,13 @@ function nextSteps(
     lines.push(
       "(cd backend && npm run dev)",
       `(cd ${web.folder} && npm run dev)   # in another terminal`,
+      ...(docker
+        ? [
+            "",
+            "Or run the API in a container instead:",
+            "docker compose --env-file backend/.env --profile app up --build",
+          ]
+        : []),
       "",
       "Then open http://localhost:3000/health/ready and http://localhost:" + web.port,
       `First entity: backend/${guide}`,

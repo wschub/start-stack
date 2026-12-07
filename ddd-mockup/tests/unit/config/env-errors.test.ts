@@ -41,3 +41,17 @@ describe("atribución de errores en las duraciones", () => {
     ]);
   });
 });
+
+describe("cómo arreglar la falta del secreto con docker compose", () => {
+  it("sin JWT_ACCESS_SECRET, el mensaje dice con qué --env-file levantar la API", () => {
+    expect(() => loadEnv({ ...valid, JWT_ACCESS_SECRET: "" })).toThrow(
+      "docker compose --env-file backend/.env --profile app up --build",
+    );
+  });
+
+  it("si falla otra variable, no habla de --env-file", () => {
+    expect(() => loadEnv({ ...valid, ACCESS_TOKEN_EXPIRATION_TIME: "abc" })).toThrow(
+      /^(?!.*--env-file).*ACCESS_TOKEN_EXPIRATION_TIME/,
+    );
+  });
+});

@@ -348,6 +348,27 @@ export function composeMonorepo(
     );
   }
 
+  // Los comandos de Docker del backend se lanzan desde la raíz, y compose no lee solo backend/.env.
+  for (const [file, note] of [
+    [
+      "README.md",
+      "Ejecuta estos comandos desde la raíz del repositorio: el `.env` de la API vive en `backend/`.",
+    ],
+    [
+      "README.en.md",
+      "Run these commands from the repository root: the API's `.env` lives in `backend/`.",
+    ],
+  ] as const) {
+    edit(out, `${BACKEND_FOLDER}/${file}`, (text) =>
+      text
+        .replace("## Docker\n\n", `## Docker\n\n${note}\n\n`)
+        .replaceAll(
+          "docker compose --profile app",
+          `docker compose --env-file ${BACKEND_FOLDER}/.env --profile app`,
+        ),
+    );
+  }
+
   const compose = backend.get("docker-compose.yml")?.toString("utf8");
   if (compose === undefined)
     throw new UserError("The template changed: docker-compose.yml is missing.");

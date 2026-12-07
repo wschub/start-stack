@@ -20,6 +20,24 @@ const create = (name: string, ...flags: string[]) =>
   );
 
 describe("create --frontend react-vite", () => {
+  it.each([
+    ["con frontend", ["--frontend", "react-vite"], true],
+    ["con frontend y sin Docker", ["--frontend", "react-vite", "--no-docker"], false],
+    ["sin frontend", [], false],
+  ])("los siguientes pasos %s muestran el up con --env-file: %#", async (_case, flags, shown) => {
+    const ui = new FakeUi();
+    const code = await main(
+      ["create", "shop", "-y", "--no-install", "--no-database", "--no-git", ...flags],
+      dependencies({ cwd, ui, runner: new FakeRunner() }),
+    );
+
+    expect(code, ui.lines.join("\n")).toBe(0);
+    const steps = ui.lines.find((line) => line.startsWith("note:Next steps:")) ?? "";
+    expect(steps.includes("docker compose --env-file backend/.env --profile app up --build")).toBe(
+      shown,
+    );
+  });
+
   it("escribe backend/ y frontend/ con el manifiesto en la raíz", async () => {
     expect(await create("shop", "--frontend", "react-vite")).toBe(0);
 
