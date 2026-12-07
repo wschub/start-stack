@@ -61,6 +61,12 @@ describe.each(["hexagonal", "mvc"] as Architecture[])(
 
       await doctor(project);
 
+      // El .env vive en backend/: los comandos de compose de la raíz no deben exigirlo para interpolar.
+      const compose = await processRunner.run("docker", ["compose", "config", "--quiet"], {
+        cwd: project,
+      });
+      expect(compose.code, compose.output).toBe(0);
+
       const backend = await runVerify(join(project, "backend"));
       expect(backend.code, backend.output.split("\n").slice(-40).join("\n")).toBe(0);
       expect(backend.output).toMatch(/Tests\s+\d+ passed/);

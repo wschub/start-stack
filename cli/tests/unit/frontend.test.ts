@@ -186,6 +186,15 @@ describe.each(ARCHITECTURES)("proyecto con frontend: %s", (architecture) => {
     expect(compose).toContain("docker compose --env-file backend/.env --profile app");
   });
 
+  // compose interpola el archivo entero en todos los comandos: un `${VAR:?}` hace fallar hasta `down` cuando
+  // el .env no está en la raíz. La API ya se niega a arrancar sin el secreto.
+  it("el compose de la raíz no exige variables al interpolar (down y ps funcionan sin --env-file)", () => {
+    const compose = text(tree, "docker-compose.yml");
+
+    expect(compose).not.toContain(":?");
+    expect(compose).toContain("JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}");
+  });
+
   it("la CI de la raíz usa working-directory para el backend y añade el trabajo del frontend", () => {
     const ci = text(tree, ".github/workflows/ci.yml");
 

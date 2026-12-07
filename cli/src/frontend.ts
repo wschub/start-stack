@@ -356,10 +356,18 @@ export function composeMonorepo(
     Buffer.from(
       compose
         .replaceAll("      context: .\n", `      context: ./${BACKEND_FOLDER}\n`)
-        // El .env vive en backend/: compose solo lee el de la carpeta del proyecto.
+        // El .env vive en backend/ y compose interpola el archivo entero en todos los comandos: con `:?`
+        // fallarían hasta `down` y `ps` sin --env-file. La API ya se niega a arrancar sin el secreto.
         .replace(
-          "define JWT_ACCESS_SECRET en el archivo .env",
-          `define JWT_ACCESS_SECRET en backend/.env (docker compose --env-file ${BACKEND_FOLDER}/.env --profile app)`,
+          /^( +)JWT_ACCESS_SECRET: \$\{JWT_ACCESS_SECRET:\?[^}]*\}$/m,
+          (_line, indent: string) =>
+            [
+              `# Sale de ${BACKEND_FOLDER}/.env: docker compose --env-file ${BACKEND_FOLDER}/.env --profile app up --build`,
+              "# Sin él la API no arranca. No se exige aquí para que down y ps funcionen sin --env-file.",
+              "JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}",
+            ]
+              .map((line) => `${indent}${line}`)
+              .join("\n"),
         ),
     ),
   );
