@@ -1,6 +1,6 @@
 import { Router } from "express";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app.ts";
 import { AuthenticateUser } from "../../src/contexts/identity/application/commands/authenticate-user.command.ts";
 import { ChangePassword } from "../../src/contexts/identity/application/commands/change-password.command.ts";
@@ -39,6 +39,19 @@ const tokenOptions = {
   ttlSeconds: 3600,
 };
 
+// Reloj de las pruebas. El del sistema se pone 8 días por delante (más de lo que dura un refresh): una pieza
+// que no reciba `now` falla siempre, y no a partir de cierto día.
+const TEST_START = new Date("2026-12-01T10:00:00Z");
+const SYSTEM_TIME = new Date(TEST_START.getTime() + 8 * 24 * 3600 * 1000);
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(SYSTEM_TIME);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 function build(options: { publicRegistration?: boolean; limits?: Partial<AuthRateLimits> } = {}) {
   const tokens = new InMemoryRefreshTokenRepository();
   // Como en la app: guardar el usuario publica `user.password_changed` y su manejador revoca las sesiones.
@@ -48,7 +61,7 @@ function build(options: { publicRegistration?: boolean; limits?: Partial<AuthRat
   const hasher = new FakePasswordHasher();
   // Reloj de las pruebas: los tokens llevan `iat` en segundos, así que «antes» y «después» del cambio
   // de contraseña se separan avanzando el reloj, sin esperar de verdad.
-  const clock = { now: new Date("2026-12-01T10:00:00Z") };
+  const clock = { now: TEST_START };
   const now = () => clock.now;
   const accessTokens = new JoseAccessTokenService({ ...tokenOptions, now });
   const issueSession = new IssueSession({
@@ -76,7 +89,7 @@ function build(options: { publicRegistration?: boolean; limits?: Partial<AuthRat
     rateLimits: { ...DEFAULT_AUTH_RATE_LIMITS, ...options.limits },
   });
   const sessionRouter = createSessionRouter({
-    refreshSession: new RefreshSession({ tokens, users, issueSession }),
+    refreshSession: new RefreshSession({ tokens, users, issueSession, now }),
     revokeSession: new RevokeSession({ tokens }),
     refreshCookie,
     allowedOrigins: [ORIGIN],
