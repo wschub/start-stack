@@ -1,5 +1,4 @@
 import type { ApiClient, TokenSource } from "@/lib/api/client";
-import type { LoginResponse } from "@/lib/api/types";
 
 export interface Credentials {
   email: string;
@@ -38,7 +37,7 @@ export interface AuthCapabilities {
 export interface AuthProvider extends TokenSource {
   readonly capabilities: AuthCapabilities;
   /** Abre la sesión. */
-  login(credentials: Credentials): Promise<LoginResponse>;
+  login(credentials: Credentials): Promise<unknown>;
   /** Cierra la sesión (en el servidor y en este navegador). Nunca falla: la sesión local se descarta siempre. */
   logout(): Promise<void>;
   /** Crea la cuenta sin abrir sesión. */

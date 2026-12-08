@@ -207,3 +207,20 @@ describe("cuando la sesión termina, el proveedor se entera", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
   });
 });
+
+describe("cuenta del proveedor sin usuario en la API", () => {
+  it("al entrar se explica que falta completar el registro", async () => {
+    server.use(
+      http.get(`${API}/auth/me`, () =>
+        HttpResponse.json({ status: 401, code: "USER_NOT_REGISTERED" }, { status: 401 }),
+      ),
+    );
+    renderApp("/login");
+
+    await userEvent.type(await screen.findByLabelText("Correo electrónico"), ADMIN.email);
+    await userEvent.type(screen.getByLabelText("Contraseña"), ADMIN.password);
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("todavía no está registrada");
+  });
+});

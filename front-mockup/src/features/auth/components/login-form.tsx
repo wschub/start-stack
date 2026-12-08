@@ -31,6 +31,7 @@ function messageKey(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "INVALID_CREDENTIALS") return "auth.errors.invalidCredentials";
     if (error.code === "ACCOUNT_INACTIVE") return "auth.errors.accountInactive";
+    if (error.code === "USER_NOT_REGISTERED") return "auth.errors.notRegistered";
     if (error.status === 429) return "auth.errors.tooManyAttempts";
     if (error.code === "NETWORK_ERROR") return "auth.errors.network";
   }
