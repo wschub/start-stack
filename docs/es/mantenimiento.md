@@ -34,6 +34,16 @@ y cuándo quitarlo.
   cuatro proyectos, ejecutar `npm install`, comprobar `npm ls mysql2` y `npm audit --omit=dev --audit-level=high`, y
   refrescar la capa firebase (`npm run derive-variant` en `cli/`).
 
+## La capa firebase del frontend
+
+- **Qué es:** `cli/variants/firebase/front-react-vite`, la diferencia entre el frontend generado y el que usa Firebase.
+  Guarda huellas de `package.json`, `package-lock.json`, los README, `.env.example`, `create-auth-provider.ts` y
+  `tests/setup.ts`: si cambia cualquiera en `front-mockup` (también con Dependabot), las pruebas del CLI fallan.
+- **Derivarla de nuevo:** generar el frontend en una carpeta con git, aplicar los cambios de Firebase (se pueden copiar
+  de `files/`) y ejecutar en `cli/` `node scripts/derive-variant.ts --from <carpeta> --frontend react-vite`.
+- **`overrides` de `@grpc/grpc-js`:** el paquete `firebase` trae Firestore, que fija `~1.9.0`, con avisos de seguridad.
+  El frontend no usa Firestore. Quitarlo cuando `@firebase/firestore` pida `>= 1.14`.
+
 ## Dependabot ignora las versiones mayores de `typescript`
 
 - **Qué arregla:** `typescript-eslint` (8.74.0, la última a 2 de diciembre de 2026) exige `typescript` `>=4.8.4 <6.1.0`.

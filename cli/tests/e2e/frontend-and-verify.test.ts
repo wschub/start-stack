@@ -3,9 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.ts";
+import { readFrontendTemplate, renderFrontend } from "../../src/frontend.ts";
+import { writeTree } from "../../src/generate.ts";
 import { findFreePort } from "../../src/ports.ts";
 import { type Architecture } from "../../src/registry.ts";
 import { processRunner } from "../../src/runner.ts";
+import { applyFrontendVariant } from "../../src/variants/layer.ts";
 import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
 import { runVerify } from "./verify.ts";
 
@@ -178,3 +181,24 @@ describe.each(["ddd", "clean"] as Architecture[])(
     });
   },
 );
+
+// `create` todavía no ofrece frontend con Firebase, así que la capa se aplica aquí.
+describe("el frontend con la capa firebase", () => {
+  it("se instala y pasa su verify, con las pruebas del adaptador", async () => {
+    const dir = join(workspace, "e2e-front-firebase");
+    const layered = applyFrontendVariant(
+      readFrontendTemplate("react-vite"),
+      "firebase",
+      "react-vite",
+    );
+    writeTree(dir, renderFrontend(layered, { name: "e2e-web", mockup: "front-mockup" }));
+
+    const install = await processRunner.run("npm", ["ci"], { cwd: dir });
+    expect(install.code, install.output).toBe(0);
+    const verify = await runVerify(dir);
+
+    expect(verify.code, verify.output.split("\n").slice(-40).join("\n")).toBe(0);
+    expect(existsSync(join(dir, "tests/firebase/session.test.ts"))).toBe(true);
+    expect(verify.output).toMatch(/Tests\s+\d+ passed/);
+  }, 600_000);
+});
