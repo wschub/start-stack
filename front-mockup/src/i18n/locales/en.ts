@@ -287,6 +287,7 @@ export const en = {
     forgot: {
       title: "Recover your password",
       description: "Tell us your email and how you want to receive the recovery instructions.",
+      descriptionLink: "Enter your email and we will send you a link.",
       email: "Email",
       method: "How do you want to receive it?",
       link: "A link",

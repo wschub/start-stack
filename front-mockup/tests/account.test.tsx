@@ -335,7 +335,6 @@ describe("cambio de contraseña", () => {
   it("un 401 PASSWORD_CHANGED (la contraseña cambió en otra pestaña) se resuelve con el refresh normal", async () => {
     const { services } = renderApp("/", { signedInAs: ADMIN });
     await screen.findByRole("heading", { name: "Panel" });
-    const old = services.auth.getAccessToken();
     // Otra pestaña cambia la contraseña: el token de ésta queda obsoleto, pero la cookie compartida vale.
     const other = renderApp("/profile", { signedInAs: ADMIN });
     await screen.findByText("Tus datos");
@@ -344,7 +343,6 @@ describe("cambio de contraseña", () => {
     other.unmount();
     const refreshes = backend.state.refreshCalls;
 
-    services.auth.adoptAccessToken(old ?? "");
     const me = await services.api.request<{ user: { email: string } }>("/auth/me");
 
     expect(me.user.email).toBe(ADMIN.email);

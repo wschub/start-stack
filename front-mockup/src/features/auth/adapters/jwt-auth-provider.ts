@@ -1,14 +1,9 @@
 import { ApiError, networkError, toApiError } from "@/lib/api/errors";
 import type { LoginResponse, RefreshResponse } from "@/lib/api/types";
-import type { AuthProvider, Credentials } from "../auth-provider";
+import type { AuthProvider, AuthProviderOptions, Credentials } from "../auth-provider";
 
 /** Cabecera que exige el backend en /auth/refresh y /auth/logout (defensa CSRF); vale cualquier valor. */
 export const CSRF_HEADER = "X-CSRF-Protection";
-
-export interface JwtAuthOptions {
-  baseUrl: string;
-  fetch?: typeof fetch;
-}
 
 /**
  * Adaptador JWT del backend (las cuatro arquitecturas exponen las mismas rutas):
@@ -16,12 +11,13 @@ export interface JwtAuthOptions {
  * - `POST /auth/login` → `{ accessToken, user }` y la cookie `refresh_token`.
  * - `POST /auth/refresh` y `POST /auth/logout`: se autentican con esa cookie (`HttpOnly`, `Path=/auth`,
  *   por eso `credentials: "include"`) y exigen la cabecera `X-CSRF-Protection`.
+ * - El registro, la recuperación y el cambio de contraseña son rutas de la API.
  *
  * El access token vive solo en memoria (nunca en localStorage). La renovación es *single-flight*:
  * las llamadas simultáneas comparten una sola petición, porque el refresh token rota en cada uso y
  * una segunda petición con la cookie vieja se tomaría por reutilización.
  */
-export function createJwtAuthProvider(options: JwtAuthOptions): AuthProvider {
+export function createJwtAuthProvider(options: AuthProviderOptions): AuthProvider {
   const doFetch = options.fetch ?? ((...args) => fetch(...args));
   let accessToken: string | null = null;
   let inflight: Promise<string | null> | null = null;
@@ -57,11 +53,33 @@ export function createJwtAuthProvider(options: JwtAuthOptions): AuthProvider {
   }
 
   return {
-    getAccessToken: () => accessToken,
+    capabilities: { resetByCode: true, resetsPasswordItself: false },
 
-    adoptAccessToken(token: string) {
-      accessToken = token;
+    getAccessToken: () => Promise.resolve(accessToken),
+
+    async register(account) {
+      await options.api().request("/auth/register", { method: "POST", body: account });
     },
+
+    requestPasswordReset: (body) =>
+      options.api().request<void>("/auth/password/forgot", { method: "POST", body }),
+
+    resetPassword: (body) =>
+      options.api().request<void>("/auth/password/reset", { method: "POST", body }),
+
+    // El servidor cierra las demás sesiones y devuelve una nueva para este dispositivo (la cookie de
+    // refresh la gestiona el navegador).
+    async changePassword(body) {
+      const session = await options
+        .api()
+        .request<RefreshResponse>("/auth/password/change", { method: "POST", body });
+      accessToken = session.accessToken;
+    },
+
+    // La sesión de aquí es la memoria y una cookie `HttpOnly` que la API ya no admite: no hay nada que borrar,
+    // y cada pestaña se entera al pedir algo.
+    endSession: () => undefined,
+    onSessionEnded: () => undefined,
 
     refresh() {
       inflight ??= renew().finally(() => {

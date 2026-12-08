@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { z } from "zod";
-import { useServices } from "@/app/hooks";
+import { useAuth, useServices } from "@/app/hooks";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -39,6 +39,7 @@ interface Values {
 export function ForgotForm() {
   const { t } = useTranslation();
   const services = useServices();
+  const { resetByCode } = useAuth().capabilities;
   const [failure, setFailure] = useState<string | null>(null);
   const [sent, setSent] = useState<ResetMethod | null>(null);
   const [showReset, setShowReset] = useState(false);
@@ -75,7 +76,9 @@ export function ForgotForm() {
       <Card>
         <CardHeader>
           <CardTitle>{t("account.forgot.title")}</CardTitle>
-          <CardDescription>{t("account.forgot.description")}</CardDescription>
+          <CardDescription>
+            {resetByCode ? t("account.forgot.description") : t("account.forgot.descriptionLink")}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {sent ? (
@@ -98,27 +101,29 @@ export function ForgotForm() {
                     </FormItem>
                   )}
                 />
-                <FormField
-                  control={form.control}
-                  name="method"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t("account.forgot.method")}</FormLabel>
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        <FormControl>
-                          <SelectTrigger className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="link">{t("account.forgot.link")}</SelectItem>
-                          <SelectItem value="code">{t("account.forgot.code")}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {resetByCode ? (
+                  <FormField
+                    control={form.control}
+                    name="method"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t("account.forgot.method")}</FormLabel>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <FormControl>
+                            <SelectTrigger className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="link">{t("account.forgot.link")}</SelectItem>
+                            <SelectItem value="code">{t("account.forgot.code")}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ) : null}
                 {failure ? (
                   <p role="alert" className="text-destructive text-sm">
                     {failure}
@@ -127,7 +132,7 @@ export function ForgotForm() {
                 <Button type="submit" disabled={form.formState.isSubmitting}>
                   {form.formState.isSubmitting ? t("common.loading") : t("account.forgot.submit")}
                 </Button>
-                {!showReset ? (
+                {resetByCode && !showReset ? (
                   <Button type="button" variant="link" onClick={() => setShowReset(true)}>
                     {t("account.forgot.haveCode")}
                   </Button>

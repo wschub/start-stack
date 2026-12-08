@@ -1,0 +1,5 @@
+import { createJwtAuthProvider } from "./adapters/jwt-auth-provider";
+import type { AuthProviderFactory } from "./auth-provider";
+
+/** El proveedor de identidad de la aplicación. Es el único sitio que elige uno. */
+export const createAuthProvider: AuthProviderFactory = createJwtAuthProvider;
