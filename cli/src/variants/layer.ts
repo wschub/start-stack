@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { UserError } from "../errors.ts";
+import type { Frontend } from "../frontend.ts";
 import type { Architecture } from "../registry.ts";
 import { CLI_ROOT, type Tree } from "../template.ts";
 
@@ -15,7 +16,9 @@ export type VariantId = "firebase";
 
 export interface LayerManifest {
   variant: VariantId;
-  architecture: Architecture;
+  /** La plantilla sobre la que va: la de una arquitectura del backend o la de un frontend. */
+  architecture?: Architecture;
+  frontend?: Exclude<Frontend, "none">;
   /** Ruta de la plantilla → sha256 de su contenido en la maqueta (la base de la deriva). */
   replaced: Record<string, string>;
   added: string[];
@@ -35,8 +38,11 @@ export function hashOf(content: Buffer): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
-export function layerDirectory(variant: VariantId, architecture: Architecture): string {
-  return join(CLI_ROOT, "variants", variant, architecture);
+/** Nombre de la carpeta de una capa: la arquitectura, o `front-<frontend>`. */
+export type LayerTarget = Architecture | `front-${Exclude<Frontend, "none">}`;
+
+export function layerDirectory(variant: VariantId, target: LayerTarget): string {
+  return join(CLI_ROOT, "variants", variant, target);
 }
 
 function walk(dir: string, root: string, tree: Tree): void {
@@ -48,8 +54,8 @@ function walk(dir: string, root: string, tree: Tree): void {
 }
 
 /** Lee la capa de una variante, o undefined si esa arquitectura todavía no la tiene. */
-export function readLayer(variant: VariantId, architecture: Architecture): Layer | undefined {
-  const dir = layerDirectory(variant, architecture);
+export function readLayer(variant: VariantId, target: LayerTarget): Layer | undefined {
+  const dir = layerDirectory(variant, target);
   if (!existsSync(join(dir, LAYER_MANIFEST))) return undefined;
   const manifest = JSON.parse(readFileSync(join(dir, LAYER_MANIFEST), "utf8")) as LayerManifest;
   const files: Tree = new Map();
@@ -93,7 +99,8 @@ export function applyLayer(template: Tree, layer: Layer): Tree {
   }
   if (problems.length > 0) {
     throw new UserError(
-      `The ${manifest.variant} layer for ${manifest.architecture} is out of date with its template:\n` +
+      `The ${manifest.variant} layer for ${manifest.architecture ?? `front-${manifest.frontend}`} ` +
+        "is out of date with its template:\n" +
         problems.map((problem) => `  - ${problem}`).join("\n") +
         `\nDerive it again from a generated project (npm run derive-variant).`,
     );
@@ -114,5 +121,16 @@ export function applyVariant(template: Tree, variant: VariantId, architecture: A
   if (!layer) {
     throw new UserError(`The ${variant} variant is not available for "${architecture}" yet.`);
   }
+  return applyLayer(template, layer);
+}
+
+/** Igual, sobre la plantilla de un frontend. */
+export function applyFrontendVariant(
+  template: Tree,
+  variant: VariantId,
+  frontend: Exclude<Frontend, "none">,
+): Tree {
+  const layer = readLayer(variant, `front-${frontend}`);
+  if (!layer) throw new UserError(`The ${variant} variant is not available for "${frontend}" yet.`);
   return applyLayer(template, layer);
 }

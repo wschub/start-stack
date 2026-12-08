@@ -1,4 +1,5 @@
 import { UserError } from "../errors.ts";
+import { type Frontend, FRONTEND_INFO, renderFrontend } from "../frontend.ts";
 import { identifierReplacements, renderProject } from "../generate.ts";
 import type { Architecture } from "../registry.ts";
 import type { Tree } from "../template.ts";
@@ -55,26 +56,20 @@ function unrender(
   return Buffer.from(text);
 }
 
-/**
- * Deriva la capa de una variante por diferencia: genera el proyecto `jwt` con los mismos valores y lo
- * compara con el proyecto de prueba. Lo que difiere es la capa.
- */
-export function deriveLayer(input: DeriveInput): Layer {
-  const { variantTree, architecture, template } = input;
+type Difference = Pick<Layer["manifest"], "replaced" | "added" | "deleted"> & { files: Tree };
+
+/** Lo que el proyecto de prueba tiene distinto del generado sin variante. */
+function difference(
+  variantTree: Tree,
+  base: Tree,
+  template: Tree,
+  unrenderFile: (path: string, content: Buffer, templateContent: Buffer | undefined) => Buffer,
+): Difference {
   if (!variantTree.has("package.json")) {
     throw new UserError(
       "The project to derive from has no package.json: is it a generated project?",
     );
   }
-  const base = renderProject(template, {
-    name: input.name,
-    architecture,
-    docker: true,
-    dbPort: input.dbPort,
-    cliVersion: input.cliVersion,
-    jwtSecret: "x",
-  });
-
   const replaced: Record<string, string> = {};
   const added: string[] = [];
   const deleted: string[] = [];
@@ -85,7 +80,7 @@ export function deriveLayer(input: DeriveInput): Layer {
     const before = base.get(path);
     if (before?.equals(content)) continue;
     const templateContent = template.get(path);
-    files.set(path, unrender(path, content, input, templateContent));
+    files.set(path, unrenderFile(path, content, templateContent));
     if (before) {
       if (!templateContent)
         throw new UserError(`${path} is not in the template: rename it by hand.`);
@@ -100,13 +95,60 @@ export function deriveLayer(input: DeriveInput): Layer {
   }
 
   return {
-    manifest: {
-      variant: input.variant ?? "firebase",
-      architecture,
-      replaced: Object.fromEntries(Object.entries(replaced).sort(([a], [b]) => a.localeCompare(b))),
-      added: added.sort(),
-      deleted: deleted.sort(),
-    },
+    replaced: Object.fromEntries(Object.entries(replaced).sort(([a], [b]) => a.localeCompare(b))),
+    added: added.sort(),
+    deleted: deleted.sort(),
     files,
   };
+}
+
+/**
+ * Deriva la capa de una variante por diferencia: genera el proyecto `jwt` con los mismos valores y lo
+ * compara con el proyecto de prueba. Lo que difiere es la capa.
+ */
+export function deriveLayer(input: DeriveInput): Layer {
+  const { variantTree, architecture, template } = input;
+  const base = renderProject(template, {
+    name: input.name,
+    architecture,
+    docker: true,
+    dbPort: input.dbPort,
+    cliVersion: input.cliVersion,
+    jwtSecret: "x",
+  });
+  const { files, ...changes } = difference(variantTree, base, template, (path, content, original) =>
+    unrender(path, content, input, original),
+  );
+  return { manifest: { variant: input.variant ?? "firebase", architecture, ...changes }, files };
+}
+
+export interface DeriveFrontendInput {
+  /** Archivos del frontend generado de prueba (ya con los cambios de la variante). */
+  variantTree: Tree;
+  frontend: Exclude<Frontend, "none">;
+  /** Nombre con el que se generó. */
+  name: string;
+  /** La plantilla de la maqueta del frontend. */
+  template: Tree;
+  variant?: VariantId;
+}
+
+/** Lo mismo sobre un frontend: al generar solo cambian el nombre y `prepare`. */
+export function deriveFrontendLayer(input: DeriveFrontendInput): Layer {
+  const { variantTree, frontend, name, template } = input;
+  const { mockup } = FRONTEND_INFO[frontend];
+  const base = renderFrontend(template, { name, mockup });
+  const { files, ...changes } = difference(variantTree, base, template, (path, content, original) => {
+    if (!isText(content)) return content;
+    // Como al generar: en el lockfile solo cambia el campo `name`.
+    const [from, to] =
+      path === "package-lock.json"
+        ? [`"name": "${name}"`, `"name": "${mockup}"`]
+        : [name, mockup];
+    let text = content.toString("utf8").split(from).join(to);
+    const prepare = original && /"prepare": "[^"]*"/.exec(original.toString("utf8"))?.[0];
+    if (path === "package.json" && prepare) text = text.replace(/"prepare": "[^"]*"/, prepare);
+    return Buffer.from(text);
+  });
+  return { manifest: { variant: input.variant ?? "firebase", frontend, ...changes }, files };
 }

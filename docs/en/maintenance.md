@@ -34,6 +34,17 @@ exists and when to drop it.
   projects, run `npm install`, check `npm ls mysql2` and `npm audit --omit=dev --audit-level=high`, and refresh the
   firebase layer (`npm run derive-variant` in `cli/`).
 
+## The frontend's firebase layer
+
+- **What it is:** `cli/variants/firebase/front-react-vite`, the difference between the generated frontend and the one
+  that uses Firebase. It keeps hashes of `package.json`, `package-lock.json`, the READMEs, `.env.example`,
+  `create-auth-provider.ts` and `tests/setup.ts`: if any of them changes in `front-mockup` (Dependabot included), the
+  CLI tests fail.
+- **Deriving it again:** generate the frontend into a folder with git, apply the Firebase changes (they can be copied
+  from `files/`) and run in `cli/` `node scripts/derive-variant.ts --from <folder> --frontend react-vite`.
+- **`@grpc/grpc-js` override:** the `firebase` package brings Firestore, which pins `~1.9.0`, with security advisories.
+  The frontend does not use Firestore. Remove it once `@firebase/firestore` asks for `>= 1.14`.
+
 ## Dependabot ignores `typescript` major versions
 
 - **What it fixes:** `typescript-eslint` (8.74.0, the latest as of 2 December 2026) requires `typescript` `>=4.8.4 <6.1.0`.
