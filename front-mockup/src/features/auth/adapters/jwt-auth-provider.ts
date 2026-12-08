@@ -17,7 +17,9 @@ export const CSRF_HEADER = "X-CSRF-Protection";
  * las llamadas simultáneas comparten una sola petición, porque el refresh token rota en cada uso y
  * una segunda petición con la cookie vieja se tomaría por reutilización.
  */
-export function createJwtAuthProvider(options: AuthProviderOptions): AuthProvider {
+export function createJwtAuthProvider(
+  options: AuthProviderOptions,
+): Omit<AuthProvider, "login"> & { login(credentials: Credentials): Promise<LoginResponse> } {
   const doFetch = options.fetch ?? ((...args) => fetch(...args));
   let accessToken: string | null = null;
   let inflight: Promise<string | null> | null = null;

@@ -11,6 +11,10 @@ export const en = {
   },
   theme: { toggle: "Change theme", light: "Light", dark: "Dark", system: "System" },
   language: { label: "Language", es: "Español", en: "English" },
+  setup: {
+    title: "Missing configuration",
+    description: "Set these variables in the frontend .env file and start it again:",
+  },
   auth: {
     login: {
       title: "Sign in to your account",
@@ -25,6 +29,7 @@ export const en = {
     },
     errors: {
       invalidCredentials: "Incorrect email or password.",
+      notRegistered: "This account is not registered in the application yet.",
       accountInactive: "This account is inactive. Contact an administrator.",
       tooManyAttempts: "Too many attempts. Try again in a few minutes.",
       network: "Could not reach the server. Check your connection and try again.",

@@ -15,6 +15,10 @@ export const es: Shape<typeof en> = {
   },
   theme: { toggle: "Cambiar tema", light: "Claro", dark: "Oscuro", system: "Sistema" },
   language: { label: "Idioma", es: "Español", en: "English" },
+  setup: {
+    title: "Falta configuración",
+    description: "Define estas variables en el archivo .env del frontend y vuelve a arrancarlo:",
+  },
   auth: {
     login: {
       title: "Inicia sesión en tu cuenta",
@@ -29,6 +33,7 @@ export const es: Shape<typeof en> = {
     },
     errors: {
       invalidCredentials: "Correo o contraseña incorrectos.",
+      notRegistered: "Esta cuenta todavía no está registrada en la aplicación.",
       accountInactive: "Esta cuenta está inactiva. Contacta con un administrador.",
       tooManyAttempts: "Demasiados intentos. Prueba de nuevo en unos minutos.",
       network: "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
