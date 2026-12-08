@@ -82,7 +82,12 @@ describe("las operaciones de cuenta pasan por el proveedor", () => {
       newPassword: "otra-clave-bastante-larga",
     });
 
-    await expect(services.auth.getAccessToken()).resolves.not.toBe(before);
+    const after = await services.auth.getAccessToken();
+    expect(after).toEqual(expect.any(String));
+    expect(after).not.toBe(before);
+    // Y es el bueno: la API lo acepta sin tener que renovar.
+    await services.api.request("/auth/me");
+    expect(backend.state.refreshCalls).toBe(0);
   });
 });
 
