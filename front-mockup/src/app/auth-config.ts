@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { FALLBACK_AUTH_CONFIG, type AuthConfig } from "@/lib/api/types";
-import { useApi } from "./hooks";
+import { useApi, useAuth } from "./hooks";
 
 /** Clave de caché de `GET /auth/config`: es pública, así que sobrevive al cierre de sesión. */
 export const AUTH_CONFIG_KEY = ["auth", "config"] as const;
@@ -20,6 +20,7 @@ export interface AuthConfigState {
  */
 export function useAuthConfig(): AuthConfigState {
   const api = useApi();
+  const { capabilities } = useAuth();
   const query = useQuery({
     queryKey: AUTH_CONFIG_KEY,
     queryFn: ({ signal }) => api.request<AuthConfig>("/auth/config", { signal }),
@@ -28,8 +29,11 @@ export function useAuthConfig(): AuthConfigState {
     retry: 1,
     retryDelay: 400,
   });
+  const config = query.data ?? FALLBACK_AUTH_CONFIG;
   return {
-    config: query.data ?? FALLBACK_AUTH_CONFIG,
+    // Sin respuesta de la API no se ofrece nada más que entrar, sea cual sea el proveedor.
+    config:
+      query.data && capabilities.resetsPasswordItself ? { ...config, passwordReset: true } : config,
     isLoading: query.isPending,
     failed: query.isError,
   };

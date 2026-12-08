@@ -1,8 +1,8 @@
 import { apiUrl } from "@/config";
-import { createJwtAuthProvider } from "@/features/auth/adapters/jwt-auth-provider";
-import type { AuthProvider } from "@/features/auth/auth-provider";
+import type { AuthProvider, AuthProviderFactory } from "@/features/auth/auth-provider";
+import { createAuthProvider } from "@/features/auth/create-auth-provider";
 import { createSessionStore, type SessionState } from "@/features/auth/session-store";
-import { refreshSession } from "@/features/auth/session-actions";
+import { endSession, refreshSession } from "@/features/auth/session-actions";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import type { StoreApi } from "zustand/vanilla";
 
@@ -13,17 +13,25 @@ export interface Services {
   session: StoreApi<SessionState>;
 }
 
-/** Compone los servicios con el adaptador JWT. Los tests pasan otro `fetch` o su propio `baseUrl`. */
-export function createServices(options: { baseUrl?: string; fetch?: typeof fetch } = {}): Services {
+/** Compone los servicios. Los tests pasan otro `fetch`, su propio `baseUrl` u otro proveedor. */
+export function createServices(
+  options: { baseUrl?: string; fetch?: typeof fetch; createAuth?: AuthProviderFactory } = {},
+): Services {
   const baseUrl = options.baseUrl ?? apiUrl();
   const session = createSessionStore();
-  const auth = createJwtAuthProvider({ baseUrl, fetch: options.fetch });
-  const services = { auth, session } as Services;
+  const services = { session } as Services;
+  const auth = (options.createAuth ?? createAuthProvider)({
+    baseUrl,
+    fetch: options.fetch,
+    api: () => services.api,
+  });
+  services.auth = auth;
+  auth.onSessionEnded(() => session.getState().clear());
   const api = createApiClient({
     baseUrl,
     tokens: auth,
     fetch: options.fetch,
-    onSessionExpired: () => session.getState().clear(),
+    onSessionExpired: () => endSession(services),
     // Un 403 puede significar que los permisos cambiaron desde que se leyó /auth/me.
     onForbidden: () => void refreshSession(services),
   });

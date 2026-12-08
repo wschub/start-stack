@@ -1,18 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { createServices } from "@/app/services";
 import { createJwtAuthProvider } from "@/features/auth/adapters/jwt-auth-provider";
+import type { AuthProviderOptions } from "@/features/auth/auth-provider";
 import { ADMIN, API, backend } from "../msw/backend";
 
-const provider = () => createJwtAuthProvider({ baseUrl: API });
+const api: AuthProviderOptions["api"] = () => createServices({ baseUrl: API }).api;
+const provider = () => createJwtAuthProvider({ baseUrl: API, api });
 
 describe("adaptador JWT", () => {
   it("login: deja el access token en memoria y devuelve el usuario", async () => {
     const auth = provider();
-    expect(auth.getAccessToken()).toBeNull();
+    await expect(auth.getAccessToken()).resolves.toBeNull();
 
     const response = await auth.login({ email: ADMIN.email, password: ADMIN.password });
 
     expect(response.user.email).toBe(ADMIN.email);
-    expect(auth.getAccessToken()).toBe(response.accessToken);
+    await expect(auth.getAccessToken()).resolves.toBe(response.accessToken);
   });
 
   it("login con credenciales malas: ApiError INVALID_CREDENTIALS y sin token", async () => {
@@ -22,7 +25,7 @@ describe("adaptador JWT", () => {
       status: 401,
       code: "INVALID_CREDENTIALS",
     });
-    expect(auth.getAccessToken()).toBeNull();
+    await expect(auth.getAccessToken()).resolves.toBeNull();
   });
 
   it("refresh y logout envían X-CSRF-Protection y credentials: include (la cookie HttpOnly)", async () => {
@@ -36,7 +39,7 @@ describe("adaptador JWT", () => {
       });
       return fetch(input, init);
     };
-    const auth = createJwtAuthProvider({ baseUrl: API, fetch: spy });
+    const auth = createJwtAuthProvider({ baseUrl: API, fetch: spy, api });
 
     await expect(auth.refresh()).resolves.toMatch(/^access-/);
     await auth.logout();
@@ -92,7 +95,7 @@ describe("adaptador JWT", () => {
 
     await auth.logout();
 
-    expect(auth.getAccessToken()).toBeNull();
+    await expect(auth.getAccessToken()).resolves.toBeNull();
     expect(backend.state.cookie).toBeNull();
     await expect(auth.refresh()).resolves.toBeNull();
   });

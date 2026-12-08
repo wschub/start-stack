@@ -4,8 +4,8 @@ import { serializeListParams, type ListParams, type Page } from "./list-params";
 
 /** Lo que el cliente necesita de la autenticación; la implementa un adaptador (p. ej. JWT). */
 export interface TokenSource {
-  /** El access token actual, si hay sesión. */
-  getAccessToken(): string | null;
+  /** El access token actual, si hay sesión. Asíncrono: un proveedor puede renovarlo antes de entregarlo. */
+  getAccessToken(): Promise<string | null>;
   /** Renueva la sesión y devuelve el nuevo access token, o `null` si ya no hay sesión. */
   refresh(): Promise<string | null>;
 }
@@ -63,7 +63,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   }
 
   async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
-    let token = options.tokens.getAccessToken();
+    let token = await options.tokens.getAccessToken();
     let response = await send(path, init, token);
 
     if (response.status === 401) {

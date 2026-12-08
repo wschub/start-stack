@@ -87,7 +87,8 @@ tests/             tests; tests/msw/backend.ts is the simulated API
 ## Session and permissions
 
 - `AuthProvider` (`features/auth/auth-provider.ts`) is the interface; today the JWT adapter implements it
-  (`adapters/jwt-auth-provider.ts`). When the app opens, the session is renewed silently using the cookie; if several
+  (`adapters/jwt-auth-provider.ts`), chosen in `features/auth/create-auth-provider.ts`; the screens look at its
+  capabilities, not at which one it is. When the app opens, the session is renewed silently using the cookie; if several
   requests get a 401 at once they share **a single** renewal (the refresh token rotates on every use).
 - The session (user, roles and permissions from `GET /auth/me`) lives in a Zustand store. `useCan()("users:read")`
   hides parts of the UI, and the `RequireAuth`, `RequirePermission` and `RequireRole` guards protect routes. A

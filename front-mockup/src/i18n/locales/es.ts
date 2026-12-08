@@ -291,6 +291,7 @@ export const es: Shape<typeof en> = {
     forgot: {
       title: "Recupera tu contraseña",
       description: "Escribe tu correo y cómo quieres recibir las instrucciones.",
+      descriptionLink: "Escribe tu correo y te enviaremos un enlace.",
       email: "Correo electrónico",
       method: "¿Cómo quieres recibirlas?",
       link: "Un enlace",

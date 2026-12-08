@@ -1,0 +1,204 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createServices } from "@/app/services";
+import { createJwtAuthProvider } from "@/features/auth/adapters/jwt-auth-provider";
+import type { AuthProvider, AuthProviderFactory } from "@/features/auth/auth-provider";
+import { login, refreshSession, restoreSession } from "@/features/auth/session-actions";
+import { i18n } from "@/i18n";
+import { createApiClient } from "@/lib/api/client";
+import { ADMIN, API, backend } from "./msw/backend";
+import { server } from "./setup";
+import { renderApp } from "./test-utils";
+
+/**
+ * Los enganches por los que otro proveedor de identidad (p. ej. Firebase) entra en la aplicación sin tocar
+ * pantallas: aquí se hace pasar por él el adaptador JWT con algunas piezas cambiadas.
+ */
+const providerWith =
+  (changes: Partial<AuthProvider>): AuthProviderFactory =>
+  (options) => ({ ...createJwtAuthProvider(options), ...changes });
+
+const inactive = () =>
+  HttpResponse.json({ status: 403, code: "ACCOUNT_INACTIVE" }, { status: 403 });
+
+beforeEach(async () => {
+  await i18n.changeLanguage("es");
+});
+
+describe("token asíncrono", () => {
+  it("el cliente espera el token antes de pedir", async () => {
+    let authorization: string | null = null;
+    server.use(
+      http.get(`${API}/ping`, ({ request }) => {
+        authorization = request.headers.get("Authorization");
+        return HttpResponse.json({});
+      }),
+    );
+    const api = createApiClient({
+      baseUrl: API,
+      tokens: {
+        getAccessToken: () => Promise.resolve("token-renovado"),
+        refresh: () => Promise.resolve(null),
+      },
+    });
+
+    await api.request("/ping");
+
+    expect(authorization).toBe("Bearer token-renovado");
+  });
+});
+
+describe("las operaciones de cuenta pasan por el proveedor", () => {
+  it("el registro llama a register() del proveedor", async () => {
+    const register = vi.fn(() => Promise.resolve());
+    renderApp("/register", { createAuth: providerWith({ register }) });
+
+    await userEvent.type(await screen.findByLabelText("Nombre"), "Ana");
+    await userEvent.type(screen.getByLabelText("Apellido"), "Gómez");
+    await userEvent.type(screen.getByLabelText("Correo electrónico"), "ana@example.com");
+    await userEvent.type(screen.getByLabelText("Contraseña"), "una-clave-bastante-larga");
+    await userEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
+
+    await waitFor(() =>
+      expect(register).toHaveBeenCalledWith({
+        firstName: "Ana",
+        lastName: "Gómez",
+        email: "ana@example.com",
+        password: "una-clave-bastante-larga",
+        locale: "es",
+      }),
+    );
+  });
+
+  it("jwt: cambiar la contraseña deja en memoria el token nuevo", async () => {
+    const services = createServices({ baseUrl: API });
+    await login(services, { email: ADMIN.email, password: ADMIN.password });
+    const before = await services.auth.getAccessToken();
+
+    await services.auth.changePassword({
+      currentPassword: ADMIN.password,
+      newPassword: "otra-clave-bastante-larga",
+    });
+
+    await expect(services.auth.getAccessToken()).resolves.not.toBe(before);
+  });
+});
+
+describe("capacidades del proveedor", () => {
+  it("jwt: recupera por enlace o código y solo si el backend lo admite", () => {
+    expect(createServices({ baseUrl: API }).auth.capabilities).toEqual({
+      resetByCode: true,
+      resetsPasswordItself: false,
+    });
+  });
+
+  it("sin códigos, recuperar contraseña no ofrece método ni «ya tengo un código»", async () => {
+    const requestPasswordReset = vi.fn(() => Promise.resolve());
+    renderApp("/forgot-password", {
+      createAuth: providerWith({
+        capabilities: { resetByCode: false, resetsPasswordItself: false },
+        requestPasswordReset,
+      }),
+    });
+
+    await userEvent.type(await screen.findByLabelText("Correo electrónico"), "ana@example.com");
+
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /código/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /enviar/i }));
+    await waitFor(() =>
+      expect(requestPasswordReset).toHaveBeenCalledWith({
+        email: "ana@example.com",
+        method: "link",
+      }),
+    );
+  });
+
+  it("si el proveedor recupera por su cuenta, el enlace sale aunque el backend diga que no", async () => {
+    backend.state.config = { ...backend.state.config, passwordReset: false };
+    renderApp("/login", {
+      createAuth: providerWith({
+        capabilities: { resetByCode: false, resetsPasswordItself: true },
+      }),
+    });
+
+    expect(await screen.findByRole("link", { name: /olvidaste/i })).toBeVisible();
+  });
+});
+
+describe("cuando la sesión termina, el proveedor se entera", () => {
+  const setUp = () => {
+    const endSession = vi.fn();
+    const services = createServices({ baseUrl: API, createAuth: providerWith({ endSession }) });
+    return { services, endSession };
+  };
+
+  it("sesión caducada sin poder renovarla", async () => {
+    const { services, endSession } = setUp();
+
+    await expect(services.api.list("/users")).rejects.toMatchObject({ status: 401 });
+
+    expect(endSession).toHaveBeenCalledTimes(1);
+    expect(services.session.getState().status).toBe("anonymous");
+  });
+
+  it("cuenta desactivada con la aplicación abierta", async () => {
+    const { services, endSession } = setUp();
+    await login(services, { email: ADMIN.email, password: ADMIN.password });
+    backend.deactivate(ADMIN);
+
+    await refreshSession(services);
+
+    expect(endSession).toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "al restaurarla",
+      (services: ReturnType<typeof setUp>["services"]) => restoreSession(services),
+    ],
+    [
+      "al entrar",
+      (services: ReturnType<typeof setUp>["services"]) =>
+        login(services, { email: ADMIN.email, password: ADMIN.password }).catch(() => undefined),
+    ],
+  ])("cuenta desactivada %s", async (_case, open) => {
+    const { services, endSession } = setUp();
+    backend.signInCookie(ADMIN);
+    server.use(http.get(`${API}/auth/me`, inactive));
+
+    await open(services);
+
+    expect(endSession).toHaveBeenCalled();
+  });
+
+  it("un fallo de red al restaurar NO la da por terminada", async () => {
+    const { services, endSession } = setUp();
+    backend.signInCookie(ADMIN);
+    server.use(http.get(`${API}/auth/me`, () => HttpResponse.error()));
+
+    await restoreSession(services);
+
+    expect(endSession).not.toHaveBeenCalled();
+    expect(services.session.getState().status).toBe("anonymous");
+  });
+
+  it("si el proveedor avisa de que se cerró en otro sitio, se vuelve al login", async () => {
+    let closedElsewhere: () => void = () => undefined;
+    const { router } = renderApp("/", {
+      signedInAs: ADMIN,
+      createAuth: providerWith({
+        onSessionEnded: (listener) => {
+          closedElsewhere = listener;
+        },
+      }),
+    });
+    await screen.findByRole("heading", { name: "Panel" });
+
+    closedElsewhere();
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+  });
+});
