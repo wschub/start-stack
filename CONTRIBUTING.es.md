@@ -56,6 +56,20 @@ de `cli/` (su `prepack` copia las plantillas). La guía de uso está en [docs/es
 - **Las pruebas e2e** (`cd cli && npx vitest run --project e2e --no-file-parallelism`) tardan mucho y ocupan
   mucho disco. En un pull request solo corren si lleva la etiqueta `e2e`.
 
+## Ejecución semanal
+
+`verify`, `cli CI` y `e2e` corren además cada lunes sobre `main` (y a mano, desde Actions), sin saltarse nada.
+Sirve para ver lo que se rompe sin que nadie cambie el código: pruebas que caducan, avisos nuevos de
+dependencias, versiones nuevas fuera del repositorio. Añade la integración con el reloj +1 año y un informe de
+dependencias de desarrollo en el resumen de la ejecución (informa, no falla).
+
+Si algo falla en `main`, se abre una incidencia por workflow; mientras siga abierta, los fallos siguientes se
+añaden como comentarios. Ciérrala al arreglarlo.
+
+**GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad**, y entonces
+no hay aviso: la ejecución simplemente deja de aparecer. Si el repositorio ha estado parado, reactívalos en la
+pestaña Actions (o con `gh workflow enable <archivo>`).
+
 ## Commits y pull requests
 
 - Los mensajes siguen `tipo(ámbito): descripción` (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`),

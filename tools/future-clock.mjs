@@ -2,27 +2,37 @@
 //
 //   node tools/future-clock.mjs hex-mockup            +1 año y +3 años
 //   node tools/future-clock.mjs front-mockup 30       los días que se indiquen
+//   node tools/future-clock.mjs --integration hex-mockup   la integración, +1 año (necesita Docker)
 //
 // Si algo falla solo aquí, una prueba depende de la fecha en que se ejecuta: normalmente un reloj fijo que no
-// llega a todas las piezas (falta pasar `now`). La integración queda fuera: Postgres sigue en la hora real.
+// llega a todas las piezas (falta pasar `now`). La integración va aparte (solo en la ejecución semanal):
+// Postgres sigue en la hora real y es lenta.
 import { spawnSync } from "node:child_process";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const [folder = ".", ...requested] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const integration = args.includes("--integration");
+const [folder = ".", ...requested] = args.filter((arg) => arg !== "--integration");
 const root = resolve(folder);
-const shifts = requested.length > 0 ? requested.map(Number) : [366, 1096];
+const defaults = integration ? [366] : [366, 1096];
+const shifts = requested.length > 0 ? requested.map(Number) : defaults;
 if (!existsSync(join(root, "tests/unit")) || shifts.some((days) => !(days > 0))) {
   console.error("Uso: node tools/future-clock.mjs <carpeta con tests/unit> [días...]");
   process.exit(2);
 }
 
-const projects = existsSync(join(root, "tests/acceptance"))
+const fast = existsSync(join(root, "tests/acceptance"))
   ? ["--project", "unit", "--project", "acceptance"]
   : [];
+const projects = integration ? ["--project", "integration"] : fast;
 const preload = new URL("./clock-shift.mjs", import.meta.url).href;
 // Testigo: si el adelanto dejara de aplicarse dentro de las pruebas, esto saldría en rojo y no en verde.
-const canary = join(root, "tests/unit/zz-future-clock.test.ts");
+const canary = join(
+  root,
+  integration ? "tests/integration" : "tests/unit",
+  "zz-future-clock.test.ts",
+);
 let failed = false;
 
 for (const days of shifts) {

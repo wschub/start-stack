@@ -3,6 +3,7 @@
 # Es lenta y pesada en disco, así que NO corre en cada PR:
 #   - en cada push a main,
 #   - en un PR solo si lleva la etiqueta "e2e",
+#   - cada lunes (schedule),
 #   - a mano (workflow_dispatch).
 # Matriz de un trabajo por archivo (los dos más cortos van juntos): cada runner tiene su Docker y su disco, y
 # dentro de cada trabajo los archivos van en serie (--no-file-parallelism), porque en paralelo en la misma
@@ -12,6 +13,9 @@
 name: e2e
 
 on:
+  schedule:
+    # Lunes (UTC). Ver "Ejecución semanal" en CONTRIBUTING.
+    - cron: "37 6 * * 1"
   workflow_dispatch:
   push:
     branches: [main]
@@ -24,13 +28,13 @@ permissions:
 # En un PR, un push nuevo cancela la ejecución anterior. En main no: dos mezclas seguidas no deben dejar la
 # primera sin e2e.
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ github.ref }}${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '-semanal' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   e2e:
     name: e2e · ${{ matrix.group }}
-    # En un PR solo con la etiqueta "e2e"; en push a main y a mano, siempre.
+    # En un PR solo con la etiqueta "e2e"; en push a main, programada y a mano, siempre.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
     runs-on: ubuntu-latest
     # Por trabajo: un cuelgue se corta pronto y señala su archivo.
@@ -106,3 +110,24 @@ jobs:
         run: |
           echo "matriz: $RESULT"
           test "$RESULT" = success
+
+  # Solo en la ejecución semanal de main: un fallo ahí no lo ve nadie si no se avisa.
+  aviso:
+    name: aviso semanal
+    needs: [e2e, result]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Abrir o actualizar la incidencia
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node tools/weekly-alert.mjs e2e
