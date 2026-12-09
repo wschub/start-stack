@@ -1,4 +1,4 @@
-# verify de cada maqueta (hex, ddd, clean, mvc) y del frontend, con la misma batería que `npm run verify`
+# verify de cada maqueta (hex, ddd, clean, mvc) y del frontend, más la auditoría de los lockfiles de las variantes del CLI, con la misma batería que `npm run verify`
 # de cada carpeta, repartida en trabajos para que fallen y se reintenten por separado. Las cuatro maquetas
 # comparten pasos, así que van en una matriz.
 # El workflow corre SIEMPRE en cada PR y en cada push a main (así los checks obligatorios nunca se quedan
@@ -47,7 +47,7 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          all="hex-mockup ddd-mockup clean-mockup mvc-mockup front-mockup"
+          all="hex-mockup ddd-mockup clean-mockup mvc-mockup front-mockup firebase-variants"
           case "$EVENT" in
             pull_request) base="$BASE_SHA" ;;
             push) base="$BEFORE_SHA" ;;
@@ -67,6 +67,8 @@ jobs:
           for dir in $all; do
             if grep -q "^${dir}/" <<< "$changed"; then areas="$areas $dir"; fi
           done
+          # Los lockfiles de las variantes (firebase-admin y lo que trae) solo se auditan aquí, no en las maquetas.
+          if grep -q '^cli/variants/' <<< "$changed"; then areas="$areas firebase-variants"; fi
           echo "areas=${areas# }" >> "$GITHUB_OUTPUT"
           echo "Carpetas con cambios: ${areas:-ninguna}"
 
@@ -273,10 +275,39 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  variants:
+    needs: changes
+    name: variantes Firebase · auditoría de dependencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RUN: ${{ contains(needs.changes.outputs.areas, 'firebase-variants') }}
+    steps:
+      - uses: actions/checkout@v7
+        if: env.RUN == 'true'
+      - uses: actions/setup-node@v7
+        if: env.RUN == 'true'
+        with:
+          node-version: 24
+      # Sin instalar: npm audit --package-lock-only sobre una copia de package.json y package-lock.json de cada
+      # variante (cli/variants/*/*/files). Un proyecto generado hereda ese lock y su CI repite esta auditoría.
+      - name: Auditoría de producción de los lockfiles de las variantes
+        if: env.RUN == 'true'
+        run: node tools/audit-variants.mjs
+      - name: Informe de dependencias, desarrollo incluido (solo semanal, no falla)
+        if: env.RUN == 'true' && env.WEEKLY == 'true'
+        run: |
+          {
+            echo "### Dependencias de las variantes (desarrollo incluido)"
+            echo '```'
+            node tools/audit-variants.mjs --include-dev || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # Solo en la ejecución semanal de main: un fallo ahí no lo ve nadie si no se avisa.
   aviso:
     name: aviso semanal
-    needs: [changes, quality, integration, build, frontend]
+    needs: [changes, quality, integration, build, frontend, variants]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main'
       && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
