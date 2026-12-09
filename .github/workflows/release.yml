@@ -1,0 +1,146 @@
+# Publicación en npm desde CI con trusted publishing (OIDC): sin tokens y sin OTP. npm acepta la publicación
+# porque el paquete tiene configurado este workflow (archivo release.yml) y este entorno (npm-publish) como
+# "Trusted Publisher"; la ejecución prueba quién es con un token OIDC de corta vida y npm añade la procedencia.
+#
+#   - Un tag vX.Y.Z publica. Procedimiento, ensayo, plan B manual y rollback: CONTRIBUTING ("Publishing").
+#   - A mano (workflow_dispatch) SOLO ensaya: pack y publish --dry-run, sin entorno ni id-token. Nunca publica.
+#
+# El trabajo "checks" no tiene permisos de publicación: comprueba que el tag es vX.Y.Z, que su commit está en main,
+# que las versiones coinciden y que verify, cli CI, e2e y actionlint de ese commit están en verde. Solo después
+# el trabajo "publish" pide la aprobación del entorno npm-publish. Es el único con id-token: write.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag existente (vX.Y.Z) con el que ensayar. Solo ensaya: nunca publica."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Dos publicaciones a la vez se pisarían; y una en curso no se cancela a medias.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  # Trusted publishing exige npm >= 11.5.1. Se fija una versión concreta (la de Node trae otra) y se comprueba.
+  NPM_VERSION: "11.21.3"
+
+jobs:
+  checks:
+    name: comprobaciones previas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Comprobar el tag, las versiones y el CI de ese commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/release-check.mjs "$TAG"
+
+  # Ensayo a mano: lo mismo que publicaría, con --dry-run. No puede publicar: no tiene id-token ni entorno.
+  dry-run:
+    name: ensayo (sin publicar)
+    needs: checks
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: cli
+      - name: start-stack (publish --dry-run)
+        working-directory: cli
+        run: npm publish --dry-run
+      - name: create-start-stack (publish --dry-run)
+        working-directory: create-start-stack
+        run: npm publish --dry-run
+
+  publish:
+    name: publicar en npm
+    needs: checks
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Aprobación humana (revisores obligatorios del entorno) antes de publicar nada.
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Fijar npm y comprobar que sirve para trusted publishing (>= 11.5.1)
+        run: |
+          set -euo pipefail
+          npm install --global "npm@${NPM_VERSION}"
+          have="$(npm --version)"
+          echo "npm $have"
+          node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); const ok = a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))); if (!ok) { console.error("npm " + process.argv[1] + " no sirve: trusted publishing exige >= 11.5.1"); process.exit(1); }' "$have"
+      - name: Versión a publicar
+        run: echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - run: npm ci
+        working-directory: cli
+      # npm view antes de publicar: si una ejecución anterior publicó este paquete y falló después, repetirla
+      # continúa donde se quedó en vez de chocar con "versión ya publicada".
+      - name: Publicar start-stack
+        working-directory: cli
+        run: |
+          set -euo pipefail
+          if npm view "start-stack@${VERSION}" version --prefer-online >/dev/null 2>&1; then
+            echo "start-stack@${VERSION} ya está publicado: se continúa."
+          else
+            npm publish
+          fi
+      # create-start-stack exige start-stack ^VERSION: hasta que el registro lo sirve, instalarlo falla.
+      - name: Esperar a que npm sirva start-stack
+        run: node tools/wait-for-npm.mjs start-stack "$VERSION"
+      - name: Publicar create-start-stack
+        working-directory: create-start-stack
+        run: |
+          set -euo pipefail
+          if npm view "create-start-stack@${VERSION}" version --prefer-online >/dev/null 2>&1; then
+            echo "create-start-stack@${VERSION} ya está publicado: se continúa."
+          else
+            npm publish
+          fi
+      - name: Esperar a que npm sirva create-start-stack
+        run: node tools/wait-for-npm.mjs create-start-stack "$VERSION"
+      - name: Resumen
+        run: |
+          {
+            echo "### Publicado ${TAG}"
+            echo '```'
+            npm view start-stack dist-tags dist.shasum --prefer-online
+            npm view create-start-stack dist-tags dist.shasum --prefer-online
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
