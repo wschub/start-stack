@@ -2,6 +2,28 @@
 
 Both packages (`start-stack` and `create-start-stack`) are published with the same version number.
 
+## 0.1.2 — 2026-12-09
+
+Dependency fix for the Firebase variant. No other changes: the generated structure and the commands are the same as 0.1.1.
+
+### Fixed
+
+- **Firebase:** `websocket-driver` 0.8.2 → 0.8.3 in the lockfiles of the four architectures
+  ([GHSA-pgmr-8h6h-x8vv](https://github.com/advisories/GHSA-pgmr-8h6h-x8vv),
+  [GHSA-mxfr-rg9v-vp3c](https://github.com/advisories/GHSA-mxfr-rg9v-vp3c); both high, server side). It comes in through
+  `firebase-admin`; the generated code only loads `firebase-admin/app` and `firebase-admin/auth`, which never load it, so
+  nothing was exploitable. But `npm audit --omit=dev --audit-level=high` failed in every new Firebase project, so its
+  own CI was red on the first push.
+
+### Changed
+
+- The repository now audits the lockfiles of the CLI variants on every change to them and in the weekly run.
+- **create-start-stack** now requires `start-stack@^0.1.2`.
+
+### Upgrade
+
+Existing Firebase projects: `npm update websocket-driver`. JWT projects are not affected.
+
 ## 0.1.1 — 2026-12-09
 
 Fixes for projects generated with 0.1.0. No breaking changes: the generated structure and the commands are the same.
