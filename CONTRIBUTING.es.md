@@ -76,6 +76,62 @@ añaden como comentarios. Ciérrala al arreglarlo.
 no hay aviso: la ejecución simplemente deja de aparecer. Si el repositorio ha estado parado, reactívalos en la
 pestaña Actions (o con `gh workflow enable <archivo>`).
 
+## Publicación
+
+Los dos paquetes (`start-stack` y después `create-start-stack`) se publican desde CI con
+`.github/workflows/release.yml`, usando el **trusted publishing** de npm (OIDC): sin token de npm, sin OTP y con
+procedencia añadida por npm. Un tag `vX.Y.Z` publica; ejecutar el workflow a mano solo hace un ensayo.
+
+**Configuración única, en cada paquete** (npmjs.com → el paquete → Settings → Trusted Publisher → GitHub Actions):
+
+| Campo                | Valor         |
+| -------------------- | ------------- |
+| Organization or user | `wschub`      |
+| Repository           | `start-stack` |
+| Workflow filename    | `release.yml` |
+| Environment name     | `npm-publish` |
+
+Después, en GitHub → Settings → Environments, crea `npm-publish` con **revisores obligatorios** (aprobarás cada
+publicación) y _deployment branches and tags_ limitado al patrón de tag `v*.*.*`. Cuando una publicación real haya
+funcionado, puedes poner cada paquete en _Require two-factor authentication and disallow tokens_.
+
+**Publicar**
+
+1. Abre un PR que ponga la versión en `cli/package.json` (y su lockfile) y en `create-start-stack/package.json`
+   (que debe exigir `start-stack@^X.Y.Z`), y añada la entrada de `CHANGELOG.md`. Fusiónalo.
+2. Espera a que `verify`, `cli CI`, `e2e` y `actionlint` estén en verde **sobre el commit de la fusión en `main`**.
+3. Etiqueta ese commit exacto y sube el tag: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
+4. El trabajo `checks` comprueba que el tag es exactamente `vX.Y.Z`, que su commit está en `main`, que las versiones
+   de los dos `package.json` coinciden, que `create-start-stack` exige `^X.Y.Z` y que esos cuatro workflows están en
+   verde para ese commit. Si algo falla no se publica nada (`node tools/release-check.mjs vX.Y.Z` hace las mismas
+   comprobaciones en local).
+5. Aprueba el entorno `npm-publish`. El trabajo publica `start-stack`, **espera a que npm lo sirva**
+   (`npm view start-stack@X.Y.Z --prefer-online`, hasta 5 minutos) y solo entonces publica `create-start-stack`.
+   Si falla a medias, vuelve a ejecutarlo: lo que ya está publicado se salta.
+6. Compruébalo: `latest` de los dos paquetes es `X.Y.Z` y un `npx create-start-stack@latest` limpio funciona.
+
+**Ensayo** (Actions → release → _Run workflow_, con un tag existente como `v0.1.2`): hace las mismas comprobaciones y
+`npm publish --dry-run` de los dos paquetes. No puede publicar: ese trabajo no tiene entorno ni `id-token`. Tampoco
+prueba el enlace OIDC; eso lo prueba la primera publicación real. No subas tags de prueba: solo un `vX.Y.Z` exacto
+sobre un commit de `main` pasa las comprobaciones.
+
+**Plan B manual** (si CI o el trusted publishing no funcionan), desde un checkout limpio del commit etiquetado en
+`main`:
+
+```bash
+rm -rf cli/templates
+(cd cli && npm ci && npm publish --otp=<código>)
+npm view start-stack@X.Y.Z version --prefer-online      # espera a que devuelva X.Y.Z
+(cd create-start-stack && npm publish --otp=<código>)
+```
+
+**Rollback.** Un número publicado no se puede reutilizar, así que el camino de vuelta es siempre hacia delante:
+
+- Devuelve `latest` a la versión buena: `npm dist-tag add start-stack@<buena> latest` (y lo mismo en `create-start-stack`).
+- Depreca la mala con el motivo: `npm deprecate start-stack@<mala> "<motivo>; use <buena>"`.
+- Corrígela en una rama y publica la siguiente versión de parche.
+- Si solo se publicó `start-stack` y `create-start-stack` no, no hay nada roto: vuelve a ejecutar el trabajo.
+
 ## Commits y pull requests
 
 - Los mensajes siguen `tipo(ámbito): descripción` (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`),

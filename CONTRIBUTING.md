@@ -75,6 +75,61 @@ as comments. Close it once fixed.
 the run just stops showing up. If the repository has been idle, re-enable them in the Actions tab (or with
 `gh workflow enable <file>`).
 
+## Publishing
+
+Both packages (`start-stack`, then `create-start-stack`) are published from CI by `.github/workflows/release.yml`,
+using npm **trusted publishing** (OIDC): no npm token, no OTP, and npm attaches provenance. A tag `vX.Y.Z` publishes;
+running the workflow by hand only does a dry run.
+
+**One-time setup, for each package** (npmjs.com → the package → Settings → Trusted Publisher → GitHub Actions):
+
+| Field                | Value         |
+| -------------------- | ------------- |
+| Organization or user | `wschub`      |
+| Repository           | `start-stack` |
+| Workflow filename    | `release.yml` |
+| Environment name     | `npm-publish` |
+
+Then, in GitHub → Settings → Environments, create `npm-publish` with **required reviewers** (you approve every
+release) and _deployment branches and tags_ limited to the tag pattern `v*.*.*`. Once a real release has gone
+through, you can set each package to _Require two-factor authentication and disallow tokens_.
+
+**Releasing**
+
+1. Open a PR that sets the version in `cli/package.json` (and its lockfile) and `create-start-stack/package.json`
+   (which must require `start-stack@^X.Y.Z`), and adds the `CHANGELOG.md` entry. Merge it.
+2. Wait until `verify`, `cli CI`, `e2e` and `actionlint` are green **on the merge commit in `main`**.
+3. Tag that exact commit and push the tag: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
+4. The `checks` job verifies that the tag is exactly `vX.Y.Z`, that its commit is in `main`, that both
+   `package.json` versions match, that `create-start-stack` requires `^X.Y.Z`, and that those four workflows are green
+   for that commit. If anything fails nothing is published (`node tools/release-check.mjs vX.Y.Z` runs the same
+   checks locally).
+5. Approve the `npm-publish` environment. The job publishes `start-stack`, **waits until npm serves it**
+   (`npm view start-stack@X.Y.Z --prefer-online`, up to 5 minutes) and only then publishes `create-start-stack`.
+   If the job fails halfway, re-run it: what is already published is skipped.
+6. Check it: `latest` of both packages is `X.Y.Z` and a clean `npx create-start-stack@latest` works.
+
+**Dry run** (Actions → release → _Run workflow_, with an existing tag such as `v0.1.2`): runs the same checks and
+`npm publish --dry-run` for both packages. It cannot publish: that job has no environment and no `id-token`. It does
+not prove the OIDC link either; the first real release does. Do not push throwaway tags to test: only an exact
+`vX.Y.Z` on a commit of `main` passes the checks.
+
+**Manual fallback** (if CI or trusted publishing is down), from a clean checkout of the tagged commit in `main`:
+
+```bash
+rm -rf cli/templates
+(cd cli && npm ci && npm publish --otp=<code>)
+npm view start-stack@X.Y.Z version --prefer-online      # wait until it prints X.Y.Z
+(cd create-start-stack && npm publish --otp=<code>)
+```
+
+**Rollback.** A published number cannot be reused, so the way back is always forward:
+
+- Point `latest` back at the good version: `npm dist-tag add start-stack@<good> latest` (same for `create-start-stack`).
+- Deprecate the bad one with the reason: `npm deprecate start-stack@<bad> "<reason>; use <good>"`.
+- Fix it in a branch and publish the next patch version.
+- If only `start-stack` got published and `create-start-stack` did not, nothing is broken: re-run the job.
+
 ## Commits and pull requests
 
 - Commit messages follow `type(scope): description` (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`).
