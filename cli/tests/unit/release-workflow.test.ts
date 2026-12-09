@@ -91,6 +91,21 @@ describe("release.yml", () => {
     for (const id of ["publish", "dry-run"]) expect(job(id)).toMatch(/needs: checks$/m);
   });
 
+  it("si el tag no trae las herramientas, falla pronto y claro, antes de ejecutarlas", () => {
+    const checks = job("checks");
+    const guard = indexOfStep(
+      checks,
+      "tools/release-check.mjs",
+      "tools/wait-for-npm.mjs",
+      "::error::",
+    );
+    const run = indexOfStep(checks, "node tools/release-check.mjs");
+
+    expect(guard).toBeGreaterThanOrEqual(0);
+    expect(guard).toBeLessThan(run);
+    expect(steps(checks)[guard]).toContain("anterior");
+  });
+
   it("publica start-stack, espera a que npm lo devuelva y solo entonces publica create-start-stack", () => {
     const publish = job("publish");
     const first = indexOfStep(publish, "working-directory: cli", "npm publish");
@@ -185,6 +200,24 @@ describe.skipIf(process.platform === "win32")("herramientas de la publicación",
       encoding: "utf8",
     });
 
+  it("la guarda del workflow falla con un mensaje claro cuando el tag no trae las herramientas", () => {
+    const step = steps(job("checks")).find((candidate) => candidate.includes("::error::")) ?? "";
+    const script = /run: \|\n((?: {10}.*\n)+)/.exec(step)?.[1]?.replace(/^ {10}/gm, "") ?? "";
+    const dir = workspace();
+    mkdirSync(join(dir, "tools"));
+    writeFileSync(join(dir, "tools", "release-check.mjs"), "");
+
+    const result = spawnSync("bash", ["-c", script], {
+      cwd: dir,
+      env: { ...process.env, TAG: "v0.1.2" },
+      encoding: "utf8",
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).toContain("tools/wait-for-npm.mjs");
+    expect(result.stdout + result.stderr).toContain("v0.1.2");
+  });
+
   describe("release-check", () => {
     const git = (dir: string, ...args: string[]) =>
       spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
@@ -201,8 +234,15 @@ describe.skipIf(process.platform === "win32")("herramientas de la publicación",
       }),
     ];
 
-    const commit = (dir: string, version: string, dependency?: string): string => {
+    const commit = (
+      dir: string,
+      version: string,
+      dependency?: string,
+      tools: string[] = ["release-check.mjs", "wait-for-npm.mjs"],
+    ): string => {
       const [cli, create] = manifest(version, dependency);
+      mkdirSync(join(dir, "tools"), { recursive: true });
+      for (const tool of tools) writeFileSync(join(dir, "tools", tool), "");
       mkdirSync(join(dir, "cli"), { recursive: true });
       mkdirSync(join(dir, "create-start-stack"), { recursive: true });
       writeFileSync(join(dir, "cli", "package.json"), cli);
@@ -226,6 +266,7 @@ describe.skipIf(process.platform === "win32")("herramientas de la publicación",
       onMain?: boolean;
       version?: string;
       dependency?: string;
+      tools?: string[];
     }) => {
       const dir = workspace();
       git(dir, "init", "-q", "-b", "main");
@@ -236,9 +277,9 @@ describe.skipIf(process.platform === "win32")("herramientas de la publicación",
       if (options.onMain === false) {
         git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
         git(dir, "switch", "-q", "-c", "otra");
-        sha = commit(dir, options.version ?? "0.1.2", options.dependency);
+        sha = commit(dir, options.version ?? "0.1.2", options.dependency, options.tools);
       } else {
-        sha = commit(dir, options.version ?? "0.1.2", options.dependency);
+        sha = commit(dir, options.version ?? "0.1.2", options.dependency, options.tools);
         git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
       }
       const tag = options.tag ?? "v0.1.2";
@@ -275,6 +316,20 @@ process.stdout.write(fs.readFileSync("gh-runs.json", "utf8"));
 
         expect(result.status).toBe(1);
         expect(result.stderr).toContain("vX.Y.Z");
+        expect(calls).toEqual([]);
+      },
+    );
+
+    it.each(["release-check.mjs", "wait-for-npm.mjs"])(
+      "da un error claro y temprano si el tag no trae tools/%s (tag anterior al #60)",
+      (missing) => {
+        const tools = ["release-check.mjs", "wait-for-npm.mjs"].filter((tool) => tool !== missing);
+        const { result, calls } = release({ tools });
+
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(`tools/${missing}`);
+        expect(result.stderr).toContain("anterior");
+        expect(result.stderr).toContain("v0.1.2");
         expect(calls).toEqual([]);
       },
     );
