@@ -99,7 +99,8 @@ through, you can set each package to _Require two-factor authentication and disa
 1. Open a PR that sets the version in `cli/package.json` (and its lockfile) and `create-start-stack/package.json`
    (which must require `start-stack@^X.Y.Z`), and adds the `CHANGELOG.md` entry. Merge it.
 2. Wait until `verify`, `cli CI`, `e2e` and `actionlint` are green **on the merge commit in `main`**.
-3. Tag that exact commit and push the tag: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
+3. Tag that exact commit and push **only that tag**: `git tag -a vX.Y.Z <sha> -m "start-stack X.Y.Z" && git push origin vX.Y.Z`
+   (never `--tags`: it would also push every other local tag).
 4. The `checks` job verifies that the tag is exactly `vX.Y.Z`, that its commit is in `main`, that both
    `package.json` versions match, that `create-start-stack` requires `^X.Y.Z`, and that those four workflows are green
    for that commit. If anything fails nothing is published (`node tools/release-check.mjs vX.Y.Z` runs the same
@@ -109,10 +110,15 @@ through, you can set each package to _Require two-factor authentication and disa
    If the job fails halfway, re-run it: what is already published is skipped.
 6. Check it: `latest` of both packages is `X.Y.Z` and a clean `npx create-start-stack@latest` works.
 
-**Dry run** (Actions → release → _Run workflow_, with an existing tag such as `v0.1.2`): runs the same checks and
+**Dry run** (Actions → release → _Run workflow_, with an existing `vX.Y.Z` tag): runs the same checks and
 `npm publish --dry-run` for both packages. It cannot publish: that job has no environment and no `id-token`. It does
-not prove the OIDC link either; the first real release does. Do not push throwaway tags to test: only an exact
-`vX.Y.Z` on a commit of `main` passes the checks.
+not prove the OIDC link either; the first real release does.
+
+The dry run checks out the code **of the tag**, so it only works with tags created after the release tooling
+landed (#60): the tag must contain `tools/release-check.mjs` and `tools/wait-for-npm.mjs`. With an older tag
+(`v0.1.2` and before) the `checks` job stops at once with a message saying so. Published tags are never moved or
+recreated to get around this. Do not push throwaway tags to test either: only an exact `vX.Y.Z` on a commit of
+`main` passes the checks.
 
 **Manual fallback** (if CI or trusted publishing is down), from a clean checkout of the tagged commit in `main`:
 
