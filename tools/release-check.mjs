@@ -2,6 +2,7 @@
 //
 //   node tools/release-check.mjs vX.Y.Z      necesita git (con el tag y origin/main) y gh con GH_TOKEN y GH_REPO
 //
+// 0. El tag trae tools/release-check.mjs y tools/wait-for-npm.mjs (si no, es anterior al #60: error claro y pronto).
 // 1. El tag es exactamente vX.Y.Z (un tag de prueba como v0.1.3-test no publica nada).
 // 2. El commit del tag está en main.
 // 3. cli/ y create-start-stack/ tienen en package.json la versión del tag, y create-start-stack exige ^esa versión
@@ -12,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 const REQUIRED_WORKFLOWS = ["verify", "cli CI", "e2e", "actionlint"];
+const REQUIRED_TOOLS = ["tools/release-check.mjs", "tools/wait-for-npm.mjs"];
 const MAIN_REF = process.env.MAIN_REF ?? "origin/main";
 
 const [tag] = process.argv.slice(2);
@@ -29,6 +31,23 @@ try {
   sha = git("rev-parse", "--verify", `refs/tags/${tag}^{commit}`);
 } catch {
   console.error(`El tag ${tag} no existe en este repositorio.`);
+  process.exit(1);
+}
+
+// El ensayo a mano y la publicación usan el código del tag: uno anterior al #60 no trae estas herramientas.
+const missingTools = REQUIRED_TOOLS.filter((path) => {
+  try {
+    git("cat-file", "-e", `${sha}:${path}`);
+    return false;
+  } catch {
+    return true;
+  }
+});
+if (missingTools.length > 0) {
+  console.error(
+    `El tag ${tag} no trae ${missingTools.join(" ni ")}: es anterior a las herramientas de publicación (#60). ` +
+      "No se puede publicar ni ensayar con él (y un tag ya publicado no se mueve): usa un tag posterior.",
+  );
   process.exit(1);
 }
 
