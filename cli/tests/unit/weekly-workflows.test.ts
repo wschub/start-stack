@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +57,47 @@ const selection = (workflow: string, event: string): string => {
   return written;
 };
 
+/** Lo mismo, para un PR que cambia exactamente `files`: un repositorio de mentira con una base y un commit encima. */
+const selectionAfter = (workflow: string, files: string[]): string => {
+  const block = /- id: diff[\s\S]*?\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(read(workflow))?.[1];
+  expect(block).toBeDefined();
+  const dir = mkdtempSync(join(tmpdir(), "weekly-"));
+  const git = (...args: string[]) =>
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+  git("init", "-q");
+  writeFileSync(join(dir, "base.txt"), "base\n");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  const base = git("rev-parse", "HEAD").stdout.trim();
+  for (const file of files) {
+    mkdirSync(join(dir, file, ".."), { recursive: true });
+    writeFileSync(join(dir, file), "cambio\n");
+  }
+  git("add", "-A");
+  git("commit", "-q", "-m", "cambio");
+  const output = join(dir, "..", `output-${Date.now()}-${Math.random()}`);
+  writeFileSync(output, "");
+  const run = spawnSync("bash", ["-c", (block ?? "").replace(/^ {10}/gm, "")], {
+    cwd: dir,
+    env: {
+      ...process.env,
+      EVENT: "pull_request",
+      BASE_SHA: base,
+      BEFORE_SHA: "",
+      GITHUB_OUTPUT: output,
+    },
+    encoding: "utf8",
+  });
+  const written = readFileSync(output, "utf8").trim();
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(output, { force: true });
+  expect(run.status).toBe(0);
+  return written;
+};
+
 describe("ejecución semanal", () => {
   it.each(WORKFLOWS)("%s corre los lunes y también a mano", (workflow) => {
     expect(read(workflow)).toMatch(/^ {2}schedule:\n(?: {4}#.*\n)* {4}- cron: "\d+ \d+ \* \* 1"$/m);
@@ -58,7 +107,9 @@ describe("ejecución semanal", () => {
   it("verify selecciona todas las maquetas y el frontend en la ejecución programada", () => {
     const matrix = /mockup: \[([^\]]+)\]/.exec(read("verify"))?.[1]?.split(", ") ?? [];
 
-    expect(selection("verify", "schedule")).toBe(`areas=${[...matrix, "front-mockup"].join(" ")}`);
+    expect(selection("verify", "schedule")).toBe(
+      `areas=${[...matrix, "front-mockup", "firebase-variants"].join(" ")}`,
+    );
   });
 
   it("cli CI no se salta nada en la ejecución programada", () => {
@@ -103,6 +154,51 @@ describe("ejecución semanal", () => {
     );
 
     expect(shifted).toContain("env.WEEKLY == 'true'");
+  });
+
+  describe("auditoría de las variantes de Firebase", () => {
+    const LOCK = "cli/variants/firebase/hexagonal/files/package-lock.json";
+
+    it("un PR que toca el lock de una variante dispara el trabajo (también el de Dependabot)", () => {
+      expect(selectionAfter("verify", [LOCK])).toBe("areas=firebase-variants");
+      expect(selectionAfter("verify", ["cli/variants/firebase/mvc/files/package.json"])).toBe(
+        "areas=firebase-variants",
+      );
+    });
+
+    it("un PR que no toca las variantes no lo dispara, y uno de una maqueta tampoco", () => {
+      expect(selectionAfter("verify", ["README.md"])).toBe("areas=");
+      expect(selectionAfter("verify", ["hex-mockup/package-lock.json"])).toBe("areas=hex-mockup");
+    });
+
+    it("cambiar el workflow o tools/ lo prueba todo, también las variantes", () => {
+      expect(selectionAfter("verify", ["tools/audit-variants.mjs"])).toContain("firebase-variants");
+    });
+
+    it("el trabajo audita producción en cada ejecución y falla si hay una alta", () => {
+      const audit = steps(job("verify", "variants")).find((step) =>
+        step.includes("node tools/audit-variants.mjs"),
+      );
+
+      expect(audit).toBeDefined();
+      expect(audit).toContain("if: env.RUN == 'true'\n");
+      expect(audit).not.toContain("--include-dev");
+      expect(audit).not.toContain("|| true");
+    });
+
+    it("el trabajo informa de desarrollo solo en la semanal, sin fallar", () => {
+      const report = steps(job("verify", "variants")).find((step) =>
+        step.includes("--include-dev"),
+      );
+
+      expect(report).toContain("env.RUN == 'true' && env.WEEKLY == 'true'");
+      expect(report).toContain("node tools/audit-variants.mjs --include-dev || true");
+      expect(report).toContain("GITHUB_STEP_SUMMARY");
+    });
+
+    it("el trabajo no necesita permisos de escritura", () => {
+      expect(job("verify", "variants")).not.toContain("write");
+    });
   });
 
   it.each(WORKFLOWS)("%s avisa si falla cualquiera de sus trabajos", (workflow) => {
@@ -238,5 +334,136 @@ fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({
         canary: true,
       }),
     ]);
+  });
+
+  describe("audit-variants", () => {
+    /** Variantes de mentira: `<raíz>/<variante>/<arquitectura>/files/{package.json,package-lock.json}`. */
+    const variants = (layout: Record<string, string[]>): string => {
+      const dir = workspace();
+      for (const [name, files] of Object.entries(layout)) {
+        const files_ = join(dir, "variants", name, "files");
+        mkdirSync(files_, { recursive: true });
+        for (const file of files) writeFileSync(join(files_, file), `{"from":"${name}"}\n`);
+      }
+      return dir;
+    };
+
+    /** `npm` de mentira: anota argumentos y los archivos que ve en su directorio; falla en las variantes dadas. */
+    const audit = (dir: string, failing: string[], args: string[]) => {
+      const log = join(dir, "calls");
+      writeFileSync(log, "");
+      fake(
+        dir,
+        "npm",
+        `const fs = require("node:fs");
+const lock = fs.existsSync("package-lock.json") ? JSON.parse(fs.readFileSync("package.json", "utf8")).from : null;
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({
+  args: process.argv.slice(2),
+  files: fs.readdirSync(".").sort(),
+  from: lock,
+}) + "\\n");
+process.exit(${JSON.stringify(failing)}.includes(lock) ? 1 : 0);
+`,
+      );
+      const result = run(dir, [
+        tool("audit-variants.mjs"),
+        "--root",
+        join(dir, "variants"),
+        ...args,
+      ]);
+      const calls = readFileSync(log, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as { args: string[]; files: string[]; from: string });
+      return { result, calls };
+    };
+
+    const BOTH = ["package-lock.json", "package.json"];
+    const LAYOUT = { "firebase/hexagonal": BOTH, "firebase/ddd": BOTH, "otra/mvc": BOTH };
+
+    it("audita cada variante, solo producción y sin instalar", () => {
+      const { result, calls } = audit(variants(LAYOUT), [], []);
+
+      expect(result.status).toBe(0);
+      expect(calls.map((call) => call.from).sort()).toEqual([
+        "firebase/ddd",
+        "firebase/hexagonal",
+        "otra/mvc",
+      ]);
+      for (const call of calls) {
+        expect(call.args).toEqual([
+          "audit",
+          "--package-lock-only",
+          "--omit=dev",
+          "--audit-level=high",
+        ]);
+        expect(call.files).toEqual(BOTH);
+      }
+    });
+
+    it("falla si una variante tiene una vulnerabilidad alta, pero audita todas y la nombra", () => {
+      const { result, calls } = audit(variants(LAYOUT), ["firebase/ddd"], []);
+
+      expect(result.status).toBe(1);
+      expect(calls).toHaveLength(3);
+      expect(result.stderr).toContain("firebase/ddd");
+      expect(result.stderr).not.toContain("firebase/hexagonal");
+    });
+
+    it("--include-dev informa de todo, desarrollo incluido, sin nivel mínimo", () => {
+      const { calls } = audit(variants(LAYOUT), [], ["--include-dev"]);
+
+      expect(calls).toHaveLength(3);
+      for (const call of calls) {
+        expect(call.args).toEqual(["audit", "--package-lock-only", "--include=dev"]);
+      }
+    });
+
+    it("una variante sin lock no se salta en silencio: falla", () => {
+      const { result, calls } = audit(
+        variants({ "firebase/hexagonal": BOTH, "firebase/mvc": ["package.json"] }),
+        [],
+        [],
+      );
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("firebase/mvc");
+      expect(calls.map((call) => call.from)).toEqual(["firebase/hexagonal"]);
+    });
+
+    it("sin ninguna variante falla: una raíz mal escrita no puede dar luz verde", () => {
+      const dir = workspace();
+      mkdirSync(join(dir, "variants"));
+
+      const { result } = audit(dir, [], []);
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("ninguna variante");
+    });
+
+    it("por defecto recorre todas las variantes que hay en cli/variants", () => {
+      const dir = workspace();
+      const log = join(dir, "calls");
+      writeFileSync(log, "");
+      fake(
+        dir,
+        "npm",
+        `require("node:fs").appendFileSync(${JSON.stringify(log)}, process.cwd() + "\\n");\n`,
+      );
+      const root = fileURLToPath(new URL("../../variants", import.meta.url));
+      const expected = readdirSync(root).flatMap((variant) =>
+        readdirSync(join(root, variant)).map((architecture) => `${variant}/${architecture}`),
+      );
+
+      const result = run(dir, [tool("audit-variants.mjs")]);
+
+      expect(result.status).toBe(0);
+      expect(expected.length).toBeGreaterThanOrEqual(4);
+      expect(result.stdout.match(/^== (\S+)$/gm)?.sort()).toEqual(
+        expected.map((name) => `== ${name}`).sort(),
+      );
+      expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(expected.length);
+    });
   });
 });

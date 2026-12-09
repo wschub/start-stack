@@ -63,6 +63,11 @@ It catches what breaks without anyone touching the code: tests that expire, new 
 versions outside the repository. It adds the integration tests with the clock 1 year ahead and a report of
 development dependencies in the run summary (it reports, it does not fail).
 
+The lockfiles of the CLI variants (`cli/variants/*/*/files`, which carry `firebase-admin` and what it brings) are
+audited by their own `verify` job with `node tools/audit-variants.mjs` (production, fails on a high advisory;
+no install needed). Any change under `cli/variants/` triggers it, and so does the weekly run. A generated
+project's own CI repeats this audit, so a vulnerable variant lock turns every new project red on its first push.
+
 If something fails on `main`, one issue per workflow is opened; while it stays open, later failures are added
 as comments. Close it once fixed.
 

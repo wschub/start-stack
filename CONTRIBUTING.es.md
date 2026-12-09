@@ -63,6 +63,12 @@ Sirve para ver lo que se rompe sin que nadie cambie el código: pruebas que cadu
 dependencias, versiones nuevas fuera del repositorio. Añade la integración con el reloj +1 año y un informe de
 dependencias de desarrollo en el resumen de la ejecución (informa, no falla).
 
+Los lockfiles de las variantes del CLI (`cli/variants/*/*/files`, que llevan `firebase-admin` y lo que trae) los
+audita su propio trabajo de `verify` con `node tools/audit-variants.mjs` (producción, falla con una alta; no
+instala nada). Lo dispara cualquier cambio en `cli/variants/` y también la ejecución semanal. El CI de un proyecto
+generado repite esa auditoría: un lock vulnerable en una variante pone en rojo todos los proyectos nuevos en su
+primer push.
+
 Si algo falla en `main`, se abre una incidencia por workflow; mientras siga abierta, los fallos siguientes se
 añaden como comentarios. Ciérrala al arreglarlo.
 
