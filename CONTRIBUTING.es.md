@@ -100,7 +100,8 @@ funcionado, puedes poner cada paquete en _Require two-factor authentication and 
 1. Abre un PR que ponga la versión en `cli/package.json` (y su lockfile) y en `create-start-stack/package.json`
    (que debe exigir `start-stack@^X.Y.Z`), y añada la entrada de `CHANGELOG.md`. Fusiónalo.
 2. Espera a que `verify`, `cli CI`, `e2e` y `actionlint` estén en verde **sobre el commit de la fusión en `main`**.
-3. Etiqueta ese commit exacto y sube el tag: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
+3. Etiqueta ese commit exacto y sube **solo ese tag**: `git tag -a vX.Y.Z <sha> -m "start-stack X.Y.Z" && git push origin vX.Y.Z`
+   (nunca `--tags`: subiría también todos los demás tags locales).
 4. El trabajo `checks` comprueba que el tag es exactamente `vX.Y.Z`, que su commit está en `main`, que las versiones
    de los dos `package.json` coinciden, que `create-start-stack` exige `^X.Y.Z` y que esos cuatro workflows están en
    verde para ese commit. Si algo falla no se publica nada (`node tools/release-check.mjs vX.Y.Z` hace las mismas
@@ -110,10 +111,15 @@ funcionado, puedes poner cada paquete en _Require two-factor authentication and 
    Si falla a medias, vuelve a ejecutarlo: lo que ya está publicado se salta.
 6. Compruébalo: `latest` de los dos paquetes es `X.Y.Z` y un `npx create-start-stack@latest` limpio funciona.
 
-**Ensayo** (Actions → release → _Run workflow_, con un tag existente como `v0.1.2`): hace las mismas comprobaciones y
+**Ensayo** (Actions → release → _Run workflow_, con un tag `vX.Y.Z` existente): hace las mismas comprobaciones y
 `npm publish --dry-run` de los dos paquetes. No puede publicar: ese trabajo no tiene entorno ni `id-token`. Tampoco
-prueba el enlace OIDC; eso lo prueba la primera publicación real. No subas tags de prueba: solo un `vX.Y.Z` exacto
-sobre un commit de `main` pasa las comprobaciones.
+prueba el enlace OIDC; eso lo prueba la primera publicación real.
+
+El ensayo usa el código **del tag**, así que solo funciona con tags creados después de que llegaran las herramientas
+de publicación (#60): el tag debe contener `tools/release-check.mjs` y `tools/wait-for-npm.mjs`. Con un tag anterior
+(`v0.1.2` y los previos) el trabajo `checks` se detiene enseguida con un mensaje que lo explica. Un tag ya publicado
+no se mueve ni se recrea para sortearlo. Tampoco subas tags de prueba: solo un `vX.Y.Z` exacto sobre un commit de
+`main` pasa las comprobaciones.
 
 **Plan B manual** (si CI o el trusted publishing no funcionan), desde un checkout limpio del commit etiquetado en
 `main`:
