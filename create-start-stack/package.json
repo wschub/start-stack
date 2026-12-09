@@ -1,6 +1,6 @@
 {
   "name": "create-start-stack",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "npm create start-stack <name>: shortcut for npx start-stack create <name>.",
   "author": "wschub",
   "homepage": "https://github.com/wschub/start-stack#readme",
@@ -32,6 +32,6 @@
     "node": ">=24"
   },
   "dependencies": {
-    "start-stack": "^0.1.0"
+    "start-stack": "^0.1.1"
   }
 }
