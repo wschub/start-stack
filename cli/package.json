@@ -1,6 +1,6 @@
 {
   "name": "start-stack",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Scaffold production-ready backends: pick an architecture, get a tested project.",
   "author": "wschub",
   "homepage": "https://github.com/wschub/start-stack#readme",

@@ -2,6 +2,23 @@
 
 Both packages (`start-stack` and `create-start-stack`) are published with the same version number.
 
+## 0.1.3 — 2026-12-09
+
+First release published from CI with npm trusted publishing (GitHub Actions, OIDC, provenance), instead of by hand.
+**The packages contain exactly the same code as 0.1.2**: the only differences are the version number and, in
+`create-start-stack`, its dependency (`start-stack@^0.1.3`). Nothing changes for generated projects.
+
+### Changed
+
+- Published by `.github/workflows/release.yml` from a `v0.1.3` tag: checks first (tag on `main`, matching versions,
+  `verify` / `cli CI` / `e2e` / `actionlint` green for that commit), then a manual approval, then `start-stack`, a wait
+  until npm serves it, and `create-start-stack`. Each version page on npm now shows its provenance.
+- **create-start-stack** now requires `start-stack@^0.1.3`.
+
+### Upgrade
+
+Nothing to do.
+
 ## 0.1.2 — 2026-12-09
 
 Dependency fix for the Firebase variant. No other changes: the generated structure and the commands are the same as 0.1.1.
