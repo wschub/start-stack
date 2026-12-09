@@ -56,6 +56,20 @@ The linked command runs what is compiled in `cli/dist`: **after changing the cod
 - **End-to-end tests** (`cd cli && npx vitest run --project e2e --no-file-parallelism`) take a long time and a
   lot of disk. In a pull request they only run when it carries the `e2e` label.
 
+## Weekly run
+
+`verify`, `cli CI` and `e2e` also run every Monday on `main` (and by hand, from Actions), skipping nothing.
+It catches what breaks without anyone touching the code: tests that expire, new dependency advisories, new
+versions outside the repository. It adds the integration tests with the clock 1 year ahead and a report of
+development dependencies in the run summary (it reports, it does not fail).
+
+If something fails on `main`, one issue per workflow is opened; while it stays open, later failures are added
+as comments. Close it once fixed.
+
+**GitHub disables scheduled workflows in a public repository after 60 days without activity**, with no notice:
+the run just stops showing up. If the repository has been idle, re-enable them in the Actions tab (or with
+`gh workflow enable <file>`).
+
 ## Commits and pull requests
 
 - Commit messages follow `type(scope): description` (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`).

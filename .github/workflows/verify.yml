@@ -8,6 +8,9 @@
 name: verify
 
 on:
+  schedule:
+    # Lunes (UTC). Ver "Ejecución semanal" en CONTRIBUTING.
+    - cron: "17 6 * * 1"
   workflow_dispatch:
   pull_request:
   push:
@@ -17,12 +20,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.ref }}
+  group: verify-${{ github.ref }}${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '-semanal' || '' }}
   cancel-in-progress: true
 
 env:
   # Solo para "prisma generate", que no se conecta a la base de datos.
   DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+  # Ejecución semanal (programada o a mano): además de lo normal, lo que no merece frenar un PR.
+  WEEKLY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
 
 jobs:
   changes:
@@ -137,6 +142,10 @@ jobs:
       # ubuntu-latest trae Docker: Testcontainers levanta un Postgres real para cada archivo.
       - run: npm run test:integration
         if: env.RUN == 'true'
+      # Postgres sigue en la hora real: caza lo que mezcla el reloj de la API con el de la base.
+      - name: Integración con el reloj +1 año (solo semanal)
+        if: env.RUN == 'true' && env.WEEKLY == 'true'
+        run: node ../tools/future-clock.mjs --integration .
 
   build:
     needs: changes
@@ -169,6 +178,15 @@ jobs:
         if: env.RUN == 'true'
       - run: npm audit --omit=dev --audit-level=high
         if: env.RUN == 'true'
+      - name: Informe de dependencias, desarrollo incluido (solo semanal, no falla)
+        if: env.RUN == 'true' && env.WEEKLY == 'true'
+        run: |
+          {
+            echo "### Dependencias de ${{ matrix.mockup }} (desarrollo incluido)"
+            echo '```'
+            npm audit --include=dev || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Construir las imágenes (migraciones y API)
         if: env.RUN == 'true'
         env:
@@ -243,3 +261,35 @@ jobs:
         run: node ../tools/future-clock.mjs .
       - run: npm run build
         if: env.RUN == 'true'
+      - run: npm audit --omit=dev --audit-level=high
+        if: env.RUN == 'true'
+      - name: Informe de dependencias, desarrollo incluido (solo semanal, no falla)
+        if: env.RUN == 'true' && env.WEEKLY == 'true'
+        run: |
+          {
+            echo "### Dependencias de front-mockup (desarrollo incluido)"
+            echo '```'
+            npm audit --include=dev || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Solo en la ejecución semanal de main: un fallo ahí no lo ve nadie si no se avisa.
+  aviso:
+    name: aviso semanal
+    needs: [changes, quality, integration, build, frontend]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Abrir o actualizar la incidencia
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node tools/weekly-alert.mjs verify

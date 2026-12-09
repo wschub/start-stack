@@ -9,6 +9,9 @@
 name: cli CI
 
 on:
+  schedule:
+    # Lunes (UTC). Ver "Ejecución semanal" en CONTRIBUTING.
+    - cron: "27 6 * * 1"
   workflow_dispatch:
   pull_request:
   push:
@@ -18,8 +21,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: cli-ci-${{ github.ref }}
+  group: cli-ci-${{ github.ref }}${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '-semanal' || '' }}
   cancel-in-progress: true
+
+env:
+  # Ejecución semanal (programada o a mano): además de lo normal, lo que no merece frenar un PR.
+  WEEKLY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
 
 jobs:
   changes:
@@ -50,7 +57,7 @@ jobs:
             echo "cli=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           changed="$(git diff --name-only "$base" HEAD)"
-          pattern='^(cli|create-start-stack|hex-mockup|ddd-mockup|clean-mockup|mvc-mockup|front-mockup)/|^\.github/workflows/cli-ci\.yml$'
+          pattern='^(cli|create-start-stack|hex-mockup|ddd-mockup|clean-mockup|mvc-mockup|front-mockup)/|^\.github/workflows/|^tools/'
           if grep -qE "$pattern" <<< "$changed"; then run=true; else run=false; fi
           echo "cli=$run" >> "$GITHUB_OUTPUT"
           echo "Cambios en el CLI o las maquetas: $run"
@@ -88,6 +95,15 @@ jobs:
         if: env.RUN == 'true'
       - run: npm audit --omit=dev --audit-level=high
         if: env.RUN == 'true'
+      - name: Informe de dependencias, desarrollo incluido (solo semanal, no falla)
+        if: env.RUN == 'true' && env.WEEKLY == 'true'
+        run: |
+          {
+            echo "### Dependencias de cli (desarrollo incluido)"
+            echo '```'
+            npm audit --include=dev || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   docker:
     needs: changes
@@ -114,3 +130,24 @@ jobs:
       - name: Construir la imagen de un proyecto recién generado
         if: env.RUN == 'true'
         run: npx vitest run --project e2e tests/e2e/docker-generated.test.ts -t "build del plano jwt"
+
+  # Solo en la ejecución semanal de main: un fallo ahí no lo ve nadie si no se avisa.
+  aviso:
+    name: aviso semanal
+    needs: [changes, quality, docker]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Abrir o actualizar la incidencia
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node tools/weekly-alert.mjs cli-ci
