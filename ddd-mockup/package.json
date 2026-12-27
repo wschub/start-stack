@@ -66,6 +66,9 @@
     "effect": "^3.22.1",
     "archiver-utils": {
       "glob": "^14.0.7"
+    },
+    "prisma": {
+      "mysql2": "^3.25.0"
     }
   }
 }
