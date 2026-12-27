@@ -15,9 +15,24 @@ y cuándo quitarlo.
 - **Dónde:** `hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup` (`package.json`). El CLI los copia a los
   proyectos generados, incluida la capa firebase.
 - **Cuándo retirarlo:** en cuanto una versión de Prisma publique un `@prisma/config` que ya no fije `effect`
-  3.20.0 (o fije una versión ≥ 3.22.1). Entonces: borrar el bloque `overrides` de los cuatro proyectos, ejecutar
-  `npm install`, comprobar `npm ls effect` y `npm audit --omit=dev --audit-level=high`, y refrescar la capa
-  firebase (`npm run derive-variant` en `cli/`).
+  3.20.0 (o fije una versión ≥ 3.22.1). Entonces: borrar solo la entrada `effect` de `overrides` en los cuatro
+  proyectos, ejecutar `npm install`, comprobar `npm ls effect` y `npm audit --omit=dev --audit-level=high`, y refrescar
+  la capa firebase (`npm run derive-variant` en `cli/`).
+
+## `overrides: { "prisma": { "mysql2": "^3.25.0" } }` en los cuatro proyectos de referencia de backend
+
+- **Qué arregla:** `mysql2` ≤ 3.24.6 permite inyección SQL si el servidor MySQL usa `NO_BACKSLASH_ESCAPES`
+  ([GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9), CVE-2026-139877, gravedad alta). Con él
+  falla `npm audit --omit=dev --audit-level=high`, y también en cualquier proyecto generado.
+- **Por qué un override:** `prisma` 7.10.1, la última 7.x estable, fija `mysql2` en la versión exacta `3.24.4`; la 8 es
+  un salto mayor. No es explotable aquí: las plantillas usan PostgreSQL y Prisma solo carga `mysql2` con una conexión
+  MySQL. Pero se instala también con `--omit=dev`, porque `@prisma/client` declara `prisma` como peer opcional.
+- **Dónde:** `hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup` (`package.json`) y las cuatro capas firebase. Solo
+  afecta al `mysql2` que pide `prisma`, no al que un proyecto añada por su cuenta.
+- **Cuándo retirarlo:** al subir a una versión estable de Prisma que pida `mysql2` ≥ 3.25.0, probablemente la 7.11.0
+  (`npm view prisma@<versión> dependencies.mysql2`). Entonces: borrar solo la entrada `prisma` de `overrides` en los
+  cuatro proyectos, ejecutar `npm install`, comprobar `npm ls mysql2` y `npm audit --omit=dev --audit-level=high`, y
+  refrescar la capa firebase (`npm run derive-variant` en `cli/`).
 
 ## Dependabot ignora las versiones mayores de `typescript`
 
