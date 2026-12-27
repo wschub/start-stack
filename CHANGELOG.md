@@ -5,8 +5,18 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 ## 0.1.3 — 2026-12-09
 
 First release published from CI with npm trusted publishing (GitHub Actions, OIDC, provenance), instead of by hand.
-**The packages contain exactly the same code as 0.1.2**: the only differences are the version number and, in
-`create-start-stack`, its dependency (`start-stack@^0.1.3`). Nothing changes for generated projects.
+It also fixes a dependency alert in the backend of every generated project. The commands and the generated source code are
+the same as in 0.1.2: only `package.json` and `package-lock.json` change.
+
+### Fixed
+
+- `mysql2` 3.24.4 → 3.27.0 in the four architectures, with JWT and with Firebase
+  ([GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9), high). It comes in through `prisma`, which
+  pins the vulnerable version, so new projects carry an override: `"prisma": { "mysql2": "^3.25.0" }`. Nothing was
+  exploitable, because the templates use PostgreSQL and Prisma only loads `mysql2` for a MySQL connection. But
+  `npm audit --omit=dev --audit-level=high` fails in projects generated with 0.1.2, so their own CI is red.
+- **Firebase:** `semver` 7.8.5 → 7.8.6 in the lockfiles
+  ([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6), moderate).
 
 ### Changed
 
@@ -17,7 +27,17 @@ First release published from CI with npm trusted publishing (GitHub Actions, OID
 
 ### Upgrade
 
-Nothing to do.
+Projects generated with 0.1.2 or earlier can apply the same override by hand. Add the `prisma` entry to the existing
+`overrides` in the backend's `package.json` (`backend/package.json` in projects with a frontend):
+
+```json
+"overrides": {
+  "prisma": { "mysql2": "^3.25.0" }
+}
+```
+
+Then, in that folder, run `npm install` and check it with `npm audit --omit=dev --audit-level=high`. Remove the entry once
+you move to a stable Prisma release that asks for `mysql2` 3.25.0 or later.
 
 ## 0.1.2 — 2026-12-09
 

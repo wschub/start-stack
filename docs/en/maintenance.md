@@ -15,9 +15,24 @@ exists and when to drop it.
 - **Where:** `hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup` (`package.json`). The CLI copies them
   into generated projects, including the firebase layer.
 - **When to remove it:** as soon as a Prisma release ships an `@prisma/config` that no longer pins `effect`
-  3.20.0 (or pins a version ≥ 3.22.1). Then: delete the `overrides` block in the four projects, run
+  3.20.0 (or pins a version ≥ 3.22.1). Then: delete only the `effect` entry of `overrides` in the four projects, run
   `npm install`, check `npm ls effect` and `npm audit --omit=dev --audit-level=high`, and refresh the firebase
   layer (`npm run derive-variant` in `cli/`).
+
+## `overrides: { "prisma": { "mysql2": "^3.25.0" } }` in the four backend reference projects
+
+- **What it fixes:** `mysql2` ≤ 3.24.6 allows SQL injection when the MySQL server runs with `NO_BACKSLASH_ESCAPES`
+  ([GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9), CVE-2026-139877, severity high).
+  `npm audit --omit=dev --audit-level=high` fails on it, and so does the same audit in any generated project.
+- **Why an override:** `prisma` 7.10.1, the latest stable 7.x, pins `mysql2` to the exact version `3.24.4`; version 8 is
+  a major upgrade. It is not exploitable here: the templates use PostgreSQL and Prisma only loads `mysql2` for a MySQL
+  connection. But it is installed with `--omit=dev` too, because `@prisma/client` declares `prisma` as an optional peer.
+- **Where:** `hex-mockup`, `ddd-mockup`, `clean-mockup`, `mvc-mockup` (`package.json`) and the four firebase layers. It
+  only affects the `mysql2` that `prisma` asks for, not one a project adds on its own.
+- **When to remove it:** when moving to a stable Prisma release that asks for `mysql2` ≥ 3.25.0, probably 7.11.0
+  (`npm view prisma@<version> dependencies.mysql2`). Then: delete only the `prisma` entry of `overrides` in the four
+  projects, run `npm install`, check `npm ls mysql2` and `npm audit --omit=dev --audit-level=high`, and refresh the
+  firebase layer (`npm run derive-variant` in `cli/`).
 
 ## Dependabot ignores `typescript` major versions
 
