@@ -74,19 +74,21 @@ start-stack create <name> [options]
 
   --architecture <hexagonal|ddd|clean|mvc>   (default: hexagonal)
   --auth <jwt|firebase>                      (default: jwt)
-  --frontend <none|react-vite>               (default: none)
+  --frontend <none|react-vite>               (default: none), for the --auth you choose
   --pattern <outbox|cqrs>                    repeatable; cqrs requires outbox, not available with mvc
   --type, --language, --package-manager      other choices; only the default is supported for now
   --no-docker       leave out the Dockerfile and the API container
   --no-git          do not initialise a git repository
   --no-install      do not install dependencies
   --no-database     do not start Postgres or create the super administrator
-  -y, --yes         no questions: use the defaults for what is not given
+  -y, --yes         no questions: show the summary and use the defaults for what is not given
   --dry-run         list what would be created and write nothing
 ```
 
 Without options it asks for everything. Choices that do not exist yet (microservices, other languages,
-other frontends…) are shown as "coming soon" and cannot be selected.
+other frontends…) are shown as "coming soon" and cannot be selected. The "Frontend" step names the authentication you
+already chose, for example `React + Vite (Firebase)`. Before writing anything it shows a summary (architecture,
+authentication, frontend and patterns) and asks `Generate this project?`; `-y` shows the summary without asking.
 
 After generating, the CLI can: initialise git (first commit before installing, so no hooks run), install the
 dependencies, start Postgres with Docker (first free port from 55432), apply the migrations and create the

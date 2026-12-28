@@ -88,10 +88,10 @@ describe("collectOptions", () => {
       "Domain-Driven Design",
       "Clean Architecture",
       "Simple layers (MVC)",
-      "Custom (coming soon)",
+      "Custom — coming soon",
     ]);
     expect(prompter.selectOptions["Project type"]?.map((option) => option.label)).toContain(
-      "Microservices (coming soon)",
+      "Microservices — coming soon",
     );
   });
 
@@ -254,7 +254,7 @@ describe("collectOptions", () => {
 
       expect(options.auth).toBe("jwt");
       expect(prompter.selectOptions.Authentication?.map((option) => option.label)).toContain(
-        "Firebase (coming soon)",
+        "Firebase — coming soon",
       );
       expect(ui.has(`not available for "ddd" yet`)).toBe(true);
     });
@@ -318,23 +318,31 @@ describe("collectOptions", () => {
       true,
     ];
 
-    it("en el asistente, con firebase se puede elegir React + Vite", async () => {
-      const { env, prompter, ui } = environment(interactive("firebase", "react-vite"));
+    it.each([
+      ["jwt", "JWT"],
+      ["firebase", "Firebase"],
+    ])("con %s, el paso Frontend dice qué variante se genera", async (auth, name) => {
+      const { env, prompter, ui } = environment(interactive(auth, "react-vite"));
 
       const options = await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
 
-      expect(options).toMatchObject({ auth: "firebase", frontend: "react-vite" });
-      expect(prompter.selectOptions.Frontend?.map((option) => option.label)).toEqual([
+      expect(options).toMatchObject({ auth, frontend: "react-vite" });
+      const shown = prompter.selectOptions.Frontend ?? [];
+      expect(shown.map((option) => option.label)).toEqual([
         "None (API only)",
-        "Next.js (coming soon)",
-        "React + Vite",
-        "Angular (coming soon)",
+        `Next.js (${name}) — coming soon`,
+        `React + Vite (${name})`,
+        "Angular — coming soon",
+      ]);
+      expect(shown.filter((option) => option.disabled).map((option) => option.value)).toEqual([
+        "next",
+        "angular",
       ]);
       expect(ui.lines.filter((line) => line.startsWith("warn:"))).toEqual([]);
     });
 
     it.each(["jwt", "firebase"])(
-      "con %s, elegir Next.js dice que llega próximamente",
+      "con %s, si aun así llega Next.js, avisa y vuelve a preguntar",
       async (auth) => {
         const { env, ui } = environment(interactive(auth, "next", "none"));
 
@@ -345,6 +353,17 @@ describe("collectOptions", () => {
         );
       },
     );
+
+    it.each(["jwt", "firebase"])("con --auth %s, --frontend next se rechaza", async (auth) => {
+      const { env } = environment([]);
+
+      await expect(
+        collectOptions(
+          { name: "shop-api", choices: { auth, frontend: "next" }, yes: true },
+          { ...env, hasFirebaseLayer: onlyHexagonal },
+        ),
+      ).rejects.toThrow('frontend "next" is not supported yet.');
+    });
 
     it("sigue rechazando 'none' como no soportado", async () => {
       const { env } = environment([]);

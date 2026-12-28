@@ -28,18 +28,34 @@ Without options it opens the wizard and asks everything (type, architecture, lan
 package manager, patterns, Docker, git, install and database). Choices that do not exist yet appear as "coming
 soon" and cannot be selected.
 
-| Option                                        | Effect                                                            |
-| --------------------------------------------- | ----------------------------------------------------------------- |
-| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Project architecture (default `hexagonal`)                        |
-| `--auth <jwt\|firebase>`                      | Authentication (default `jwt`); `firebase` in all 4 architectures |
-| `--frontend <none\|react-vite>`               | Adds a React + Vite app in `frontend/` (default: none)            |
-| `--pattern <outbox\|cqrs>`                    | Adds a pattern; repeatable (`cqrs` requires `outbox`)             |
-| `--no-docker`                                 | No Dockerfile or API container                                    |
-| `--no-git`                                    | Does not initialise git                                           |
-| `--no-install`                                | Does not install dependencies                                     |
-| `--no-database`                               | Does not start Postgres or create the super administrator         |
-| `-y`, `--yes`                                 | No questions: uses the defaults for what is not given             |
-| `--dry-run`                                   | Lists what it would create and writes nothing                     |
+The _Frontend_ step says which variant will be generated, based on the authentication you have just chosen. With
+Firebase:
+
+```text
+○ None (API only)
+○ Next.js (Firebase) — coming soon
+● React + Vite (Firebase)             API and web app, both with Firebase
+○ Angular — coming soon
+```
+
+With JWT the option is `React + Vite (JWT)`. To switch variants, start again and choose the other authentication.
+
+Before writing anything it shows a summary, "Your project", with the architecture, authentication, frontend and
+patterns, and asks `Generate this project?`. If you say no, nothing is created. With `-y` the summary is shown too,
+without asking.
+
+| Option                                        | Effect                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------------- |
+| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Project architecture (default `hexagonal`)                                  |
+| `--auth <jwt\|firebase>`                      | Authentication (default `jwt`); `firebase` in all 4 architectures           |
+| `--frontend <none\|react-vite>`               | Adds a React + Vite app in `frontend/` (default: none)                      |
+| `--pattern <outbox\|cqrs>`                    | Adds a pattern; repeatable (`cqrs` requires `outbox`)                       |
+| `--no-docker`                                 | No Dockerfile or API container                                              |
+| `--no-git`                                    | Does not initialise git                                                     |
+| `--no-install`                                | Does not install dependencies                                               |
+| `--no-database`                               | Does not start Postgres or create the super administrator                   |
+| `-y`, `--yes`                                 | No questions: shows the summary and uses the defaults for what is not given |
+| `--dry-run`                                   | Lists what it would create and writes nothing                               |
 
 Examples:
 

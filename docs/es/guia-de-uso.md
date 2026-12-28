@@ -26,20 +26,35 @@ start-stack create <nombre> [opciones]
 
 Sin opciones abre el asistente y pregunta todo (tipo, arquitectura, lenguaje, autenticación, frontend, gestor de
 paquetes, patrones, Docker, git, instalación y base de datos). Las opciones que aún no existen aparecen como
-"coming soon" y no se pueden elegir.
+"coming soon" y no se pueden elegir. El asistente está en inglés.
 
-| Opción                                        | Efecto                                                               |
-| --------------------------------------------- | -------------------------------------------------------------------- |
-| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)                  |
-| `--auth <jwt\|firebase>`                      | Autenticación (por defecto `jwt`); `firebase` en las 4 arquitecturas |
-| `--frontend <none\|react-vite>`               | Añade una app React + Vite en `frontend/` (por defecto, ninguna)     |
-| `--pattern <outbox\|cqrs>`                    | Añade un patrón; se repite (`cqrs` requiere `outbox`)                |
-| `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                               |
-| `--no-git`                                    | No inicializa git                                                    |
-| `--no-install`                                | No instala dependencias                                              |
-| `--no-database`                               | No levanta Postgres ni crea el superadministrador                    |
-| `-y`, `--yes`                                 | Sin preguntas: usa los valores por defecto de lo no indicado         |
-| `--dry-run`                                   | Lista lo que crearía y no escribe nada                               |
+El paso _Frontend_ dice qué variante se va a generar, según la autenticación que acabas de elegir. Con Firebase:
+
+```text
+○ None (API only)                     solo la API
+○ Next.js (Firebase) — coming soon    próximamente
+● React + Vite (Firebase)             API y web, las dos con Firebase
+○ Angular — coming soon               próximamente
+```
+
+Con JWT, la opción es `React + Vite (JWT)`. Para cambiar de variante, vuelve a empezar y elige la otra autenticación.
+
+Antes de escribir nada muestra un resumen, «Your project», con la arquitectura, la autenticación, el frontend y los
+patrones, y pregunta `Generate this project?`. Si respondes que no, no se crea nada. Con `-y` el resumen sale igual, sin
+preguntar.
+
+| Opción                                        | Efecto                                                                            |
+| --------------------------------------------- | --------------------------------------------------------------------------------- |
+| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)                               |
+| `--auth <jwt\|firebase>`                      | Autenticación (por defecto `jwt`); `firebase` en las 4 arquitecturas              |
+| `--frontend <none\|react-vite>`               | Añade una app React + Vite en `frontend/` (por defecto, ninguna)                  |
+| `--pattern <outbox\|cqrs>`                    | Añade un patrón; se repite (`cqrs` requiere `outbox`)                             |
+| `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                                            |
+| `--no-git`                                    | No inicializa git                                                                 |
+| `--no-install`                                | No instala dependencias                                                           |
+| `--no-database`                               | No levanta Postgres ni crea el superadministrador                                 |
+| `-y`, `--yes`                                 | Sin preguntas: muestra el resumen y usa los valores por defecto de lo no indicado |
+| `--dry-run`                                   | Lista lo que crearía y no escribe nada                                            |
 
 Ejemplos:
 

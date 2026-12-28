@@ -16,6 +16,8 @@ export interface Choice {
   hint?: string;
   /** Texto largo que el asistente muestra debajo del título de la opción. */
   description?: string;
+  /** Se genera distinto según la autenticación: su etiqueta dice cuál (`React + Vite (Firebase)`). */
+  dependsOnAuth?: boolean;
 }
 
 export interface Step {
@@ -139,11 +141,12 @@ export const STEPS: readonly Step[] = [
     default: "none",
     choices: [
       { value: "none", label: "None (API only)", supported: true },
-      { value: "next", label: "Next.js", supported: false },
+      { value: "next", label: "Next.js", supported: false, dependsOnAuth: true },
       {
         value: "react-vite",
         label: "React + Vite",
         supported: true,
+        dependsOnAuth: true,
         hint: "backend/ + frontend/ in one repository",
       },
       { value: "angular", label: "Angular", supported: false },
@@ -204,6 +207,15 @@ export const FIXED_FEATURES: readonly string[] = [
   "Testing: TDD with Vitest — unit, acceptance and integration (always included)",
   "Languages of the generated project: Spanish and English",
 ];
+
+/** Nombre corto de cada autenticación, para las etiquetas que la mencionan. */
+const AUTH_NAMES: Record<string, string> = { jwt: "JWT", firebase: "Firebase" };
+
+/** La etiqueta de una opción, con la autenticación ya elegida si lo que se genera depende de ella. */
+export function choiceLabel(choice: Choice, auth: string | undefined): string {
+  const name = choice.dependsOnAuth && auth !== undefined ? AUTH_NAMES[auth] : undefined;
+  return name === undefined ? choice.label : `${choice.label} (${name})`;
+}
 
 export function stepById(id: StepId): Step {
   const step = STEPS.find((candidate) => candidate.id === id);

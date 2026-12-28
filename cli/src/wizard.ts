@@ -14,7 +14,14 @@ import {
   resolvePatterns,
   type Target,
 } from "./patterns/rules.ts";
-import { type Architecture, FIXED_FEATURES, STEPS, type Step, stepById } from "./registry.ts";
+import {
+  type Architecture,
+  choiceLabel,
+  FIXED_FEATURES,
+  STEPS,
+  type Step,
+  stepById,
+} from "./registry.ts";
 import type { Prompter, Ui } from "./ui.ts";
 import { readLayer } from "./variants/layer.ts";
 
@@ -66,19 +73,23 @@ async function askChoice(
   env: WizardEnvironment,
   chosen: Record<string, string>,
 ): Promise<string> {
+  // La terminal no deja elegir las deshabilitadas; si aun así llega una, se avisa y se vuelve a preguntar.
   for (;;) {
     const value = await env.prompter.select({
       message: step.question,
       initial: step.default,
-      options: step.choices.map((choice) => ({
-        value: choice.value,
-        label:
-          choice.supported && unavailableReason(step, choice.value, chosen, env) === undefined
-            ? choice.label
-            : `${choice.label} (coming soon)`,
-        ...(choice.hint === undefined ? {} : { hint: choice.hint }),
-        ...(choice.description === undefined ? {} : { description: choice.description }),
-      })),
+      options: step.choices.map((choice) => {
+        const label = choiceLabel(choice, chosen.auth);
+        const available =
+          choice.supported && unavailableReason(step, choice.value, chosen, env) === undefined;
+        return {
+          value: choice.value,
+          label: available ? label : `${label} — coming soon`,
+          ...(available ? {} : { disabled: true }),
+          ...(choice.hint === undefined ? {} : { hint: choice.hint }),
+          ...(choice.description === undefined ? {} : { description: choice.description }),
+        };
+      }),
     });
     const reason = unavailableReason(step, value, chosen, env);
     if (reason !== undefined) {

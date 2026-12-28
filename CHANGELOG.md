@@ -2,6 +2,15 @@
 
 Both packages (`start-stack` and `create-start-stack`) are published with the same version number.
 
+## Unreleased
+
+### Changed
+
+- The wizard's "Frontend" step names the authentication you chose: `React + Vite (JWT)` or `React + Vite (Firebase)`.
+  Options that do not exist yet, such as `Next.js (Firebase) — coming soon`, are shown but the cursor skips them.
+- `create` shows a summary (architecture, authentication, frontend and patterns) before writing anything. Without `-y` it
+  then asks `Generate this project?`, also when every option was given as a flag; with `-y` it does not ask.
+
 ## 0.2.0 — 2026-12-28
 
 The React + Vite frontend now works with Firebase. API-only projects are generated as in 0.1.3; with Firebase, only their
