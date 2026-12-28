@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { UserError } from "./errors.ts";
+import type { ProjectOptions } from "./options.ts";
 import { CLI_ROOT, type Tree } from "./template.ts";
 
 /** Lo que se puede elegir en el paso `frontend` y el CLI sabe generar. */
@@ -122,24 +123,20 @@ function backendCi(text: string): string {
     /\nenv:\n/,
     `\ndefaults:\n  run:\n    working-directory: ${BACKEND_FOLDER}\n\nenv:\n`,
   );
-  return withDefaults
-    .replace("node-version-file: .nvmrc", `node-version-file: ${BACKEND_FOLDER}/.nvmrc`)
-    .replaceAll(
-      "cache-dependency-path: package-lock.json",
-      `cache-dependency-path: ${BACKEND_FOLDER}/package-lock.json`,
-    )
-    .replace(
-      "      - name: Construir las imágenes (migraciones y API)\n",
-      "      - name: Construir las imágenes (migraciones y API)\n        working-directory: .\n",
-    )
-    .replace(
-      "      - name: Humo del contenedor (migraciones, API, registro y login)\n",
-      "      - name: Humo del contenedor (migraciones, API, registro y login)\n        working-directory: .\n",
-    )
-    .replace(
-      "      - name: Registros de los contenedores (solo si algo falla)\n",
-      "      - name: Registros de los contenedores (solo si algo falla)\n        working-directory: .\n",
-    );
+  return (
+    withDefaults
+      .replace("node-version-file: .nvmrc", `node-version-file: ${BACKEND_FOLDER}/.nvmrc`)
+      .replaceAll(
+        "cache-dependency-path: package-lock.json",
+        `cache-dependency-path: ${BACKEND_FOLDER}/package-lock.json`,
+      )
+      // Los pasos de Docker usan el compose, que está en la raíz. Por el principio del nombre: el resto cambia
+      // entre la plantilla jwt y la de Firebase.
+      .replace(
+        /^ {6}- name: (?:Construir las imágenes|Humo del contenedor|Registros de los contenedores).*\n/gm,
+        "$&        working-directory: .\n",
+      )
+  );
 }
 
 const FRONTEND_CI_JOB = (folder: string) => `
@@ -190,8 +187,92 @@ function dependabot(text: string, frontendFolder: string): string {
   return `${mapped.join("\n").trimEnd()}\n\n${front.trimEnd()}${ignore}\n`;
 }
 
-/** README de la raíz de un proyecto con frontend: cómo está organizado y la regla de las cookies. */
-function rootReadme(name: string, locale: "es" | "en"): string {
+interface ReadmeParts {
+  /** Lo que hay que rellenar antes de arrancar (vacío si nada). */
+  setup: string;
+  /** Cómo viaja la sesión y qué exige al desplegar. */
+  session: string;
+}
+
+const README_JWT: Record<"es" | "en", ReadmeParts> = {
+  es: {
+    setup: "",
+    session: `## Cookies y proxy
+
+El refresh token viaja en una cookie \`HttpOnly\` con \`SameSite=Strict\` y \`Path=/auth\`. Dos consecuencias:
+
+- **En producción, el frontend y la API deben compartir sitio** (el mismo dominio registrable, p. ej.
+  \`app.ejemplo.com\` y \`api.ejemplo.com\`). Con sitios distintos, el navegador no enviaría la cookie y la sesión no se
+  podría renovar. \`localhost:5173\` y \`localhost:3000\` son el mismo sitio, por eso funciona en desarrollo.
+- **El proxy de Vite (\`VITE_API_URL=/api\`) no sirve para las rutas de sesión**: la cookie solo viaja a rutas que
+  empiezan por \`/auth\`, y por el proxy serían \`/api/auth\`. Úsalo solo si no necesitas el refresh en desarrollo.
+`,
+  },
+  en: {
+    setup: "",
+    session: `## Cookies and proxy
+
+The refresh token travels in an \`HttpOnly\` cookie with \`SameSite=Strict\` and \`Path=/auth\`. Two consequences:
+
+- **In production the frontend and the API must share a site** (the same registrable domain, e.g.
+  \`app.example.com\` and \`api.example.com\`). With different sites the browser would not send the cookie and the
+  session could not be renewed. \`localhost:5173\` and \`localhost:3000\` are the same site, which is why it works in
+  development.
+- **The Vite proxy (\`VITE_API_URL=/api\`) does not work for the session routes**: the cookie is only sent to paths
+  that start with \`/auth\`, and through the proxy they would be \`/api/auth\`. Use it only if you do not need the refresh
+  in development.
+`,
+  },
+};
+
+const README_FIREBASE: Record<"es" | "en", ReadmeParts> = {
+  es: {
+    setup: `Primero, los datos de tu proyecto de Firebase (el mismo en las dos carpetas):
+
+| Archivo         | Qué rellenar                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| \`backend/.env\`  | \`FIREBASE_PROJECT_ID\`, \`FIREBASE_CLIENT_EMAIL\` y \`FIREBASE_PRIVATE_KEY\` (cuenta de servicio) |
+| \`frontend/.env\` | \`VITE_FIREBASE_API_KEY\`, \`VITE_FIREBASE_AUTH_DOMAIN\` y \`VITE_FIREBASE_PROJECT_ID\` (app web) |
+
+La clave de la cuenta de servicio es secreta: solo va en \`backend/.env\`, que git ignora. De dónde sale cada dato:
+[backend/README.md](backend/README.md#configurar-firebase). \`start-stack doctor\` avisa de lo que falte.
+
+`,
+    session: `## Sesión
+
+La sesión es del SDK de Firebase, en el navegador; la API recibe el ID token en \`Authorization\`. No hay cookies, así que
+el frontend y la API pueden estar en sitios distintos. En producción:
+
+- Añade el origen del frontend a \`CORS_ORIGINS\` en la API y su dominio a los dominios autorizados de Firebase.
+- Restringe la API key a tus dominios. Detalle: [frontend/README.md](frontend/README.md#sesión-con-firebase).
+`,
+  },
+  en: {
+    setup: `First, the details of your Firebase project (the same one in both folders):
+
+| File            | What to fill in                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| \`backend/.env\`  | \`FIREBASE_PROJECT_ID\`, \`FIREBASE_CLIENT_EMAIL\` and \`FIREBASE_PRIVATE_KEY\` (service account) |
+| \`frontend/.env\` | \`VITE_FIREBASE_API_KEY\`, \`VITE_FIREBASE_AUTH_DOMAIN\` and \`VITE_FIREBASE_PROJECT_ID\` (web app) |
+
+The service account key is secret: it only goes in \`backend/.env\`, which git ignores. Where each value comes from:
+[backend/README.en.md](backend/README.en.md#set-up-firebase). \`start-stack doctor\` warns about what is missing.
+
+`,
+    session: `## Session
+
+The Firebase SDK keeps the session in the browser; the API receives the ID token in \`Authorization\`. There are no
+cookies, so the frontend and the API can live on different sites. In production:
+
+- Add the frontend's origin to \`CORS_ORIGINS\` in the API and its domain to the authorized domains in Firebase.
+- Restrict the API key to your domains. Details: [frontend/README.en.md](frontend/README.en.md#session-with-firebase).
+`,
+  },
+};
+
+/** README de la raíz de un proyecto con frontend: cómo está organizado, qué rellenar y cómo va la sesión. */
+function rootReadme(name: string, locale: "es" | "en", auth: ProjectOptions["auth"]): string {
+  const { setup, session } = (auth === "firebase" ? README_FIREBASE : README_JWT)[locale];
   if (locale === "es") {
     return `# ${name}
 
@@ -213,7 +294,7 @@ El \`.env\` de la API vive en \`backend/\`: para levantar la API en contenedor u
 
 ## Puesta en marcha
 
-\`\`\`bash
+${setup}\`\`\`bash
 docker compose --env-file backend/.env up -d --wait postgres
 cd backend && npm ci && npm run db:generate && npm run db:migrate && npm run admin:create
 npm run dev            # API en http://localhost:3000
@@ -229,16 +310,7 @@ npm run dev            # web en http://localhost:5173
 El backend admite por defecto el origen \`http://localhost:5173\` (\`CORS_ORIGINS\`) y el frontend llama a
 \`VITE_API_URL\` (por defecto \`http://localhost:3000\`).
 
-## Cookies y proxy
-
-El refresh token viaja en una cookie \`HttpOnly\` con \`SameSite=Strict\` y \`Path=/auth\`. Dos consecuencias:
-
-- **En producción, el frontend y la API deben compartir sitio** (el mismo dominio registrable, p. ej.
-  \`app.ejemplo.com\` y \`api.ejemplo.com\`). Con sitios distintos, el navegador no enviaría la cookie y la sesión no se
-  podría renovar. \`localhost:5173\` y \`localhost:3000\` son el mismo sitio, por eso funciona en desarrollo.
-- **El proxy de Vite (\`VITE_API_URL=/api\`) no sirve para las rutas de sesión**: la cookie solo viaja a rutas que
-  empiezan por \`/auth\`, y por el proxy serían \`/api/auth\`. Úsalo solo si no necesitas el refresh en desarrollo.
-
+${session}
 ## Calidad
 
 \`\`\`bash
@@ -267,7 +339,7 @@ The API's \`.env\` lives in \`backend/\`: to run the API in a container use
 
 ## Getting started
 
-\`\`\`bash
+${setup}\`\`\`bash
 docker compose --env-file backend/.env up -d --wait postgres
 cd backend && npm ci && npm run db:generate && npm run db:migrate && npm run admin:create
 npm run dev            # API at http://localhost:3000
@@ -283,18 +355,7 @@ npm run dev            # web at http://localhost:5173
 By default the backend allows the origin \`http://localhost:5173\` (\`CORS_ORIGINS\`) and the frontend calls
 \`VITE_API_URL\` (default \`http://localhost:3000\`).
 
-## Cookies and proxy
-
-The refresh token travels in an \`HttpOnly\` cookie with \`SameSite=Strict\` and \`Path=/auth\`. Two consequences:
-
-- **In production the frontend and the API must share a site** (the same registrable domain, e.g.
-  \`app.example.com\` and \`api.example.com\`). With different sites the browser would not send the cookie and the
-  session could not be renewed. \`localhost:5173\` and \`localhost:3000\` are the same site, which is why it works in
-  development.
-- **The Vite proxy (\`VITE_API_URL=/api\`) does not work for the session routes**: the cookie is only sent to paths
-  that start with \`/auth\`, and through the proxy they would be \`/api/auth\`. Use it only if you do not need the refresh
-  in development.
-
+${session}
 ## Quality
 
 \`\`\`bash
@@ -311,7 +372,12 @@ The refresh token travels in an \`HttpOnly\` cookie with \`SameSite=Strict\` and
 export function composeMonorepo(
   backend: Tree,
   frontend: Tree,
-  options: { name: string; frontend: Exclude<Frontend, "none">; docker: boolean },
+  options: {
+    name: string;
+    frontend: Exclude<Frontend, "none">;
+    auth: ProjectOptions["auth"];
+    docker: boolean;
+  },
 ): Tree {
   const info = FRONTEND_INFO[options.frontend];
   const out: Tree = new Map();
@@ -422,7 +488,7 @@ export function composeMonorepo(
   out.set(".scaffold.json", Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
 
   out.set(".gitignore", Buffer.from("node_modules\n.DS_Store\n"));
-  out.set("README.md", Buffer.from(rootReadme(options.name, "es")));
-  out.set("README.en.md", Buffer.from(rootReadme(options.name, "en")));
+  out.set("README.md", Buffer.from(rootReadme(options.name, "es", options.auth)));
+  out.set("README.en.md", Buffer.from(rootReadme(options.name, "en", options.auth)));
   return out;
 }

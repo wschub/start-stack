@@ -22,7 +22,7 @@
 > - Environment credentials (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), neither locally nor on Cloud Run.
 >
 > Before using it in production, go through `npm run admin:create`, sign-in and registration with your own
-> project. It is **backend only**: the Firebase variant has no frontend yet.
+> project. The frontend with Firebase has not been tested against a real project yet.
 
 Backend API in Node.js + TypeScript with **Clean Architecture**: concentric layers where code only depends
 on what lies further in, with controllers that do not know the web framework, built with TDD. It ships what almost every project needs before its first feature: service health, identity with

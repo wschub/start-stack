@@ -90,8 +90,9 @@ cd shop/frontend && npm run verify   # lint + format + types + tests + build
   frontend's origin there when you deploy (see [Deployment](#9-deployment)).
 - **Cookies:** the refresh token uses `SameSite=Strict` and `Path=/auth`. In production the frontend and the API must
   share a site (same registrable domain), and the Vite proxy (`/api`) does not carry that cookie.
-- **Firebase is backend only for now:** `--auth firebase` with `--frontend react-vite` fails on purpose, with a clear
-  message; the Firebase login in the frontend is not implemented yet.
+- **With Firebase** (`--auth firebase`) there are no cookies: the SDK keeps the session. Fill in `FIREBASE_*` in
+  `backend/.env` and `VITE_FIREBASE_*` in `frontend/.env`, from the same project; `doctor` warns if something is missing
+  or they do not match.
 
 Frontend details: [front-mockup/README.en.md](https://github.com/wschub/start-stack/blob/main/front-mockup/README.en.md).
 
@@ -115,8 +116,8 @@ Frontend details: [front-mockup/README.en.md](https://github.com/wschub/start-st
 > - The protection of the last super administrator (covered by the backend tests).
 > - Environment credentials (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), neither locally nor on Cloud Run.
 >
-> Everything else is covered only by tests with an in-memory identity provider and a faked SDK. The variant
-> is **backend only**.
+> Everything else is covered only by tests with an in-memory identity provider and a faked SDK. The
+> **frontend with Firebase** has not been tested against a real Firebase project yet.
 
 With `--auth firebase` (or the wizard's "Authentication" step) identity is handled by Firebase and roles and
 permissions stay in the database, which is the authority. It is chosen **at creation**: there is no `add auth`. `-y`
@@ -501,4 +502,4 @@ generated `.env` has it on; do not copy that file to a server.
 ## 10. Not available yet
 
 `add` for pieces other than `module` (read-by-id, update, delete, extending an existing DDD context), more patterns
-(Cloud Tasks, Kafka, saga), other languages and databases, other frontends and Firebase login in the frontend.
+(Cloud Tasks, Kafka, saga), other languages and databases, and other frontends.

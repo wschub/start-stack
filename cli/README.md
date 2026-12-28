@@ -40,7 +40,7 @@ A Node.js + TypeScript API (Express, Prisma, PostgreSQL) with:
 - **Authentication**: e-mail and password with a short-lived access token and a rotating refresh token in an
   `HttpOnly` cookie, password recovery, forced password change for users created by an administrator, and a
   public `GET /auth/config` so a frontend knows what the backend supports. Or Firebase ([below](#authentication);
-  backend only, **tested only once against a real Firebase project**, see [Set up Firebase](#set-up-firebase)).
+  **the backend was tested only once against a real Firebase project and the frontend, never**, see [Set up Firebase](#set-up-firebase)).
 - **Roles and permissions** stored in the database and editable at runtime, a protected `SUPER_ADMIN` role, and
   users and roles administration endpoints with a shared list contract (pagination, sorting, filters).
 - **[Application settings](#application-settings)** that a super administrator changes without redeploying
@@ -126,8 +126,9 @@ npm run verify            # lint, format, types, tests and build
   add your frontend origin there when you deploy.
 - **Cookies:** the refresh token uses `SameSite=Strict` and `Path=/auth`. In production the frontend and the API
   must share a site (same registrable domain), and the Vite proxy (`/api`) does not carry that cookie.
-- **Limitation:** Firebase is backend only for now: `--auth firebase` with `--frontend react-vite` fails on purpose,
-  with a clear message; the Firebase login of the frontend is not implemented yet.
+- **With Firebase** (`--auth firebase`) there are no cookies: the SDK keeps the session. Fill in `FIREBASE_*` in
+  `backend/.env` and `VITE_FIREBASE_*` in `frontend/.env`, from the same project; `doctor` warns if something is
+  missing or they do not match.
 
 Frontend details: [front-mockup README](https://github.com/wschub/start-stack/blob/main/front-mockup/README.en.md).
 
@@ -339,8 +340,8 @@ npm run test:e2e      # generates projects and runs their own `verify` (needs Do
 ## Limits
 
 `add` supports `module` (create and list; no read-by-id, update or delete, and in DDD no way to extend an
-existing context) and `pattern`. More patterns, other languages and databases, other frontends and Firebase
-login in the frontend are not available yet.
+existing context) and `pattern`. More patterns, other languages and databases, and other frontends are not
+available yet.
 
 ## License
 

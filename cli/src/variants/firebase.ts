@@ -82,3 +82,56 @@ export function credentialsWarning(content: string | undefined, path: string): s
   if (missing.length === 0) return undefined;
   return `empty in ${path}: ${missing.join(", ")}. The API will not start without them. ${HOW_TO_GET}.`;
 }
+
+/** Lo que debe seguir en el frontend de un proyecto `firebase` (rutas dentro de su carpeta). */
+export const FRONTEND_CHECKS: AuthCheck[] = [
+  {
+    path: "package.json",
+    includes: '"firebase"',
+    message: "the dependency firebase is missing in the frontend",
+  },
+  {
+    path: "src/features/auth/create-auth-provider.ts",
+    includes: "createFirebaseAuthProvider",
+    message: "the frontend does not use the Firebase adapter",
+  },
+];
+
+const WEB_SETTINGS = [
+  "VITE_FIREBASE_API_KEY",
+  "VITE_FIREBASE_AUTH_DOMAIN",
+  "VITE_FIREBASE_PROJECT_ID",
+] as const;
+
+const WEB_HOW_TO_GET = "Firebase console: Project settings → Your apps → Web app";
+
+export interface EnvFile {
+  content: string | undefined;
+  /** Cómo se nombra en los mensajes. */
+  path: string;
+}
+
+/**
+ * Qué decir de las variables de Firebase del frontend: las que faltan, o que su proyecto no es el de la API (que
+ * entonces rechazaría todos los tokens). Los valores no salen nunca en el mensaje.
+ */
+export function webSettingsWarning(
+  web: EnvFile & { local: string | undefined },
+  api: EnvFile,
+): string | undefined {
+  if (web.content === undefined && web.local === undefined) {
+    return `there is no ${web.path}: copy .env.example and fill in ${WEB_SETTINGS.join(", ")}. ${WEB_HOW_TO_GET}.`;
+  }
+  // En Vite, .env.local manda sobre .env.
+  const env = { ...parseEnv(web.content ?? ""), ...parseEnv(web.local ?? "") };
+  const missing = WEB_SETTINGS.filter((name) => !env[name]?.trim());
+  if (missing.length > 0) {
+    return `empty in ${web.path}: ${missing.join(", ")}. The web application will not let anyone sign in without them. ${WEB_HOW_TO_GET}.`;
+  }
+  const project = parseEnv(api.content ?? "")["FIREBASE_PROJECT_ID"]?.trim();
+  if (!project || project === env["VITE_FIREBASE_PROJECT_ID"]?.trim()) return undefined;
+  return (
+    `VITE_FIREBASE_PROJECT_ID in ${web.path} is not the same project as FIREBASE_PROJECT_ID in ${api.path}: ` +
+    "the API will reject every sign-in."
+  );
+}

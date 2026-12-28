@@ -21,7 +21,7 @@
 > - Las credenciales del entorno (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), ni en local ni en Cloud Run.
 >
 > Antes de usarla en producción, recorre con tu proyecto `npm run admin:create`, el inicio de sesión y el
-> registro. Es **solo backend**: la variante Firebase aún no tiene frontend.
+> registro. El frontend con Firebase aún no se ha probado contra un proyecto real.
 
 API backend en Node.js + TypeScript con **capas simples (MVC)**: rutas, controladores, servicios y acceso a datos, construida con
 TDD. Trae resuelto lo que casi todo proyecto necesita antes de escribir su primera funcionalidad: salud del

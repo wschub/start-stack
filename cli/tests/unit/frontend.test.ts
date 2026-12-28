@@ -10,6 +10,7 @@ import {
 import { renderProject } from "../../src/generate.ts";
 import { readTemplate, type Tree } from "../../src/template.ts";
 import { ARCHITECTURES } from "../../src/registry.ts";
+import { applyFrontendVariant, applyVariant } from "../../src/variants/layer.ts";
 
 const text = (tree: Tree, path: string): string => {
   const content = tree.get(path);
@@ -33,6 +34,7 @@ const compose = (architecture: (typeof ARCHITECTURES)[number], docker = true) =>
   composeMonorepo(api(architecture, docker), web(), {
     name: "shop",
     frontend: "react-vite",
+    auth: "jwt",
     docker,
   });
 
@@ -281,5 +283,69 @@ describe.each(ARCHITECTURES)("proyecto con frontend: %s", (architecture) => {
     expect(text(noDocker, ".github/workflows/ci.yml")).toContain("frontend:");
     expect(text(noDocker, ".github/dependabot.yml")).not.toContain("package-ecosystem: docker");
     expect(BACKEND_FOLDER).toBe("backend");
+  });
+});
+
+/** Los pasos de un workflow: el texto de cada `- name:` o `- run:`. */
+const stepsOf = (yml: string): string[] => yml.split(/\n(?= {6}- )/).slice(1);
+
+describe.each(ARCHITECTURES)("proyecto con frontend y Firebase: %s", (architecture) => {
+  const backend = renderProject(
+    applyVariant(readTemplate(architecture), "firebase", architecture),
+    {
+      name: "shop",
+      architecture,
+      docker: true,
+      dbPort: 55440,
+      cliVersion: "1.2.3",
+      jwtSecret: "s".repeat(64),
+    },
+  );
+  const frontend = renderFrontend(
+    applyFrontendVariant(readFrontendTemplate("react-vite"), "firebase", "react-vite"),
+    { name: "shop-web", mockup: info.mockup },
+  );
+  const tree = composeMonorepo(backend, frontend, {
+    name: "shop",
+    frontend: "react-vite",
+    auth: "firebase",
+    docker: true,
+  });
+
+  it.each([
+    ["firebase", tree],
+    ["jwt", compose(architecture)],
+  ])("CI (%s): todo paso con docker compose se ejecuta en la raíz", (_auth, project) => {
+    const docker = stepsOf(text(project, ".github/workflows/ci.yml")).filter((step) =>
+      step.includes("docker compose"),
+    );
+
+    expect(docker).toHaveLength(3);
+    for (const step of docker) expect(step).toMatch(/\n {8}working-directory: \.\n/);
+  });
+
+  it("el compose de la raíz no exige variables ni habla de JWT", () => {
+    const yml = text(tree, "docker-compose.yml");
+
+    expect(yml).not.toContain(":?");
+    expect(yml).not.toContain("JWT_");
+    expect(yml.match(/context: \.\/backend/g)).toHaveLength(2);
+  });
+
+  it("los README de la raíz explican las variables de las dos carpetas y no la cookie", () => {
+    for (const readme of ["README.md", "README.en.md"]) {
+      const body = text(tree, readme);
+      expect(body).toContain("`backend/.env`");
+      expect(body).toContain("`frontend/.env`");
+      expect(body).toContain("VITE_FIREBASE_PROJECT_ID");
+      expect(body.indexOf("VITE_FIREBASE_")).toBeLessThan(body.indexOf("npm run admin:create"));
+      expect(body).not.toMatch(/SameSite|cookie HttpOnly|HttpOnly/);
+    }
+  });
+
+  it("los README del backend usan el perfil app con --env-file", () => {
+    for (const readme of ["backend/README.md", "backend/README.en.md"]) {
+      expect(text(tree, readme), readme).not.toContain("docker compose --profile app");
+    }
   });
 });

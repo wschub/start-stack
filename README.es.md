@@ -17,7 +17,7 @@ npm create start-stack mi-api
 
 > ⚠️ **Firebase (`--auth firebase`): probado una sola vez contra un proyecto real desechable (4 de diciembre de
 > 2026, sobre `main` tras el PR de despliegue).** No es una garantía general; `FIREBASE_CHECK_REVOKED=true` y las
-> credenciales del entorno no se han verificado. Es solo backend. [Qué se
+> credenciales del entorno no se han verificado. El frontend con Firebase no se ha probado contra un proyecto real. [Qué se
 > probó](docs/es/guia-de-uso.md#autenticación-con-firebase).
 
 ## Arquitecturas

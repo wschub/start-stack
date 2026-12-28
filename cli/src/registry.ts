@@ -144,7 +144,7 @@ export const STEPS: readonly Step[] = [
         value: "react-vite",
         label: "React + Vite",
         supported: true,
-        hint: "backend/ + frontend/ in one repository (not available with Firebase yet)",
+        hint: "backend/ + frontend/ in one repository",
       },
       { value: "angular", label: "Angular", supported: false },
     ],
