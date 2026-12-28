@@ -27,6 +27,31 @@ beforeEach(async () => {
   await i18n.changeLanguage("es");
 });
 
+describe("cookies de la API", () => {
+  const credentialsWith = async (usesCookies: boolean) => {
+    const seen: (RequestCredentials | undefined)[] = [];
+    const services = createServices({
+      baseUrl: API,
+      fetch: (_url, init) => {
+        seen.push(init?.credentials);
+        return Promise.resolve(HttpResponse.json({}));
+      },
+      createAuth: providerWith({ usesCookies, getAccessToken: () => Promise.resolve("t") }),
+    });
+    await services.api.request("/ping");
+    return seen;
+  };
+
+  it("con un proveedor que usa cookies, las peticiones las llevan", async () => {
+    expect(await credentialsWith(true)).toEqual(["include"]);
+  });
+
+  // Con `include`, el navegador bloquea la respuesta si la API no admite credenciales por CORS.
+  it("sin cookies, las peticiones no piden credenciales", async () => {
+    expect(await credentialsWith(false)).toEqual(["omit"]);
+  });
+});
+
 describe("token asíncrono", () => {
   it("el cliente espera el token antes de pedir", async () => {
     let authorization: string | null = null;

@@ -41,6 +41,24 @@ describe("sesión con Firebase", () => {
     expect(app.session.getState().status).toBe("authenticated");
   });
 
+  // La API con Firebase no admite credenciales por CORS: si se pidieran, el navegador bloquearía todo.
+  it("ninguna petición a la API pide cookies", async () => {
+    meAnswers(ok);
+    const seen: (RequestCredentials | undefined)[] = [];
+    const app = createServices({
+      baseUrl: API,
+      fetch: (url, init) => {
+        seen.push(init?.credentials);
+        return fetch(url, init);
+      },
+      createAuth: (options) => createFirebaseAuthProvider(fakeSdk().sdk, options),
+    });
+
+    await login(app, { email: "ana", password: "x" });
+
+    expect(seen).toEqual(["omit"]);
+  });
+
   it("al abrir la web recupera la sesión que guardó el SDK", async () => {
     meAnswers(ok);
     const app = services(fakeSdk({ signedIn: "ana" }));

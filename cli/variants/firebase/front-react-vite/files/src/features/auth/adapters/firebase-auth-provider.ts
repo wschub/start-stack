@@ -61,6 +61,7 @@ export function createFirebaseAuthProvider(
 
   return {
     capabilities: { resetByCode: false, resetsPasswordItself: true, adminSetsPassword: false },
+    usesCookies: false,
 
     getAccessToken: () => idToken(false),
 
