@@ -26,6 +26,7 @@ interface Options {
 export function renderApp(path = "/", options: Options = {}) {
   const services = createServices({ baseUrl: API, createAuth: options.createAuth });
   const router = createTestRouter([path]);
+  const queryClient = createQueryClient();
 
   if (options.signedInAs) backend.signInCookie(options.signedInAs);
   else services.session.getState().clear();
@@ -34,7 +35,7 @@ export function renderApp(path = "/", options: Options = {}) {
     <ThemeProvider>
       <I18nextProvider i18n={i18n}>
         <ServicesProvider services={services}>
-          <QueryClientProvider client={createQueryClient()}>
+          <QueryClientProvider client={queryClient}>
             {options.signedInAs ? (
               <SessionProvider>
                 <RouterProvider router={router} />
@@ -47,5 +48,5 @@ export function renderApp(path = "/", options: Options = {}) {
       </I18nextProvider>
     </ThemeProvider>,
   );
-  return { router, services, ...view };
+  return { router, services, queryClient, ...view };
 }

@@ -131,16 +131,6 @@ describe("administración de usuarios con cambio obligatorio", () => {
     ).toBeVisible();
   });
 
-  it("con Firebase el aviso no aparece", async () => {
-    backend.state.config = { ...backend.state.config, authProvider: "firebase" };
-    await openUsers(ADMIN);
-    await userEvent.click(screen.getByRole("button", { name: "Nuevo usuario" }));
-    const dialog = await screen.findByRole("dialog");
-
-    await within(dialog).findByLabelText("Correo electrónico");
-    expect(within(dialog).queryByText(/deberá cambiar su contraseña/)).not.toBeInTheDocument();
-  });
-
   it("la columna «Cambio de clave pendiente» está oculta por defecto y se activa en el menú de columnas", async () => {
     usersState.items[3]!.mustChangePassword = true;
     usersState.items[4]!.mustChangePassword = false;

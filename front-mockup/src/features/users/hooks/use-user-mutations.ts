@@ -10,6 +10,7 @@ import { notify } from "@/lib/notify";
 import { i18n } from "@/i18n";
 import { usersApi, type CreateUserInput, type UpdateUserInput } from "../api";
 import { usersKeys } from "../queryKeys";
+import type { CreatedUser } from "../components/created-user-dialog";
 import type { UserStatus } from "../resource";
 
 type Changes = Partial<Pick<UserListItem, "firstName" | "lastName" | "status" | "roles">>;
@@ -208,14 +209,22 @@ export function useBulkChangeStatus() {
   });
 }
 
-/** `POST /users`. Sin optimismo (no hay fila que mostrar antes de que exista); refresca las listas. */
-export function useCreateUser() {
+/**
+ * `POST /users`. Sin optimismo (no hay fila que mostrar antes de que exista); refresca las listas.
+ *
+ * TanStack Query guarda el resultado de cada mutación en su caché. El enlace para elegir la contraseña vale por la
+ * cuenta, así que no forma parte del resultado: se entrega aparte, solo a `onCreated`.
+ */
+export function useCreateUser(onCreated: (created: CreatedUser) => void) {
   const api = useApi();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: CreateUserInput) =>
-      usersApi.create(api, input).then((response) => response.user),
+    mutationFn: async (input: CreateUserInput) => {
+      const { user, passwordResetLink } = await usersApi.create(api, input);
+      onCreated({ email: user.email, passwordResetLink });
+      return user;
+    },
     onSuccess: () => notify.success(i18n.t("users.toast.created")),
     onSettled: () => queryClient.invalidateQueries({ queryKey: usersKeys.all }),
   });

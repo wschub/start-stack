@@ -55,7 +55,7 @@ export function createJwtAuthProvider(
   }
 
   return {
-    capabilities: { resetByCode: true, resetsPasswordItself: false },
+    capabilities: { resetByCode: true, resetsPasswordItself: false, adminSetsPassword: true },
 
     getAccessToken: () => Promise.resolve(accessToken),
 

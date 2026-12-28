@@ -60,7 +60,7 @@ export function createFirebaseAuthProvider(
     Promise.reject(new ApiError(501, "NOT_AVAILABLE", "Not available with Firebase"));
 
   return {
-    capabilities: { resetByCode: false, resetsPasswordItself: true },
+    capabilities: { resetByCode: false, resetsPasswordItself: true, adminSetsPassword: false },
 
     getAccessToken: () => idToken(false),
 

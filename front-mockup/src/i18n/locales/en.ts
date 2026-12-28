@@ -128,6 +128,8 @@ export const en = {
     PASSWORD_POLICY:
       "The password does not meet the security requirements. Try a longer or more varied one.",
     EMAIL_NOT_VERIFIED: "The email is not verified yet. Open the link we sent you.",
+    IDENTITY_EMAIL_ALREADY_EXISTS:
+      "That email already has a sign-in account, even if it is not registered here.",
     EMAIL_ALREADY_EXISTS: "An account with this email address already exists.",
     UNKNOWN_ROLE: "One or more of the selected roles no longer exist.",
     USER_NOT_FOUND: "The user no longer exists.",
@@ -159,7 +161,20 @@ export const en = {
       bulkDeactivate: "Deactivate selected",
       cannotBulk: "You cannot deactivate your own account or a super administrator's",
     },
+    created: {
+      title: "User created",
+      withLink:
+        "Send this link to {{email}} through a private channel: whoever opens it can choose the account's password. It will not be shown again.",
+      withoutLink:
+        'To sign in for the first time, {{email}} must choose a password with "{{forgot}}" on the sign-in screen.',
+      link: "Link to choose the password",
+      copy: "Copy link",
+      copied: "Link copied.",
+      copyFailed: "Could not copy it. Select the link and copy it by hand.",
+      done: "Done",
+    },
     sheet: {
+      ownPasswordNote: "The user will choose their own password; you neither set it nor see it.",
       mustChangeNote: "The user will have to change their password when signing in.",
       name: "user",
       email: "Email",
