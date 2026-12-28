@@ -5,7 +5,7 @@ import { useApi } from "@/app/hooks";
 import type { ListParams } from "@/lib/api/list-params";
 import { DataTableView } from "./data-table-view";
 import type { BulkActions, ResourceDefinition, RowActions } from "./types";
-import { useTableUrlState } from "./url-state";
+import { useTableUrlState } from "./use-table-url-state";
 
 export interface DataTableProps<Row> {
   /** Identifica la tabla (para recordar las columnas visibles). */
