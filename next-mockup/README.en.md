@@ -1,7 +1,7 @@
 # next-mockup
 
 Reference frontend with **Next.js 16** (App Router) and Firebase Authentication, for the start-stack API. For now it has
-sign-in and sign-out, registration, password recovery, protected routes, the home page, a read-only profile and user and role management. The CLI **does not generate it yet**.
+sign-in and sign-out, registration, password recovery, protected routes, the home page, a read-only profile, and user, role and settings management. The CLI **does not generate it yet**.
 
 [Español](README.md)
 
@@ -70,9 +70,9 @@ They are read on the server at startup, not at build time. None of them uses `NE
 - **Unfinished registration:** it leaves an account in Firebase without a user in the API. Registering again with the same password
   picks it up.
 
-## Users and roles
+## Users, roles and settings
 
-- **Permissions:** the page checks the ones in `/auth/me` before asking for data. Without `users:read` (or `roles:read`) it says "Access denied" and asks
+- **Permissions:** the page checks the ones in `/auth/me` before asking for data. Without the read one (`users:read`, `roles:read` or `settings:read`) it says "Access denied" and asks
   for nothing. Hiding things is only a convenience: the API authorizes every request.
 - **Reading** is always done by the server; the browser only calls `/api` to write. The search, filters and page are in the address, so
   they also end up in the browser history and in the logs of any proxy in front of the app.
@@ -81,6 +81,8 @@ They are read on the server at startup, not at build time. None of them uses `NE
   dialog: it never goes through the address, storage, notifications or logs.
 - **Permission catalog:** the API defines it and here you only choose from it. It is requested only for people who can edit roles.
   Saving a role sends only what changed.
+- **Settings:** a switch or a list saves when you choose; a field, with its button. Keys longer than 64 characters cannot be changed
+  from here.
 
 ## Good to know
 

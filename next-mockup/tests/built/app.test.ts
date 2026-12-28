@@ -21,7 +21,11 @@ const PERMISSIONS: Record<string, string[]> = {
   nadie: [],
   sinroles: ["users:read"],
   gestora: ["roles:read", "roles:manage"],
-  lenta: ["users:read", "roles:read", "roles:manage"],
+  lenta: ["users:read", "roles:read", "roles:manage", "settings:read", "settings:manage"],
+  ajustadora: ["settings:read", "settings:manage", "roles:read"],
+  lectora: ["settings:read", "roles:read"],
+  revocada: ["users:read", "roles:read", "settings:read"],
+  terminada: ["users:read", "roles:read", "settings:read"],
 };
 
 /** Una página de usuarios, con datos que la tabla no usa. */
@@ -48,6 +52,27 @@ const rolesOf = (name: string) => [
 ];
 const CATALOG = [
   { module: "users", permissions: [{ key: "users:read", label: "etiqueta-del-catalogo" }] },
+];
+
+const settingsOf = (name: string) => [
+  {
+    key: "default_role",
+    group: "registration",
+    type: "role",
+    value: null,
+    default: "defecto-canary",
+    source: "db",
+    label: `ajuste-de-${name}`,
+    description: "",
+    updatedAt: "2026-01-02T03:04:05.000Z",
+    updatedBy: { publicId: "id-interno-canary", email: "quien@example.com" },
+  },
+];
+/** Para elegir el rol por defecto solo vale el primero. */
+const CHOICES = [
+  { publicId: "c1", name: "rol-elegible", isSystem: false, permissions: ["users:read"] },
+  { publicId: "c2", name: "rol-que-escribe", isSystem: false, permissions: ["users:manage"] },
+  { publicId: "c3", name: "rol-de-sistema", isSystem: true, permissions: [] },
 ];
 
 const person = (name: string) => ({
@@ -95,6 +120,14 @@ function api(request: Received): Reply {
   if (failing) return { status: Number(failing), body: { code: "FALLO" } };
   if (!name) return { status: 401, body: { code: "UNAUTHENTICATED" } };
   if (request.url === "/auth/me") return { status: 200, body: person(name), delay };
+  if (request.url === "/settings") {
+    const late = { revocada: 403, terminada: 401 }[name];
+    if (late) return { status: late, body: { code: "FALLO" } };
+    return { status: 200, body: { data: settingsOf(name) }, delay };
+  }
+  if (request.url === "/roles?page=1&pageSize=100&sort=name") {
+    return { status: 200, body: { data: CHOICES, meta: { total: 3 } }, delay };
+  }
   if (request.url === "/permissions") {
     return { status: 200, body: { groups: CATALOG }, delay };
   }
@@ -181,7 +214,7 @@ const register = (server: Web, headers: Record<string, string> = {}, body?: stri
   );
 
 describe("páginas protegidas", () => {
-  it.each(["/", "/profile", "/users", "/roles", "/no-existe"])(
+  it.each(["/", "/profile", "/users", "/roles", "/settings", "/no-existe"])(
     "sin sesión, %s lleva a la entrada",
     async (path) => {
       // `Host` falsificado: la dirección a la que se va es la configurada.
@@ -404,6 +437,63 @@ describe("roles", () => {
     );
     for (const [i, name] of names.entries()) {
       expect(new Set(pages[i]?.body.match(/lista-de-\w+/g))).toEqual(new Set([`lista-de-${name}`]));
+    }
+  });
+});
+
+describe("ajustes", () => {
+  const visit = (name: string) => send(web.url, "/settings", { headers: as(name) });
+  const asked = () => backend.received.map(({ url }) => url);
+
+  it("sin permiso: «acceso denegado», sin entrada en el menú y sin pedir ningún dato", async () => {
+    for (const get of [send, navigate]) {
+      backend.received.length = 0;
+      const page = await get(web.url, "/settings", { headers: as("ana") });
+      expect(page.body).toContain("Acceso denegado");
+      expect(asked()).toEqual(["/auth/me"]);
+    }
+    expect((await visit("ana")).body).not.toContain('href="/settings"');
+    expect((await visit("lectora")).body).toContain('href="/settings"');
+  });
+
+  it("quien solo mira no pide los roles; quien cambia, solo recibe los que se pueden elegir", async () => {
+    const reader = await visit("lectora");
+    expect(reader.body).toContain("ajuste-de-lectora");
+    expect(noStore(reader)).toContain("no-store");
+    expect(reader.body).not.toContain("canary");
+    expect(asked()).toEqual(["/auth/me", "/settings"]);
+
+    backend.received.length = 0;
+    const { body } = await visit("ajustadora");
+    expect(asked().slice(1).sort()).toEqual(["/roles?page=1&pageSize=100&sort=name", "/settings"]);
+    expect(body).toContain("rol-elegible");
+    expect(body).not.toContain("rol-que-escribe");
+    expect(body).not.toContain("rol-de-sistema");
+  });
+
+  it("ajustes y roles salen sin esperarse", async () => {
+    await visit("lenta");
+    const [me, first, second] = backend.received.map(({ at }) => at) as [number, number, number];
+    expect(first - me).toBeGreaterThanOrEqual(390);
+    expect(second - first).toBeLessThan(300);
+  });
+
+  it("la API tiene la última palabra", async () => {
+    expect((await visit("revocada")).body).toContain("Acceso denegado");
+    expect((await visit("terminada")).headers.location).toBe("/login?from=%2Fsettings");
+  });
+
+  it("personas distintas a la vez no se mezclan", async () => {
+    const names = Array.from({ length: 24 }, (_, i) => (i % 2 ? "lectora" : "ajustadora"));
+    const pages = await Promise.all(
+      names.map((name, i) =>
+        (i % 4 < 2 ? navigate : send)(web.url, "/settings", { headers: as(name) }),
+      ),
+    );
+    for (const [i, name] of names.entries()) {
+      expect(new Set(pages[i]?.body.match(/ajuste-de-\w+/g))).toEqual(
+        new Set([`ajuste-de-${name}`]),
+      );
     }
   });
 });

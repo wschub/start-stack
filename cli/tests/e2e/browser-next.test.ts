@@ -892,6 +892,63 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await theirs.close();
   });
 
+  it("ajustes: cerrar y abrir el registro se nota en la entrada, y restablecer lo deja como estaba", async () => {
+    const guest = await newContext();
+    const door = await guest.newPage();
+    const offered = async () => {
+      await door.goto(`${web}/login`);
+      await button("Entrar", door).waitFor();
+      return door.getByRole("link", { name: "Crea una" }).count();
+    };
+    expect(await offered()).toBe(1);
+
+    await page.goto(web);
+    await page.getByRole("link", { name: "Ajustes" }).click();
+    const toggle = page.getByRole("switch").first();
+    await toggle.click();
+    await page.getByRole("switch", { checked: false }).first().waitFor();
+    await page.getByText(`por ${ANA.email}`).waitFor();
+    expect(await offered()).toBe(0);
+
+    await toggle.click();
+    await button("Abrir registro").click();
+    await page.getByRole("switch", { checked: true }).first().waitFor();
+    expect(await offered()).toBe(1);
+
+    await button("Restablecer").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Restablecer" }).click();
+    await page.getByRole("alertdialog").waitFor({ state: "detached" });
+    await button("Restablecer").waitFor({ state: "detached" });
+    expect(await offered()).toBe(1);
+    await guest.close();
+  });
+
+  it("sin permiso no hay ajustes, y llamar a mano a las rutas no cambia nada", async () => {
+    const theirs = await newContext();
+    const tab = await theirs.newPage();
+    await tab.goto(`${web}/login?from=/settings`);
+    await fill(EVA_NEW, tab);
+    await tab.getByText("Acceso denegado").waitFor();
+    expect(await tab.getByRole("link", { name: "Ajustes" }).count()).toBe(0);
+    const cookie = `__session=${(await sessionCookie(theirs))?.value}`;
+    for (const method of ["PATCH", "DELETE"]) {
+      const response = await fetch(`${web}/api/settings/public_registration`, {
+        method,
+        headers: {
+          cookie,
+          origin: web,
+          "x-csrf-protection": "1",
+          "content-type": "application/json",
+        },
+        ...(method === "PATCH" ? { body: '{"value":false}' } : {}),
+      });
+      expect(response.status, method).toBe(403);
+    }
+    await page.reload();
+    await page.getByRole("switch", { checked: true }).first().waitFor();
+    await theirs.close();
+  });
+
   it("cerrar sesión en todos los dispositivos cierra también los otros navegadores", async () => {
     const [one, two] = [await newContext(), await newContext()];
     const [here, there] = [await one.newPage(), await two.newPage()];

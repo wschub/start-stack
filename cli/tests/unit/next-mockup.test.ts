@@ -111,6 +111,28 @@ describe("next-mockup en el repositorio", () => {
     }
   });
 
+  it("los ajustes que admite son los que la API puede declarar, en las cuatro arquitecturas", () => {
+    const routes = read("next-mockup/src/server/api-routes.ts");
+    const body = read("next-mockup/src/server/api-bodies.ts");
+    expect(body).toContain("value: z.union([z.string(), z.number(), z.boolean(), z.null()])");
+    for (const path of [
+      "hex-mockup/src/shared/settings/setting.ts",
+      "ddd-mockup/src/shared/settings/setting.ts",
+      "clean-mockup/src/use-cases/settings/setting.ts",
+      "mvc-mockup/src/lib/settings/setting.ts",
+    ]) {
+      const api = read(path);
+      // La misma forma de clave, con un máximo de letras por delante.
+      const key = /const KEY = \/\^(.+)\$\/;/.exec(api)?.[1];
+      expect(key, path).toBeTruthy();
+      expect(routes, path).toContain(`"{key}": /^(?=.{1,64}$)${key}$/`);
+      // Todos los tipos caben en un texto, un número, un booleano o null.
+      expect(api, path).toContain(
+        'type SettingType = "boolean" | "string" | "number" | "enum" | "role";',
+      );
+    }
+  });
+
   it("Dependabot la mira, con los mismos límites que front-mockup", () => {
     const entry = (directory: string) =>
       read(".github/dependabot.yml")
