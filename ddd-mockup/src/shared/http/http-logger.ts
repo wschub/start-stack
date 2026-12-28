@@ -21,7 +21,12 @@ export function httpLogger(logger: Logger) {
       },
     },
     redact: {
-      paths: ["req.headers.authorization", "req.headers.cookie", 'res.headers["set-cookie"]'],
+      paths: [
+        "req.headers.authorization",
+        "req.headers.cookie",
+        'req.headers["x-proxy-secret"]',
+        'res.headers["set-cookie"]',
+      ],
       censor: "[redacted]",
     },
   });

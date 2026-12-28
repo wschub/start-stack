@@ -93,6 +93,11 @@ const schema = z.object({
   COOKIE_SAME_SITE: z.enum(["strict", "lax", "none"]).default("strict"),
   CORS_ORIGINS: originList,
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+  // 32 bytes son 43 caracteres en base64url. Vacío (así llega de docker compose) es no tenerlo.
+  PROXY_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(43, "must be at least 32 random bytes").optional(),
+  ),
   // start-stack:env-schema
 });
 

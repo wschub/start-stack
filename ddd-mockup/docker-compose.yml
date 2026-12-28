@@ -41,6 +41,7 @@ services:
       NODE_ENV: ${API_NODE_ENV:-development}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       TRUST_PROXY: ${TRUST_PROXY:-0}
+      PROXY_SECRET: ${PROXY_SECRET:-}
       PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:5173/reset-password}
       PASSWORD_RESET_LOG_LINK: ${PASSWORD_RESET_LOG_LINK:-false}
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}

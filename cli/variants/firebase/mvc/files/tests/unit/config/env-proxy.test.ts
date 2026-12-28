@@ -27,3 +27,20 @@ describe("TRUST_PROXY", () => {
     expect(variablesOf({ ...valid, TRUST_PROXY: value })).toEqual(["TRUST_PROXY"]);
   });
 });
+
+describe("PROXY_SECRET", () => {
+  const secret = "s".repeat(43);
+
+  it("es opcional: vacío es lo mismo que no tenerlo", () => {
+    expect(loadEnv(valid).PROXY_SECRET).toBeUndefined();
+    expect(loadEnv({ ...valid, PROXY_SECRET: "" }).PROXY_SECRET).toBeUndefined();
+    expect(loadEnv({ ...valid, PROXY_SECRET: secret }).PROXY_SECRET).toBe(secret);
+  });
+
+  it("no admite uno corto, y el error no lo muestra", () => {
+    const short = secret.slice(1);
+
+    expect(variablesOf({ ...valid, PROXY_SECRET: short })).toEqual(["PROXY_SECRET"]);
+    expect(() => loadEnv({ ...valid, PROXY_SECRET: short })).not.toThrow(short);
+  });
+});

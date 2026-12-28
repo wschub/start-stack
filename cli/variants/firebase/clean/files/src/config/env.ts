@@ -73,6 +73,11 @@ const schema = z.object({
   SETTINGS_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(300).default(5),
   CORS_ORIGINS: originList,
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+  // 32 bytes son 43 caracteres en base64url. Vacío (así llega de docker compose) es no tenerlo.
+  PROXY_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(43, "must be at least 32 random bytes").optional(),
+  ),
   // Firebase: las tres de la cuenta de servicio son obligatorias, salvo que se pidan las credenciales del
   // entorno (gcloud en local, Cloud Run) con FIREBASE_USE_DEFAULT_CREDENTIALS.
   FIREBASE_USE_DEFAULT_CREDENTIALS: booleanFlag("false"),
