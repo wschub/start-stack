@@ -14,6 +14,8 @@ export const FIREBASE_ERRORS: Record<string, { status: number; code: string }> =
   "auth/network-request-failed": { status: 0, code: "NETWORK_ERROR" },
   "auth/email-already-in-use": { status: 409, code: "EMAIL_ALREADY_EXISTS" },
   "auth/unverified-email": { status: 403, code: "EMAIL_NOT_VERIFIED" },
+  "auth/weak-password": { status: 400, code: "PASSWORD_POLICY" },
+  "auth/password-does-not-meet-requirements": { status: 400, code: "PASSWORD_POLICY" },
 };
 
 /** Con estos, pedir un token significa que la sesión ya no existe: no es un fallo pasajero. */

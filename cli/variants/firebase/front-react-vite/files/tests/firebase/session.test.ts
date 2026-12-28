@@ -10,7 +10,10 @@ import { fakeSdk } from "./fake-sdk";
 type Fake = ReturnType<typeof fakeSdk>;
 
 const services = (fake: Fake) =>
-  createServices({ baseUrl: API, createAuth: () => createFirebaseAuthProvider(fake.sdk) });
+  createServices({
+    baseUrl: API,
+    createAuth: (options) => createFirebaseAuthProvider(fake.sdk, options),
+  });
 
 /** `/auth/me` como la API con Firebase: según el Bearer, y apuntando cada uno que llega. */
 function meAnswers(answer: (token: string | null) => Response) {
@@ -148,7 +151,7 @@ describe("sesión con Firebase", () => {
   it("el aviso inicial del SDK no cierra nada", async () => {
     const listener = vi.fn();
 
-    createFirebaseAuthProvider(fakeSdk({ signedIn: "ana" }).sdk).onSessionEnded(listener);
+    services(fakeSdk({ signedIn: "ana" })).auth.onSessionEnded(listener);
 
     expect(listener).not.toHaveBeenCalled();
   });

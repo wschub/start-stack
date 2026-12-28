@@ -18,8 +18,11 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { errorText } from "@/lib/api/error-messages";
+import { ApiError } from "@/lib/api/errors";
 import { applyApiError } from "@/lib/api/form-errors";
 import { registerAccount } from "../api";
+import { VerifyEmail } from "./verify-email";
 
 interface Values {
   email: string;
@@ -33,6 +36,8 @@ export function RegisterForm({ onRegistered }: { onRegistered: () => void }) {
   const { t, i18n } = useTranslation();
   const services = useServices();
   const [failure, setFailure] = useState<string | null>(null);
+  /** El registro quedó a la espera de verificar el correo. */
+  const [verifying, setVerifying] = useState<{ failure: string | null } | null>(null);
   const schema = useMemo(
     () =>
       z.object({
@@ -55,14 +60,35 @@ export function RegisterForm({ onRegistered }: { onRegistered: () => void }) {
     defaultValues: { firstName: "", lastName: "", email: "", password: "" },
   });
 
+  async function register(values: Values) {
+    await registerAccount(services, { ...values, locale: i18n.resolvedLanguage });
+    onRegistered();
+  }
+
   async function submit(values: Values) {
     setFailure(null);
     try {
-      await registerAccount(services, { ...values, locale: i18n.resolvedLanguage });
-      onRegistered();
+      await register(values);
     } catch (error) {
-      setFailure(applyApiError(form, error, { EMAIL_ALREADY_EXISTS: "email" }));
+      if (error instanceof ApiError && error.code === "EMAIL_NOT_VERIFIED") {
+        const sent = services.auth.requestEmailVerification();
+        setVerifying({ failure: await sent.then(() => null, errorText) });
+        return;
+      }
+      setFailure(
+        applyApiError(form, error, { EMAIL_ALREADY_EXISTS: "email", PASSWORD_POLICY: "password" }),
+      );
     }
+  }
+
+  if (verifying) {
+    return (
+      <VerifyEmail
+        email={form.getValues("email")}
+        initialFailure={verifying.failure}
+        onVerified={() => register(form.getValues())}
+      />
+    );
   }
 
   return (

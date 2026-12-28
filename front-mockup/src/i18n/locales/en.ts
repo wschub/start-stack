@@ -125,6 +125,9 @@ export const en = {
     INVALID_PHONE: "The phone number must use the international format, e.g. +573001234567.",
     INVALID_LOCALE: "The language is not supported.",
     WEAK_PASSWORD: "The password must be between 12 and 128 characters long.",
+    PASSWORD_POLICY:
+      "The password does not meet the security requirements. Try a longer or more varied one.",
+    EMAIL_NOT_VERIFIED: "The email is not verified yet. Open the link we sent you.",
     EMAIL_ALREADY_EXISTS: "An account with this email address already exists.",
     UNKNOWN_ROLE: "One or more of the selected roles no longer exist.",
     USER_NOT_FOUND: "The user no longer exists.",
@@ -288,6 +291,14 @@ export const en = {
       submit: "Create account",
       haveAccount: "Already have an account?",
       signIn: "Sign in",
+    },
+    verify: {
+      title: "Verify your email",
+      description:
+        "Open the link we sent to {{email}} to finish creating your account. If you can't see it, check your spam.",
+      confirm: "I have verified it",
+      resend: "Resend email",
+      resent: "Email sent again.",
     },
     forgot: {
       title: "Recover your password",

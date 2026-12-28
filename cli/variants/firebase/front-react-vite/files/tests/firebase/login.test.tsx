@@ -12,7 +12,7 @@ beforeEach(async () => {
 
 async function signIn(signInError: string) {
   const { sdk } = fakeSdk({ signInError });
-  renderApp("/login", { createAuth: () => createFirebaseAuthProvider(sdk) });
+  renderApp("/login", { createAuth: (options) => createFirebaseAuthProvider(sdk, options) });
   await userEvent.type(await screen.findByLabelText("Correo electrónico"), "ana@example.com");
   await userEvent.type(screen.getByLabelText("Contraseña"), "una-clave-bastante-larga");
   await userEvent.click(screen.getByRole("button", { name: "Entrar" }));

@@ -40,8 +40,13 @@ export interface AuthProvider extends TokenSource {
   login(credentials: Credentials): Promise<unknown>;
   /** Cierra la sesión (en el servidor y en este navegador). Nunca falla: la sesión local se descarta siempre. */
   logout(): Promise<void>;
-  /** Crea la cuenta sin abrir sesión. */
+  /**
+   * Crea la cuenta sin abrir sesión. Con `EMAIL_NOT_VERIFIED` queda a medias: se repite, con los mismos datos,
+   * cuando la persona haya verificado su correo.
+   */
   register(account: NewAccount): Promise<void>;
+  /** Envía el correo de verificación de un registro a medias. */
+  requestEmailVerification(): Promise<void>;
   /** Pide las instrucciones para recuperar la contraseña; responde igual exista o no la cuenta. */
   requestPasswordReset(request: { email: string; method: ResetMethod }): Promise<void>;
   /** Canjea el token o el código por una contraseña nueva. */

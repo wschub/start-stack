@@ -130,6 +130,9 @@ export const es: Shape<typeof en> = {
     INVALID_PHONE: "El teléfono debe usar el formato internacional, p. ej. +573001234567.",
     INVALID_LOCALE: "Ese idioma no está disponible.",
     WEAK_PASSWORD: "La contraseña debe tener entre 12 y 128 caracteres.",
+    PASSWORD_POLICY:
+      "La contraseña no cumple los requisitos de seguridad. Prueba con otra más larga o variada.",
+    EMAIL_NOT_VERIFIED: "El correo aún no está verificado. Abre el enlace que te enviamos.",
     EMAIL_ALREADY_EXISTS: "Ya existe una cuenta con ese correo electrónico.",
     UNKNOWN_ROLE: "Alguno de los roles elegidos ya no existe.",
     USER_NOT_FOUND: "El usuario ya no existe.",
@@ -292,6 +295,14 @@ export const es: Shape<typeof en> = {
       submit: "Crear cuenta",
       haveAccount: "¿Ya tienes cuenta?",
       signIn: "Inicia sesión",
+    },
+    verify: {
+      title: "Verifica tu correo",
+      description:
+        "Abre el enlace que enviamos a {{email}} para terminar de crear tu cuenta. Si no lo ves, mira en spam.",
+      confirm: "Ya lo verifiqué",
+      resend: "Reenviar correo",
+      resent: "Correo enviado de nuevo.",
     },
     forgot: {
       title: "Recupera tu contraseña",

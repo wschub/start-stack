@@ -139,8 +139,30 @@ would be another presenter). Limitation: one table per URL (the parameters have 
 
 ## Account: sign-up, password recovery, profile
 
-> With Firebase, this version supports signing in, signing out and the profile. Registration and password recovery
-> do not work yet; what follows describes the screens with JWT authentication.
+With Firebase the screens are the same as with JWT; what changes is who does the work:
+
+- **Sign-up:** creates the account in Firebase, registers the user with `POST /auth/register` and goes back to the login.
+  If the second step fails, the Firebase account is **not deleted**: signing up again with the same password resumes it.
+- **Unverified email:** if the API requires it (`FIREBASE_REQUIRE_EMAIL_VERIFIED=true`), Firebase's email is sent and a
+  screen offers "I have verified it" and "Resend email".
+- **Password recovery:** the email and the page to choose the new password belong to Firebase; the API is not involved.
+  Link only, no code. The login link shows even if `/auth/config` says `passwordReset: false`.
+- **Changing the password** from the profile: not available with Firebase.
+
+Check two settings in the Firebase console (Authentication → Settings):
+
+- **Password policy:** only this website checks the 12–128 characters, and anyone with the API key can create accounts
+  without going through it. Set a minimum of 12 there too: the default is 6. Firebase's recovery page applies
+  Firebase's policy, not this one.
+- **Email enumeration protection:** keep it on. It is off in projects created before 15 September 2023. With it, asking
+  for recovery answers the same whether the account exists or not; without it, Firebase reveals it to whoever calls its
+  API, even though this website always shows the same message. Sign-up does reveal that an email is taken, with or
+  without the protection.
+
+Creating a Firebase account while registration is closed gives no access: the API rejects it.
+
+What follows describes the screens; the parts about codes, reset tokens and revoked sessions belong to JWT
+authentication.
 
 On start-up the app reads `GET /auth/config` (TanStack Query, once) and only shows what the backend supports:
 `publicRegistration` → `/register` and the "Create one" link; `passwordReset` → `/forgot-password`, `/reset-password`
