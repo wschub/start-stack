@@ -341,7 +341,8 @@ carry the full state. Each pattern declares where it is supported and what it ne
 `start-stack doctor` writes nothing. It reports (exit code 1 on errors) missing or repeated markers, modules
 listed in `.scaffold.json` without a folder, added modules that are not in the Prisma schema or not wired in
 `src/composition.ts`, and, as warnings, folders missing from the manifest and tables without a migration. It also checks that every
-pattern listed in the manifest is still wired.
+pattern listed in the manifest is still wired. With a frontend it warns when `VITE_API_URL` (`frontend/.env`) does not match the
+API's port, or when `CORS_ORIGINS` (`backend/.env`) does not allow the web app's origin.
 
 ## Where the templates come from
 

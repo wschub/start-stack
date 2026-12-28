@@ -400,6 +400,10 @@ Writes nothing. Run it at the project root; it checks that `add module` can keep
   folder; an added module has no model in `prisma/schema.prisma` or is not registered and mounted in
   `src/composition.ts`; a pattern in the manifest is missing a piece.
 - **Warnings**: a module folder not in the manifest; a module without a migration that creates its table.
+- **With a frontend**, it also warns when the web app and the API will not reach each other locally: `VITE_API_URL`
+  points to a port that is not the API's, or `CORS_ORIGINS` lacks the web app's origin (`http://localhost:5173`, or the
+  port in `vite.config.ts`). It compares the project's `.env` files; it does not look at a deployed API or at what is
+  running.
 
 ## 7. Application settings
 

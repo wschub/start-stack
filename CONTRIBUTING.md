@@ -55,6 +55,8 @@ The linked command runs what is compiled in `cli/dist`: **after changing the cod
 - **The CLI generates from committed files.** Untracked files in a mockup are not part of a generated project.
 - **End-to-end tests** (`cd cli && npx vitest run --project e2e --no-file-parallelism`) take a long time and a
   lot of disk. In a pull request they only run when it carries the `e2e` label.
+  `tests/e2e/browser.test.ts` opens the web app and the API in the installed Chrome, always on free ports, and runs in
+  its own job (`e2e · navegador`), which is not part of `e2e-result`.
 
 ## Weekly run
 

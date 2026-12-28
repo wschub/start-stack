@@ -417,6 +417,9 @@ No escribe nada. Se ejecuta en la raíz del proyecto y comprueba que `add module
   lista un módulo sin carpeta; un módulo añadido no tiene su modelo en `prisma/schema.prisma` o no está
   registrado y montado en `src/composition.ts`; a un patrón del manifiesto le falta alguna pieza.
 - **Avisos**: una carpeta de módulo que no está en el manifiesto; un módulo sin migración que cree su tabla.
+- **Con frontend**, avisa también si la web y la API no se van a entender en local: `VITE_API_URL` apunta a un puerto
+  que no es el de la API, o `CORS_ORIGINS` no incluye el origen de la web (`http://localhost:5173`, o el puerto de
+  `vite.config.ts`). Compara los `.env` del proyecto; no mira una API desplegada ni comprueba qué está arrancado.
 
 ## 7. Ajustes de la aplicación
 
