@@ -123,7 +123,35 @@ in without help).
 Register again with the same details and the same password: it must return to that screen without creating a second
 account in the console.
 
-## 6. If something fails
+## 6. Session cookie
+
+The Next.js frontend will use it; the React one does not. A program does what that server would do and checks every answer.
+It never shows tokens, cookies or the password. It takes less than a minute.
+
+1. In `backend/.env` set `SESSION_COOKIE_ENABLED=true` and `SESSION_COOKIE_TTL_SECONDS=300` (5 minutes, the minimum) and
+   restart the API.
+2. Run it with the super administrator's account or the one from step 11:
+
+```bash
+# In fb-web; read -s does not show the password
+export CHECK_EMAIL=you@example.com
+read -rs CHECK_PASSWORD && export CHECK_PASSWORD
+node "$REPO/cli/scripts/check-session-cookie.ts"
+```
+
+3. It must end with `All checks passed.`: the cookie is created and identifies the user, a tampered one is rejected, writes
+   without CSRF or from another origin get 403, `logout` does not cancel a copy and `logout-all` ends every session.
+4. **Latency.** Note down the two lines it prints, `Bearer` and `cookie`: the difference is the cost of asking Firebase on
+   every request. They will decide whether a short cache is needed. It depends on your network: if you can, measure also
+   from where the API will run.
+5. Run it again with `--slow` at the end (about 6 minutes): it also checks that an expired cookie is rejected
+   (`SESSION_EXPIRED`) and that a sign-in more than 5 minutes old does not open another session.
+6. **Permission** (optional). With a service account that lacks `firebaseauth.users.createSession`, `POST /auth/session` must
+   answer 500, with the reason in the API's log, and create no cookie.
+
+When you finish, `unset CHECK_EMAIL CHECK_PASSWORD` and set `SESSION_COOKIE_ENABLED=false` again.
+
+## 7. If something fails
 
 Write down the step number, what you expected, the text you got and, from the browser's _Network_ tab, the path and HTTP
 status of the failed request. Do not copy headers, bodies or links.
@@ -136,7 +164,7 @@ status of the failed request. Do not copy headers, bodies or links.
 | "Create one" does not appear on the sign-in page           | The API started before `PUBLIC_REGISTRATION=true` was set: open it in _Settings_               |
 | `onlylowercase1` is accepted in step 1                     | The console policy does not require an uppercase letter or is not enforced. Delete the account |
 
-## 7. Clean up
+## 8. Clean up
 
 1. Stop the API and the web app with Ctrl+C. In `fb-web`: `docker compose --env-file backend/.env down -v` (deletes only this
    test's database).
