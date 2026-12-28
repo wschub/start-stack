@@ -25,6 +25,11 @@ async function build(rateLimits?: Partial<PasswordRateLimits>) {
   };
 }
 
+/** ¿Aparece el código como palabra completa? Dentro de un UUID, sus dígitos pueden salir por azar. */
+function shows(res: { headers: object; text: string }, code: string): boolean {
+  return new RegExp(`\\b${code}\\b`).test(JSON.stringify([res.headers, res.text]));
+}
+
 describe("POST /auth/password/forgot", () => {
   it("responde 202 sin cuerpo y envía un enlace por defecto", async () => {
     const { app, notifier } = await build();
@@ -69,7 +74,25 @@ describe("POST /auth/password/forgot", () => {
 
     expect(res.status).toBe(202);
     expect(res.text).toBe("");
-    expect(Object.values(res.headers).flat()).not.toContain(notifier.last().secret);
+    expect(shows(res, notifier.last().secret)).toBe(false);
+  });
+
+  it.each([
+    [
+      "dentro de una URL en una cabecera",
+      { location: "https://app.test/reset?code=482913&lang=es" },
+      "",
+    ],
+    ["en una de varias cookies", { "set-cookie": ["a=1", "reset=482913; Path=/"] }, ""],
+    ["en el cuerpo", {}, '{"code":"482913"}'],
+  ])("la comprobación detecta el código %s", (_name, headers, text) => {
+    expect(shows({ headers, text }, "482913")).toBe(true);
+  });
+
+  it("la comprobación no confunde el código con los dígitos de un UUID", () => {
+    const headers = { "x-request-id": "3f482913-0b1c-4e5d-8a48-29134829130a" };
+
+    expect(shows({ headers, text: "" }, "482913")).toBe(false);
   });
 
   it.each([
