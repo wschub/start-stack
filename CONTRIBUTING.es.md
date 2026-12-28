@@ -55,6 +55,8 @@ de `cli/` (su `prepack` copia las plantillas). La guía de uso está en [docs/es
 - **El CLI genera desde archivos versionados.** Lo que no está en git no forma parte del proyecto generado.
 - **Las pruebas e2e** (`cd cli && npx vitest run --project e2e --no-file-parallelism`) tardan mucho y ocupan
   mucho disco. En un pull request solo corren si lleva la etiqueta `e2e`.
+  `tests/e2e/browser.test.ts` abre la web y la API en el Chrome instalado, siempre en puertos libres, y corre en su
+  propio trabajo (`e2e · navegador`), que no forma parte de `e2e-result`.
 
 ## Ejecución semanal
 

@@ -95,6 +95,27 @@ jobs:
         working-directory: .
         run: df -h /
 
+  # Web y API en un Chrome real, con JWT y con Firebase (emulador). Aparte de la matriz a propósito: `e2e-result` no
+  # depende de él, así que no bloquea un PR mientras se comprueba que es estable.
+  navegador:
+    name: e2e · navegador
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cli/package-lock.json
+      - run: npm ci
+      # Usa el Chrome que trae el runner: no se descarga ningún navegador.
+      - run: npx vitest run --project e2e tests/e2e/browser.test.ts
+
   # Un único check de nombre estable para toda la matriz. Falla si algún trabajo falla, se cancela o agota su
   # tiempo; en un PR sin la etiqueta "e2e" se salta, como la matriz.
   result:
@@ -114,7 +135,7 @@ jobs:
   # Solo en la ejecución semanal de main: un fallo ahí no lo ve nadie si no se avisa.
   aviso:
     name: aviso semanal
-    needs: [e2e, result]
+    needs: [e2e, result, navegador]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main'
       && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
