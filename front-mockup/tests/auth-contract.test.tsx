@@ -221,7 +221,7 @@ describe("cuando la sesión termina, el proveedor se entera", () => {
     await restoreSession(services);
 
     expect(endSession).not.toHaveBeenCalled();
-    expect(services.session.getState().status).toBe("anonymous");
+    expect(services.session.getState().status).toBe("unavailable");
   });
 
   it("si el proveedor avisa de que se cerró en otro sitio, se vuelve al login", async () => {

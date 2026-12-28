@@ -1,7 +1,8 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { MeResponse, User } from "@/lib/api/types";
 
-export type SessionStatus = "loading" | "authenticated" | "anonymous";
+/** `unavailable`: no se pudo saber si hay sesión (sin red, API caída). No es lo mismo que no tenerla. */
+export type SessionStatus = "loading" | "authenticated" | "anonymous" | "unavailable";
 
 export interface SessionState {
   status: SessionStatus;
@@ -12,6 +13,10 @@ export interface SessionState {
   /** Actualiza solo los datos del usuario (p. ej. tras editar el perfil); roles y permisos no cambian. */
   setUser(user: User): void;
   clear(): void;
+  /** Vuelve a «loading», para intentar otra vez restaurar la sesión. */
+  restart(): void;
+  /** No se pudo restaurar. Solo cuenta si aún se estaba intentando: si no, ya se sabe la respuesta. */
+  fail(): void;
 }
 
 /** El store de la sesión: quién es, con qué roles y permisos. Empieza en «loading» hasta restaurar la sesión. */
@@ -30,6 +35,8 @@ export function createSessionStore(): StoreApi<SessionState> {
       }),
     setUser: (user) => set({ user }),
     clear: () => set({ status: "anonymous", user: null, roles: [], permissions: [] }),
+    restart: () => set({ status: "loading" }),
+    fail: () => set((state) => (state.status === "loading" ? { status: "unavailable" } : state)),
   }));
 }
 

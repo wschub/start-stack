@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { createServices } from "@/app/services";
 import { createFirebaseAuthProvider } from "@/features/auth/adapters/firebase-auth-provider";
-import { login, logout, restoreSession } from "@/features/auth/session-actions";
+import { login, logout, restoreSession, retryRestore } from "@/features/auth/session-actions";
 import { ADMIN, API } from "../msw/backend";
 import { server } from "../setup";
 import { fakeSdk } from "./fake-sdk";
@@ -137,6 +137,42 @@ describe("sesión con Firebase", () => {
 
     await expect(services(fake).auth.refresh()).rejects.toMatchObject({ code: "NETWORK_ERROR" });
     expect(fake.state.signOuts).toBe(0);
+  });
+
+  it.each([
+    ["la API falla (500)", undefined, () => problem(500, "INTERNAL_ERROR")],
+    ["la API está limitada (429)", undefined, () => problem(429, "TOO_MANY_REQUESTS")],
+    ["Firebase no contesta", "auth/network-request-failed", ok],
+    ["Firebase falla por dentro", "auth/internal-error", ok],
+  ])("al abrir, si %s, no sale de Firebase y se puede reintentar", async (_case, code, answer) => {
+    meAnswers(answer);
+    const fake = fakeSdk({ signedIn: "ana" });
+    fake.state.tokenError = code;
+    const app = services(fake);
+
+    await restoreSession(app);
+    expect(fake.state.signOuts).toBe(0);
+    expect(app.session.getState().status).toBe("unavailable");
+
+    fake.state.tokenError = undefined;
+    meAnswers(ok);
+    await retryRestore(app);
+    expect(app.session.getState().status).toBe("authenticated");
+  });
+
+  it("si tras renovar el token la API falla (500), la sesión sigue", async () => {
+    meAnswers(ok);
+    const fake = fakeSdk({ signedIn: "ana" });
+    const app = services(fake);
+    await restoreSession(app);
+
+    meAnswers((token) =>
+      token === "ana-1" ? problem(401, "TOKEN_EXPIRED") : problem(500, "INTERNAL_ERROR"),
+    );
+    await expect(app.api.request("/auth/me")).rejects.toMatchObject({ status: 500 });
+
+    expect(fake.state.signOuts).toBe(0);
+    expect(app.session.getState().status).toBe("authenticated");
   });
 
   it("salir hace signOut, y no falla aunque el SDK falle", async () => {

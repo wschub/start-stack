@@ -50,7 +50,8 @@ function api(request: Received): Reply {
   if (name === "cookie-canary") return api({ ...request, headers: { cookie: "__session=ana" } });
   if (name === "caducada") return { status: 401, body: { code: "INVALID_SESSION" } };
   if (name === "inactiva") return { status: 403, body: { code: "ACCOUNT_INACTIVE" } };
-  if (name === "caida") return { status: 503, body: { code: "SERVICE_UNAVAILABLE" } };
+  const failing = /^falla-(\d+)$/.exec(name ?? "")?.[1];
+  if (failing) return { status: Number(failing), body: { code: "FALLO" } };
   if (!name) return { status: 401, body: { code: "UNAUTHENTICATED" } };
   if (request.url === "/auth/me") return { status: 200, body: person(name), delay };
   return { status: 200, body: { data: [], meta: { total: total(name) } }, delay };
@@ -148,12 +149,20 @@ describe("páginas protegidas", () => {
     expect(login.body).toContain(text);
   });
 
-  it("si la API está caída se dice, sin echar a la persona", async () => {
-    const page = await send(web.url, "/", { headers: as("caida") });
-    expect(page.status).toBe(500);
-    expect(page.headers.location).toBeUndefined();
-    expect(page.headers["set-cookie"]).toBeUndefined();
-  });
+  it.each(["500", "502", "503", "429", "sin conexión"])(
+    "si la API falla (%s) se dice, sin echar a la persona ni tocar su cookie",
+    async (failure) => {
+      const offline = failure === "sin conexión";
+      for (const path of ["/", "/profile"]) {
+        const page = await send((offline ? orphan : web).url, path, {
+          headers: as(offline ? "ana" : `falla-${failure}`),
+        });
+        expect(page.status).toBe(500);
+        expect(page.headers.location).toBeUndefined();
+        expect(page.headers["set-cookie"]).toBeUndefined();
+      }
+    },
+  );
 
   it("una cookie que no es un token ni se envía a la API", async () => {
     const page = await send(web.url, "/", { headers: { cookie: "__session=%0d%0aX: 1" } });
