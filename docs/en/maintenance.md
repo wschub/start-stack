@@ -33,6 +33,16 @@ exists and when to drop it.
   (`npm view prisma@<version> dependencies.mysql2`). Then: delete only the `prisma` entry of `overrides` in the four
   projects, run `npm install`, check `npm ls mysql2` and `npm audit --omit=dev --audit-level=high`, and refresh the
   firebase layer (`npm run derive-variant` in `cli/`).
+- **What warns you:** a CLI test (`dev-lockfiles.test.ts`) fails if the override is missing, and also once it is not needed.
+
+## "The `fromJSON` method is deprecated" warning in the API with Firebase
+
+- **What it is:** a console warning when the API asks for its first Google token with a service account. It is not an
+  error.
+- **Where it comes from:** a dependency. `firebase-admin` 14.5.1 calls `fromJSON` from `google-auth-library` 11.3.4; the
+  templates only use `cert()`. It does not appear with environment credentials.
+- **What to do:** nothing, and do not silence it. When upgrading `firebase-admin`, check whether it is gone and delete this
+  note.
 
 ## The frontend's firebase layer
 
