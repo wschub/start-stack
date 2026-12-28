@@ -60,9 +60,8 @@ Usage
 
 Options
   --architecture <hexagonal|ddd|clean|mvc>   architecture of the project (default: hexagonal)
-  --auth <jwt|firebase>                  authentication (default: jwt; firebase is backend only)
-  --frontend <none|react-vite>           add a React + Vite app next to the API (backend/ + frontend/;
-                                         not available with --auth firebase yet)
+  --auth <jwt|firebase>                  authentication (default: jwt)
+  --frontend <none|react-vite>           add a React + Vite app next to the API (backend/ + frontend/)
   --type, --language, --package-manager  other choices; only the default is supported for now
   --pattern <name>                       add a pattern (repeatable):
 ${PATTERN_HELP}
