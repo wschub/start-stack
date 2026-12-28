@@ -122,6 +122,7 @@ start and names it. `.env.example` documents all of them and a test checks that 
 | `SETTINGS_CACHE_TTL_SECONDS`       | 0–300                                                                                             | `5`                                           |
 | `CORS_ORIGINS`                     | Exact origins separated by commas, no trailing `/` and no `*`                                     | empty (CORS disabled)                         |
 | `TRUST_PROXY`                      | 0–10: trusted proxies in front of the API                                                         | `0`                                           |
+| `PROXY_SECRET`                     | Secret shared with the front end's server, so it can send the client's real IP (32 bytes or more) | empty = not used                              |
 
 ## Endpoints
 

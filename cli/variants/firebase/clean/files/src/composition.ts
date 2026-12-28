@@ -240,6 +240,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     ],
     corsOrigins: env.CORS_ORIGINS,
     trustProxy: env.TRUST_PROXY,
+    proxySecret: env.PROXY_SECRET,
     logger,
   });
 

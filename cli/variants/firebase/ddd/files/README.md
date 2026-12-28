@@ -122,6 +122,7 @@ cuál. `.env.example` las documenta todas y una prueba comprueba que no se desin
 | `SETTINGS_CACHE_TTL_SECONDS`       | 0–300                                                                                                      | `5`                                              |
 | `CORS_ORIGINS`                     | Orígenes exactos separados por comas, sin `/` final ni `*`                                                 | vacío (CORS desactivado)                         |
 | `TRUST_PROXY`                      | 0–10: proxies de confianza delante de la API                                                               | `0`                                              |
+| `PROXY_SECRET`                     | Secreto compartido con el servidor del frontend, para que envíe la IP real del cliente (32 bytes o más)    | vacío = no se usa                                |
 
 ## Endpoints
 

@@ -67,24 +67,25 @@ curl http://localhost:3000/health/ready
 They are validated at startup (`src/config/env.ts`); if one is missing or invalid, the server refuses to
 start and names it. `.env.example` documents all of them and a test checks that it never drifts.
 
-| Variable                         | Values                                                          | Default                                |
-| -------------------------------- | --------------------------------------------------------------- | -------------------------------------- |
-| `NODE_ENV`                       | `development`, `test`, `production`                             | `development`                          |
-| `PORT`                           | 1–65535                                                         | `3000`                                 |
-| `DATABASE_URL`                   | PostgreSQL URL                                                  | **required**                           |
-| `LOG_LEVEL`                      | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`    | `info`                                 |
-| `JWT_ACCESS_SECRET`              | At least 32 characters; the example value is rejected           | **required**                           |
-| `JWT_ISSUER` / `JWT_AUDIENCE`    | Text                                                            | the project name and `<name>-api`      |
-| `ACCESS_TOKEN_EXPIRATION_TIME`   | Duration: `30s`, `50m`, `1h`, `7d` (24 h at most)               | `60m`                                  |
-| `REFRESH_TOKEN_EXPIRATION_TIME`  | Duration (90 d at most; longer than the access token's)         | `7d`                                   |
-| `PASSWORD_RESET_EXPIRATION_TIME` | Lifetime of the recovery link (24 h at most)                    | `30m`                                  |
-| `PASSWORD_RESET_URL`             | Front-end page that receives the token (`?token=…`)             | `http://localhost:5173/reset-password` |
-| `PASSWORD_RESET_LOG_LINK`        | Local only: writes the recovery link (or code) to the log       | `false` (`true` in `.env.example`)     |
-| `PUBLIC_REGISTRATION`            | `true`, `false` (**initial** value of the setting)              | unset = closed                         |
-| `SETTINGS_CACHE_TTL_SECONDS`     | 0–300                                                           | `5`                                    |
-| `COOKIE_SAME_SITE`               | `strict`, `lax`, `none` (`none` requires `NODE_ENV=production`) | `strict`                               |
-| `CORS_ORIGINS`                   | Exact origins separated by commas, no trailing `/` and no `*`   | empty (CORS disabled)                  |
-| `TRUST_PROXY`                    | 0–10: trusted proxies in front of the API                       | `0`                                    |
+| Variable                         | Values                                                                                            | Default                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `NODE_ENV`                       | `development`, `test`, `production`                                                               | `development`                          |
+| `PORT`                           | 1–65535                                                                                           | `3000`                                 |
+| `DATABASE_URL`                   | PostgreSQL URL                                                                                    | **required**                           |
+| `LOG_LEVEL`                      | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                                      | `info`                                 |
+| `JWT_ACCESS_SECRET`              | At least 32 characters; the example value is rejected                                             | **required**                           |
+| `JWT_ISSUER` / `JWT_AUDIENCE`    | Text                                                                                              | the project name and `<name>-api`      |
+| `ACCESS_TOKEN_EXPIRATION_TIME`   | Duration: `30s`, `50m`, `1h`, `7d` (24 h at most)                                                 | `60m`                                  |
+| `REFRESH_TOKEN_EXPIRATION_TIME`  | Duration (90 d at most; longer than the access token's)                                           | `7d`                                   |
+| `PASSWORD_RESET_EXPIRATION_TIME` | Lifetime of the recovery link (24 h at most)                                                      | `30m`                                  |
+| `PASSWORD_RESET_URL`             | Front-end page that receives the token (`?token=…`)                                               | `http://localhost:5173/reset-password` |
+| `PASSWORD_RESET_LOG_LINK`        | Local only: writes the recovery link (or code) to the log                                         | `false` (`true` in `.env.example`)     |
+| `PUBLIC_REGISTRATION`            | `true`, `false` (**initial** value of the setting)                                                | unset = closed                         |
+| `SETTINGS_CACHE_TTL_SECONDS`     | 0–300                                                                                             | `5`                                    |
+| `COOKIE_SAME_SITE`               | `strict`, `lax`, `none` (`none` requires `NODE_ENV=production`)                                   | `strict`                               |
+| `CORS_ORIGINS`                   | Exact origins separated by commas, no trailing `/` and no `*`                                     | empty (CORS disabled)                  |
+| `TRUST_PROXY`                    | 0–10: trusted proxies in front of the API                                                         | `0`                                    |
+| `PROXY_SECRET`                   | Secret shared with the front end's server, so it can send the client's real IP (32 bytes or more) | empty = not used                       |
 
 ## Endpoints
 

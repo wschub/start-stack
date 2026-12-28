@@ -5,6 +5,7 @@ import pino, { type Logger } from "pino";
 import type { ReadinessProbe } from "../../use-cases/health/ports/readiness-probe.ts";
 import { createHealthRouter } from "./routes/health.routes.ts";
 import { errorHandler, notFoundHandler } from "./error-handler.ts";
+import { forwardedClientIp } from "./forwarded-client-ip.ts";
 import { httpLogger } from "./http-logger.ts";
 
 export interface AppDependencies {
@@ -15,6 +16,8 @@ export interface AppDependencies {
   corsOrigins?: readonly string[];
   /** Número de proxies de confianza delante de la API (0 = ninguno). Define qué IP ve req.ip. */
   trustProxy?: number;
+  /** Secreto del servidor del frontend: con él, `req.ip` es la que ese servidor envía. */
+  proxySecret?: string | undefined;
 }
 
 export function createApp(deps: AppDependencies = {}) {
@@ -22,6 +25,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.disable("x-powered-by");
   app.disable("etag");
   if (deps.trustProxy) app.set("trust proxy", deps.trustProxy);
+  if (deps.proxySecret) app.use(forwardedClientIp(deps.proxySecret));
   app.use(httpLogger(deps.logger ?? pino({ level: "silent" })));
   app.use(
     helmet({
