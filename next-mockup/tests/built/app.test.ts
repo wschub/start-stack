@@ -75,11 +75,14 @@ const CHOICES = [
   { publicId: "c3", name: "rol-de-sistema", isSystem: true, permissions: [] },
 ];
 
+/** El nombre que se puso cada persona al editar su perfil. */
+const renamed = new Map<string, string>();
+
 const person = (name: string) => ({
   user: {
     publicId: name,
     email: `${name}@example.com`,
-    firstName: name,
+    firstName: renamed.get(name) ?? name,
     lastName: "Prueba",
     countryDefault: null,
     mobilePhone: null,
@@ -119,6 +122,10 @@ function api(request: Received): Reply {
   const failing = /^falla-(\d+)$/.exec(name ?? "")?.[1];
   if (failing) return { status: Number(failing), body: { code: "FALLO" } };
   if (!name) return { status: 401, body: { code: "UNAUTHENTICATED" } };
+  if (request.url === "/auth/me" && request.method === "PATCH") {
+    renamed.set(name, (JSON.parse(request.body) as { firstName: string }).firstName);
+    return { status: 200, body: { user: {} }, delay };
+  }
   if (request.url === "/auth/me") return { status: 200, body: person(name), delay };
   if (request.url === "/settings") {
     const late = { revocada: 403, terminada: 401 }[name];
@@ -184,6 +191,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   open = true;
+  renamed.clear();
   backend.received.length = 0;
 });
 
@@ -291,16 +299,36 @@ describe("perfil", () => {
     expect(backend.received.map(({ url }) => url)).toEqual(["/auth/me"]);
   });
 
-  it("personas distintas a la vez no se mezclan", async () => {
-    const names = Array.from({ length: 24 }, (_, i) => (i % 2 ? "ana" : "gestora"));
-    const pages = await Promise.all(
-      names.map((name, i) => visit(name, i % 4 < 2 ? navigate : send)),
-    );
-    for (const [i, name] of names.entries()) {
-      expect(new Set(pages[i]?.body.match(/\w+@example\.com/g))).toEqual(
-        new Set([`${name}@example.com`]),
+  it("varias personas editan y miran a la vez: cada una ve su nombre nuevo, y solo el suyo", async () => {
+    const people = ["ana", "bob", "gestora", "nadie"];
+    const edit = (name: string) =>
+      send(web.url, "/api/auth/me", {
+        method: "PATCH",
+        headers: {
+          ...as(name),
+          origin: web.url,
+          "x-csrf-protection": "1",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ firstName: `apodo-de-${name}` }),
+      });
+    /** Como `router.refresh()` y como una recarga, dos veces por persona. */
+    const look = () =>
+      Promise.all(
+        [navigate, send, navigate, send].flatMap((get) =>
+          people.map(async (name) => ({ name, body: (await visit(name, get)).body })),
+        ),
       );
+    const [during, ...edits] = await Promise.all([look(), ...people.map(edit)]);
+    expect(edits.map(({ status }) => status)).toEqual([200, 200, 200, 200]);
+    const after = await look();
+
+    for (const { name, body } of [...during, ...after]) {
+      expect(new Set(body.match(/\w+@example\.com/g))).toEqual(new Set([`${name}@example.com`]));
+      const others = (body.match(/apodo-de-\w+/g) ?? []).filter((x) => x !== `apodo-de-${name}`);
+      expect(others).toEqual([]);
     }
+    for (const { name, body } of after) expect(body).toContain(`apodo-de-${name}`);
   });
 });
 

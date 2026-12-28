@@ -54,6 +54,15 @@ it("el idioma guardado es también el de la interfaz", async () => {
   expect(calls.map(({ body }) => body)).toEqual([{ locale: "en" }]);
 });
 
+it("si la API no guarda el idioma, la interfaz tampoco cambia", async () => {
+  answer = () => Response.json({ code: "INTERNAL_ERROR" }, { status: 500 });
+  await user.click(screen.getByRole("combobox"));
+  await user.click(await screen.findByRole("option", { name: "English" }));
+  await user.click(save());
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(save()).toBeEnabled();
+});
+
 it("si solo sobran espacios no se llama a la API", async () => {
   await write("Nombre", "Ana ");
   await user.click(save());

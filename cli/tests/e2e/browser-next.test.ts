@@ -952,35 +952,86 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await theirs.close();
   });
 
-  it("cada persona edita su perfil, sin permisos, y el idioma guardado es el de la web", async () => {
+  it("editar el perfil: la cookie de idioma, la API y la página quedan de acuerdo, y el menú dice el nombre nuevo", async () => {
     const theirs = await newContext();
     const tab = await theirs.newPage();
     await tab.goto(`${web}/login?from=/profile`);
     await fill(EVA_NEW, tab);
-    await tab.getByLabel("Nombre", { exact: true }).fill("Evangelina");
+    await button("Guardar cambios", tab).waitFor();
+    await page.goto(`${web}/profile`);
+    /** El idioma según la cookie, según la API y según la página. */
+    const languages = async (on: BrowserContext, shown: Page) => {
+      const me = await fetch(`${api}/auth/me`, {
+        headers: { cookie: `__session=${(await sessionCookie(on))?.value}` },
+      });
+      const { user } = (await me.json()) as { user: { locale: string } };
+      const cookie = (await on.cookies()).find(({ name }) => name === "language")?.value;
+      return [cookie, user.locale, await shown.locator("html").getAttribute("lang")];
+    };
+    // Si se recargara, la marca se perdería: todo cambia sin recargar.
+    for (const on of [page, tab]) {
+      await on.evaluate(() => Object.assign(window, { sameDocument: true }));
+    }
+
+    // Las dos personas guardan a la vez.
+    await tab.getByLabel("Nombre", { exact: true }).fill("Genoveva");
     await tab.getByRole("combobox").click();
     await tab.getByRole("option", { name: "English" }).click();
-    await button("Guardar cambios", tab).click();
+    await page.getByLabel("Nombre", { exact: true }).fill("Anabel");
+    await Promise.all([
+      button("Guardar cambios", tab).click(),
+      button("Guardar cambios", page).click(),
+    ]);
     await tab.getByText("Profile updated.").waitFor();
-    // Lo que pinta el servidor también: el nombre del menú y el título, sin recargar.
-    await tab.getByRole("heading", { name: "Profile" }).waitFor();
+    await page.getByText("Perfil actualizado.").waitFor();
 
-    // Sin la cabecera contra CSRF, o desde otro sitio, no cambia nada.
+    const englishMenu = tab.getByRole("button", { name: "User menu" });
+    for (const reload of [false, true]) {
+      if (reload) await Promise.all([tab.reload(), page.reload()]);
+      // El título y «Member since» los pinta el servidor.
+      await tab.getByRole("heading", { name: "Profile", exact: true }).waitFor();
+      await tab.getByText("Member since").waitFor();
+      await englishMenu.getByText("Genoveva").waitFor();
+      expect(await languages(theirs, tab)).toEqual(["en", "en", "en"]);
+      await page.getByRole("heading", { name: "Perfil", exact: true }).waitFor();
+      await menu().getByText("Anabel").waitFor();
+      expect(await languages(context, page)).toEqual(["es", "es", "es"]);
+      expect(await tab.content()).not.toMatch(/Anabel|ana@example/);
+      expect(await page.content()).not.toMatch(/Genoveva|eva@example/);
+      for (const on of [page, tab]) {
+        expect(await on.evaluate(() => "sameDocument" in window)).toBe(!reload);
+      }
+    }
+
+    // Sin la cabecera contra CSRF, o desde otro sitio, no cambia nada. Con ellas, tampoco lo que no es suyo.
     const cookie = `__session=${(await sessionCookie(theirs))?.value}`;
-    for (const extra of [
-      { origin: web },
-      { origin: "https://evil.com", "x-csrf-protection": "1" },
-    ]) {
-      const response = await fetch(`${web}/api/auth/me`, {
+    const change = (url: string, body: object, headers: Record<string, string>) =>
+      fetch(`${url}/auth/me`, {
         method: "PATCH",
-        headers: { cookie, "content-type": "application/json", ...extra } as Record<string, string>,
-        body: '{"firstName":"Intrusa"}',
+        headers: { cookie, "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
       });
-      expect(response.status).toBe(403);
+    const good = { origin: web, "x-csrf-protection": "1" };
+    const attempts: [string, object, Record<string, string>, number][] = [
+      [`${web}/api`, { firstName: "Intrusa" }, { origin: web }, 403],
+      [`${web}/api`, { firstName: "Intrusa" }, { ...good, origin: "https://evil.com" }, 403],
+    ];
+    for (const extra of [
+      { email: "otra@example.com" },
+      { status: "INACTIVE" },
+      { roleIds: [] },
+      { roles: ["super-admin"] },
+    ]) {
+      for (const url of [`${web}/api`, api]) {
+        attempts.push([url, { firstName: "Intrusa", ...extra }, good, 400]);
+      }
+    }
+    for (const [url, body, headers, status] of attempts) {
+      const response = await change(url, body, headers);
+      expect(response.status, `${url} ${JSON.stringify(body)}`).toBe(status);
     }
     await tab.reload();
-    await button("Save changes", tab).waitFor();
-    expect(await tab.getByLabel("First name").inputValue()).toBe("Evangelina");
+    await englishMenu.getByText("Genoveva").waitFor();
     await theirs.close();
   });
 
@@ -1024,7 +1075,7 @@ describe("next-mockup en el navegador, con Firebase", () => {
     }
     for (const service of [webService, apiService]) {
       const passwords = [ANA, EVA, EVA_NEW].map(({ password }) => password);
-      for (const secret of [PROXY_SECRET, EVA.name, ...passwords, ...credentials]) {
+      for (const secret of [PROXY_SECRET, EVA.name, "Genoveva", ...passwords, ...credentials]) {
         expect(service.output().includes(secret)).toBe(false);
       }
     }
