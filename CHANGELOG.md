@@ -15,6 +15,8 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 
 - Without an interactive terminal (CI, a pipe, a script) a command that needs an answer ends with exit code 1 and tells
   you to add `-y`. It used to wait forever or stop with a Node.js trace.
+- In generated projects, the tests that start the API can no longer reach another program that uses the same port. The
+  test API gets its own address on `127.0.0.1` when it starts.
 
 ## 0.2.0 — 2026-12-28
 
