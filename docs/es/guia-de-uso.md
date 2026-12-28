@@ -117,7 +117,8 @@ Detalle del frontend: [front-mockup/README.md](https://github.com/wschub/start-s
 > - Las credenciales del entorno (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), ni en local ni en Cloud Run.
 >
 > Todo lo demás está cubierto solo por pruebas con un proveedor de identidad en memoria y un SDK simulado.
-> El **frontend con Firebase** no se ha probado todavía contra un Firebase real.
+> El **frontend con Firebase** no se ha probado todavía contra un Firebase real; sí en un navegador contra el emulador de
+> Firebase Auth. Para probarlo con tu proyecto: [prueba manual](prueba-firebase.md).
 
 Con `--auth firebase` (o el paso "Authentication" del asistente) la identidad la gestiona Firebase y los
 roles y permisos siguen en la base de datos, que es la autoridad. Se elige **al crear**: no hay `add auth`.
@@ -164,6 +165,29 @@ start-stack create tienda --auth firebase
 > `.dockerignore`). **Un archivo con otro nombre no queda cubierto:** guárdalo fuera del proyecto.
 
 `start-stack doctor` avisa si las variables siguen vacías en `.env`.
+
+#### El frontend con Firebase
+
+```bash
+start-stack create tienda --auth firebase --frontend react-vite
+```
+
+Funciona con las cuatro arquitecturas. Además de las credenciales de la API en `backend/.env`, rellena en `frontend/.env`
+`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` y `VITE_FIREBASE_PROJECT_ID` (_Project settings → Your apps_, app web
+del **mismo proyecto**). No son secretos, pero la clave de la cuenta de servicio sí: nunca va en el frontend.
+
+| Pantalla                    | Qué hace con Firebase                                                                                                                                      |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inicio de sesión            | Con el SDK. La sesión vive en el navegador, sobrevive a recargar y la comparten las pestañas; la API recibe el ID token en `Authorization`                 |
+| Registro                    | Si `PUBLIC_REGISTRATION` lo permite. Crea la cuenta en Firebase y el usuario en la API; si se queda a medias, repetirlo con la misma contraseña lo retoma  |
+| Verificación del correo     | Solo con `FIREBASE_REQUIRE_EMAIL_VERIFIED=true`: Firebase envía el correo y la web espera a que se abra el enlace                                          |
+| Recuperar contraseña        | Firebase envía el correo y sirve la página para elegir la nueva. La respuesta es la misma exista o no la cuenta                                            |
+| Alta por un administrador   | Sin contraseña. Un superadministrador ve **una sola vez** un enlace para que la persona elija la suya; caduca, y después sirve «¿Olvidaste tu contraseña?» |
+| Cambiar contraseña (perfil) | No está disponible                                                                                                                                         |
+
+En la consola de Firebase, _Authentication → Settings_, pon la política de contraseñas en 12 caracteres como mínimo (por
+defecto son 6, y la web no puede imponer los suyos a quien llame directamente a Firebase) y deja activada la protección
+contra la enumeración de correos.
 
 #### `FIREBASE_CHECK_REVOKED`: qué cubre cada valor
 
@@ -447,6 +471,16 @@ superadministrador:
 - Es una aplicación de una sola página: el servidor debe responder `index.html` en cualquier ruta que no sea un archivo
   (en Nginx, `try_files`); si no, recargar en `/users` da 404.
 
+Con Firebase, además:
+
+- `VITE_FIREBASE_*` también se incrusta al compilar.
+- No hay cookies: el frontend y la API pueden estar en sitios distintos, también en los dominios de las plataformas. Basta
+  con poner el origen del frontend en `CORS_ORIGINS`. En la opción A sobra `proxy_cookie_path`.
+- Añade el dominio del frontend en _Authentication → Settings → Authorized domains_.
+- Restringe la API key a tus dominios (Google Cloud → _APIs y servicios → Credenciales_). Conviene incluir también el
+  de `VITE_FIREBASE_AUTH_DOMAIN`, donde están las páginas de Firebase que abren los enlaces de los correos; no lo
+  hemos comprobado con una clave restringida: prueba la recuperación de contraseña después de restringirla.
+
 ### Opción A: mismo origen, con la API en `/api`
 
 Frontend: `VITE_API_URL=/api npm run build`. API: `CORS_ORIGINS=https://app.ejemplo.com` (necesaria aunque no haya CORS:
@@ -505,7 +539,7 @@ inmediato»
 
 ### Recuperación de contraseña
 
-No hay envío de correo: implementa `PasswordResetNotifier` para que funcione en producción. Sin él, el log solo dice que
+Con Firebase los correos los envía Firebase y este apartado no aplica. Con `jwt` no hay envío de correo: implementa `PasswordResetNotifier` para que funcione en producción. Sin él, el log solo dice que
 hubo una solicitud. `PASSWORD_RESET_LOG_LINK=true` escribe el enlace en el log **solo en local**: la API no arranca si
 está en `true` con `NODE_ENV=production` o con un `PASSWORD_RESET_URL` que no sea `localhost` o `127.0.0.1`. El `.env`
 generado la trae encendida; no lo copies al servidor.
@@ -516,6 +550,7 @@ generado la trae encendida; no lo copies al servidor.
 2. Entra y recarga la página: la sesión sigue.
 3. Cierra sesión y recarga: pide entrar.
 4. En las herramientas del navegador, la cookie es `HttpOnly` y `Secure`, con `Path` `/auth` (`/api/auth` en la opción A).
+   Con Firebase no hay cookie: comprueba que las peticiones a la API llevan `Authorization` y que no hay errores de CORS.
 5. Recarga en `/users`: carga la aplicación, no un 404.
 
 ## 10. Todavía no existen

@@ -2,6 +2,21 @@
 
 Both packages (`start-stack` and `create-start-stack`) are published with the same version number.
 
+## 0.2.0 — not published yet
+
+### Added
+
+- **The React + Vite frontend with Firebase:** `create --auth firebase --frontend react-vite`, with the four architectures.
+  Sign-in, registration, email verification, password recovery and users created by an administrator, with the Firebase
+  SDK. Changing the password from the profile is not available with Firebase. It has not been tested against a real
+  Firebase project yet ([manual test](docs/en/firebase-manual-test.md)).
+- **doctor** also checks the frontend's `VITE_FIREBASE_*` variables and warns if the two folders use different Firebase
+  projects. It never prints the values.
+
+### Fixed
+
+- The generated CI of projects with a frontend now runs the container smoke test from the root of the repository.
+
 ## 0.1.3 — 2026-12-09
 
 First release published from CI with npm trusted publishing (GitHub Actions, OIDC, provenance), instead of by hand.

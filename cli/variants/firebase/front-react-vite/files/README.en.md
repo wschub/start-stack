@@ -64,7 +64,9 @@ the tabs share it. The API only receives that token as `Authorization: Bearer`; 
   (`signOut`) only removes it from this browser: it does not revoke it on the server. To cut an account off, deactivate
   it through the API (which revokes its Firebase sessions).
 - **Restrict the API key:** in Google Cloud → APIs & services → Credentials, limit the key to the websites of your
-  domains (plus `localhost` for development). The key is not a secret, but unrestricted it can be used from any site.
+  domains (plus `localhost` for development). It is advisable to include the one in `VITE_FIREBASE_AUTH_DOMAIN`, which
+  hosts the Firebase pages that the email links open; we have not checked this with a restricted key: try password
+  recovery after restricting it. The key is not a secret, but unrestricted it can be used from any site.
 - Without the three `VITE_FIREBASE_*` variables the app shows a screen naming them; `npm run build` does not fail.
 - When the app opens it waits for the SDK to read the session. On a 401 it asks for a new token (once, shared) and
   repeats the request. The SDK's `auth/*` codes are translated in `adapters/firebase-errors.ts`.
@@ -147,6 +149,8 @@ With Firebase the screens are the same as with JWT; what changes is who does the
   screen offers "I have verified it" and "Resend email".
 - **Password recovery:** the email and the page to choose the new password belong to Firebase; the API is not involved.
   Link only, no code. The login link shows even if `/auth/config` says `passwordReset: false`.
+- **User created by an administrator:** no password. A super administrator gets a link that is shown **only once** and
+  expires; whoever opens it chooses the account's password. If it expired, the person uses "Forgot your password?".
 - **Changing the password** from the profile: not available with Firebase.
 
 Check two settings in the Firebase console (Authentication → Settings):
