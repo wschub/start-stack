@@ -2,22 +2,44 @@
 
 Both packages (`start-stack` and `create-start-stack`) are published with the same version number.
 
-## 0.2.0 — not published yet
+## 0.2.0 — 2026-12-28
+
+The React + Vite frontend now works with Firebase. API-only projects are generated as in 0.1.3; with Firebase, only their
+README and one test change. The frontend with JWT gets some internal code for this and behaves the same.
 
 ### Added
 
 - **The React + Vite frontend with Firebase:** `create --auth firebase --frontend react-vite`, with the four architectures.
-  Sign-in, registration, email verification, password recovery and users created by an administrator, with the Firebase
-  SDK. Changing the password from the profile is not available with Firebase. It has not been tested against a real
-  Firebase project yet ([manual test](docs/en/firebase-manual-test.md)).
+  Not tested against a real Firebase project yet ([manual test](docs/en/firebase-manual-test.md)).
+  - Sign-in, session shared between tabs and sign-out with the Firebase SDK. If the `VITE_FIREBASE_*` variables are missing,
+    a screen names them.
+  - Registration, which can be resumed if it stops halfway, and email verification when the API requires it.
+  - Password recovery with Firebase's email and page. The answer is the same whether or not the account exists.
+  - Users created by an administrator have no initial password: a super administrator gets a link, shown only once, for
+    the person to choose theirs.
+  - Changing the password from the profile is not available with Firebase.
 - **doctor** also checks the frontend's `VITE_FIREBASE_*` variables and warns if the two folders use different Firebase
   projects. It never prints the values.
+- **Docs:** the frontend with Firebase in the usage guides, and a step-by-step manual test, in English and Spanish.
+
+### Changed
+
+- The generated frontend sends credentials (cookies) to the API only if the authentication provider uses them. With JWT it
+  still does; with Firebase it does not, because the API does not allow them through CORS and the browser would block
+  every request.
+- **Firebase:** a test in the generated backend checks that the password link never reaches the request log.
 
 ### Fixed
 
-- The generated CI of projects with a frontend now runs the container smoke test from the root of the repository.
+- The generated CI of projects with a frontend, with JWT too, now runs the container smoke test from the root of the
+  repository.
 
-## 0.1.3 — 2026-12-09
+### Upgrade
+
+Nothing to do in existing projects. To get the CI fix, add `working-directory: .` to the container smoke test step in
+`.github/workflows/`.
+
+## 0.1.3 — 2026-12-28
 
 First release published from CI with npm trusted publishing (GitHub Actions, OIDC, provenance), instead of by hand.
 It also fixes a dependency alert in the backend of every generated project. The commands and the generated source code are

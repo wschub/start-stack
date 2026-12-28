@@ -12,7 +12,7 @@ npx start-stack create my-api
 npm create start-stack my-api
 ```
 
-> **Status:** v0.1. Usage guide: [docs/en/usage-guide.md](docs/en/usage-guide.md). The command reference is in
+> **Status:** v0.2. Usage guide: [docs/en/usage-guide.md](docs/en/usage-guide.md). The command reference is in
 > [`cli/README.md`](cli/README.md).
 
 > ⚠️ **Firebase (`--auth firebase`): tested once against a real, disposable project (4 December 2026, on `main`
