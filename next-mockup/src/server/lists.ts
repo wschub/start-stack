@@ -8,7 +8,7 @@ import {
   tableParamsToSearch,
 } from "@/components/data-table/url-state";
 import { type Page, serializeListParams } from "@/lib/api/list-params";
-import type { Role } from "@/lib/api/types";
+import type { PermissionGroup, Role } from "@/lib/api/types";
 import { ApiUnavailable } from "./api";
 import { apiGet, redirectToLogin } from "./session";
 
@@ -72,6 +72,17 @@ export async function readRoleOptions(): Promise<RoleOption[] | "failed"> {
     if (!response.ok) return "failed";
     const { data } = (await response.json()) as Page<Role>;
     return data.map(({ publicId, name }) => ({ publicId, name }));
+  } catch {
+    return "failed";
+  }
+}
+
+/** El catálogo de permisos que define la API, con las etiquetas en el idioma de la petición. Solo se lee. */
+export async function readPermissions(): Promise<PermissionGroup[] | "failed"> {
+  try {
+    const response = await apiGet("/permissions");
+    if (!response.ok) return "failed";
+    return ((await response.json()) as { groups: PermissionGroup[] }).groups;
   } catch {
     return "failed";
   }

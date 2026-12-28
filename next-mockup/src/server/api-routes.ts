@@ -1,7 +1,9 @@
 import "server-only";
 import {
+  createRoleBody,
   createUserBody,
   registerBody,
+  updateRoleBody,
   updateUserBody,
   userRolesBody,
   userStatusBody,
@@ -77,6 +79,21 @@ export const API_ROUTES: readonly ApiRoute[] = [
     credential: "session",
     body: { schema: userRolesBody, maxBytes: 8 * KB },
   },
+  {
+    method: "POST",
+    public: "/api/roles",
+    target: "/roles",
+    credential: "session",
+    body: { schema: createRoleBody, maxBytes: 16 * KB },
+  },
+  {
+    method: "PATCH",
+    public: "/api/roles/{id}",
+    target: "/roles/{id}",
+    credential: "session",
+    body: { schema: updateRoleBody, maxBytes: 16 * KB },
+  },
+  { method: "DELETE", public: "/api/roles/{id}", target: "/roles/{id}", credential: "session" },
 ];
 
 /** Qué puede ir en cada hueco. Sin `%`, puntos ni barras: no hay forma de salirse de la ruta. */

@@ -1,7 +1,7 @@
 # next-mockup
 
 Frontend de referencia con **Next.js 16** (App Router) y Firebase Authentication, para la API de start-stack. Por ahora trae
-inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio, un perfil de solo lectura y la gestión de usuarios. El CLI **todavía no lo genera**.
+inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio, un perfil de solo lectura y la gestión de usuarios y roles. El CLI **todavía no lo genera**.
 
 [English](README.en.md)
 
@@ -69,15 +69,17 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
 - **Registro a medias:** quien no lo termina deja una cuenta en Firebase sin usuario en la API. Registrarse otra vez con la misma
   contraseña lo retoma.
 
-## Usuarios
+## Usuarios y roles
 
-- **Permisos:** la página mira los de `/auth/me` antes de pedir datos. Sin `users:read` dice «Acceso denegado» y no pide nada. Lo
+- **Permisos:** la página mira los de `/auth/me` antes de pedir datos. Sin `users:read` (o `roles:read`) dice «Acceso denegado» y no pide nada. Lo
   que se oculta es solo comodidad: quien autoriza es la API, en cada petición.
 - **Leer** lo hace siempre el servidor; el navegador solo llama a `/api` para escribir. La búsqueda, los filtros y la página van en
   la dirección, así que también quedan en el historial del navegador y en los registros de un proxy que tengas delante.
 - **Guardar** no cambia nada en pantalla hasta que la API responde y la página se vuelve a leer.
 - **Enlace del alta:** si quien crea la cuenta es superadministrador, la API devuelve un enlace para elegir la contraseña. Se ve una
   vez, en el diálogo: no pasa por la dirección, el almacenamiento, los avisos ni los registros.
+- **Catálogo de permisos:** lo define la API y aquí solo se elige. Se pide únicamente para quien puede editar roles. Al guardar un rol
+  viaja solo lo que cambió.
 
 ## Lo que conviene saber
 

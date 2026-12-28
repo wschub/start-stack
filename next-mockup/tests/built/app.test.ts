@@ -17,7 +17,12 @@ const ID_TOKEN = "eyJ-id-token.canary.firma";
 const BODY = "cuerpo-canary-de-la-peticion";
 
 const SEARCH = "busqueda-canary";
-const PERMISSIONS: Record<string, string[]> = { nadie: [], sinroles: ["users:read"] };
+const PERMISSIONS: Record<string, string[]> = {
+  nadie: [],
+  sinroles: ["users:read"],
+  gestora: ["roles:read", "roles:manage"],
+  lenta: ["users:read", "roles:read", "roles:manage"],
+};
 
 /** Una página de usuarios, con datos que la tabla no usa. */
 const usersOf = (name: string) => [
@@ -27,6 +32,22 @@ const usersOf = (name: string) => [
     mobilePhone: "telefono-canary",
     roles: [`rol-de-${name}`],
   },
+];
+
+const rolesOf = (name: string) => [
+  {
+    publicId: "rol-1",
+    name: `lista-de-${name}`,
+    description: null,
+    isSystem: false,
+    permissions: ["users:read"],
+    userCount: 1,
+    createdAt: "2026-01-02T03:04:05.000Z",
+    updatedAt: "2031-12-31T03:04:05.000Z",
+  },
+];
+const CATALOG = [
+  { module: "users", permissions: [{ key: "users:read", label: "etiqueta-del-catalogo" }] },
 ];
 
 const person = (name: string) => ({
@@ -74,13 +95,20 @@ function api(request: Received): Reply {
   if (failing) return { status: Number(failing), body: { code: "FALLO" } };
   if (!name) return { status: 401, body: { code: "UNAUTHENTICATED" } };
   if (request.url === "/auth/me") return { status: 200, body: person(name), delay };
-  if (request.url.startsWith("/users?page=") && !request.url.includes("pageSize=1&")) {
+  if (request.url === "/permissions") {
+    return { status: 200, body: { groups: CATALOG }, delay };
+  }
+  if (/^\/(users|roles)\?page=\d+&pageSize=20/.test(request.url)) {
     // El permiso se quitó entre `/auth/me` y esto; o la API falla solo aquí; o la sesión acaba de terminar.
     const late = { revocada: 403, rota: 500, terminada: 401 }[name];
     if (late) return { status: late, body: { code: "FALLO" } };
     const page = Number(/page=(\d+)/.exec(request.url)?.[1]);
     const meta = { page, pageSize: 20, total: 41, totalPages: 3 };
-    return { status: 200, body: { data: usersOf(name), meta }, delay };
+    return {
+      status: 200,
+      body: { data: request.url.startsWith("/users") ? usersOf(name) : rolesOf(name), meta },
+      delay,
+    };
   }
   return { status: 200, body: { data: [], meta: { total: total(name) } }, delay };
 }
@@ -153,7 +181,7 @@ const register = (server: Web, headers: Record<string, string> = {}, body?: stri
   );
 
 describe("páginas protegidas", () => {
-  it.each(["/", "/profile", "/users", "/no-existe"])(
+  it.each(["/", "/profile", "/users", "/roles", "/no-existe"])(
     "sin sesión, %s lleva a la entrada",
     async (path) => {
       // `Host` falsificado: la dirección a la que se va es la configurada.
@@ -308,6 +336,75 @@ describe("usuarios", () => {
     expect((await visit("ana", query, orphan)).status).toBe(500);
     await expect.poll(() => web.output()).toContain('"path":"/users"');
     for (const server of [web, orphan]) expect(server.output()).not.toContain(SEARCH);
+  });
+});
+
+describe("roles", () => {
+  const visit = (name: string, query = "", server = web) =>
+    send(server.url, `/roles${query}`, { headers: as(name) });
+  const asked = () => backend.received.map(({ url }) => decodeURIComponent(url));
+
+  it("sin permiso: «acceso denegado», sin entrada en el menú y sin pedir ningún dato", async () => {
+    for (const get of [send, navigate]) {
+      backend.received.length = 0;
+      const page = await get(web.url, "/roles", { headers: as("sinroles") });
+      expect(page.body).toContain("Acceso denegado");
+      expect(asked()).toEqual(["/auth/me"]);
+    }
+    expect((await visit("sinroles")).body).not.toContain('href="/roles"');
+    expect((await visit("ana")).body).toContain('href="/roles"');
+  });
+
+  it("el catálogo de permisos solo se pide para quien puede editar", async () => {
+    const reader = await visit("ana");
+    expect(reader.status).toBe(200);
+    expect(noStore(reader)).toContain("no-store");
+    expect(reader.body).toContain("lista-de-ana");
+    expect(reader.body).not.toContain("2031-12-31");
+    expect(asked()).toEqual(["/auth/me", "/roles?page=1&pageSize=20"]);
+
+    backend.received.length = 0;
+    expect((await visit("gestora")).body).toContain("etiqueta-del-catalogo");
+    expect(asked()[0]).toBe("/auth/me");
+    expect(asked().slice(1).sort()).toEqual(["/permissions", "/roles?page=1&pageSize=20"]);
+  });
+
+  it("roles y catálogo salen sin esperarse", async () => {
+    await visit("lenta");
+    const [me, first, second] = backend.received.map(({ at }) => at) as [number, number, number];
+    expect(first - me).toBeGreaterThanOrEqual(390);
+    expect(second - first).toBeLessThan(300);
+  });
+
+  it("la API tiene la última palabra", async () => {
+    expect((await visit("revocada")).body).toContain("Acceso denegado");
+    expect((await visit("terminada", "?q=x")).headers.location).toBe(
+      "/login?from=%2Froles%3Fq%3Dx",
+    );
+  });
+
+  it("solo pasan parámetros conocidos, y lo que se busca no se registra", async () => {
+    const query = `?q=${SEARCH}&sort=isSystem:desc,userCount:asc&filter[isSystem]=false&filter[x]=1`;
+    expect((await visit("ana", query)).status).toBe(200);
+    expect(asked()).toContain(
+      `/roles?page=1&pageSize=20&sort=isSystem:desc&q=${SEARCH}&filter[isSystem]=false`,
+    );
+    expect((await visit("rota", query)).status).toBe(500);
+    expect((await visit("ana", query, orphan)).status).toBe(500);
+    await expect.poll(() => web.output()).toContain('"path":"/roles"');
+    for (const server of [web, orphan]) expect(server.output()).not.toContain(SEARCH);
+  });
+
+  it("personas distintas a la vez no se mezclan", async () => {
+    const names = Array.from({ length: 24 }, (_, i) => ["ana", "bob", "eva"][i % 3] as string);
+    const pages = await Promise.all(
+      names.map((name, i) =>
+        (i % 6 < 3 ? navigate : send)(web.url, "/roles", { headers: as(name) }),
+      ),
+    );
+    for (const [i, name] of names.entries()) {
+      expect(new Set(pages[i]?.body.match(/lista-de-\w+/g))).toEqual(new Set([`lista-de-${name}`]));
+    }
   });
 });
 

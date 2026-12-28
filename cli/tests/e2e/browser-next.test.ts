@@ -221,14 +221,18 @@ async function belongsTo(person: { email: string }, on = page) {
 /** Una celda de la tabla con ese texto exacto. */
 const cell = (text: string) => page.getByRole("cell", { name: text, exact: true });
 
+async function actions(row: string) {
+  await page.getByRole("row").filter({ hasText: row }).getByRole("button").last().click();
+}
+
 async function edit(email: string) {
-  await page.getByRole("row").filter({ hasText: email }).getByRole("button").last().click();
+  await actions(email);
   await page.getByRole("menuitem", { name: "Editar" }).click();
   await page.getByRole("dialog").waitFor();
 }
 
-/** El identificador de esa persona, preguntado a la API como Ana. */
-async function publicIdOf(email: string): Promise<string> {
+/** El identificador de esa persona o de ese rol, preguntado a la API como Ana. */
+async function idOf(list: "users" | "roles", text: string): Promise<string> {
   const signIn = await fetch(
     `${emulator}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=e2e`,
     {
@@ -238,7 +242,7 @@ async function publicIdOf(email: string): Promise<string> {
     },
   );
   const { idToken } = (await signIn.json()) as { idToken: string };
-  const response = await fetch(`${api}/users?q=${encodeURIComponent(email)}`, {
+  const response = await fetch(`${api}/${list}?q=${encodeURIComponent(text)}`, {
     headers: { authorization: `Bearer ${idToken}` },
   });
   const { data } = (await response.json()) as { data: { publicId: string }[] };
@@ -738,7 +742,7 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await tab.getByText("Acceso denegado").waitFor();
     expect(await tab.content()).not.toContain(ANA.email);
 
-    const id = await publicIdOf(NEW.email);
+    const id = await idOf("users", NEW.email);
     const cookie = `__session=${(await sessionCookie(theirs))?.value}`;
     for (const [method, path, body] of [
       ["POST", "/api/users", { email: "x@example.com", firstName: "X", lastName: "Y" }],
@@ -797,6 +801,94 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await tab.reload();
     await tab.getByText("Acceso denegado").waitFor();
     expect(await tab.content()).not.toContain(NEW.email);
+    await theirs.close();
+  });
+
+  it("roles: se crea uno con permisos del catálogo, y los de sistema no se tocan", async () => {
+    await page.goto(web);
+    await page.getByRole("link", { name: "Roles" }).click();
+    await actions("SUPER_ADMIN");
+    for (const name of [/Editar/, /Eliminar/]) {
+      const item = page.getByRole("menuitem", { name });
+      expect(await item.getAttribute("aria-disabled")).toBe("true");
+    }
+    await page.keyboard.press("Escape");
+
+    await button("Nuevo rol").click();
+    await page.getByLabel("Nombre", { exact: true }).fill("Consulta");
+    await page.getByRole("checkbox", { name: /users:read/ }).click();
+    await button("Crear").click();
+    await page.getByText("Rol creado.").waitFor();
+    await cell("Consulta").waitFor();
+
+    // El mismo nombre otra vez.
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await button("Nuevo rol").click();
+    await page.getByLabel("Nombre", { exact: true }).fill("Consulta");
+    await button("Crear").click();
+    await page.locator('[aria-invalid="true"]').waitFor();
+    await button("Cancelar").click();
+  });
+
+  it("quien tiene ese rol ve solo lo suyo; al cambiarlo y al borrarlo, lo nota enseguida", async () => {
+    await page.goto(`${web}/users`);
+    await edit(EVA.email);
+    await page.getByRole("checkbox", { name: "Consulta" }).click();
+    await button("Guardar").click();
+    await page.getByText("Usuario actualizado.").waitFor();
+
+    const theirs = await newContext();
+    const tab = await theirs.newPage();
+    await tab.goto(`${web}/login?from=/users`);
+    await fill(EVA_NEW, tab);
+    await tab.getByRole("cell", { name: ANA.email, exact: true }).waitFor();
+    expect(await tab.getByRole("link", { name: "Roles" }).count()).toBe(0);
+    expect(await tab.getByRole("button", { name: "Nuevo usuario" }).count()).toBe(0);
+    await tab.goto(`${web}/roles`);
+    await tab.getByText("Acceso denegado").waitFor();
+
+    // A mano, con su sesión: la API lo rechaza y no cambia nada.
+    const id = await idOf("roles", "Consulta");
+    const cookie = `__session=${(await sessionCookie(theirs))?.value}`;
+    for (const [method, path, body] of [
+      ["POST", "/api/roles", { name: "Colada" }],
+      ["PATCH", `/api/roles/${id}`, { permissions: ["roles:manage"] }],
+      ["DELETE", `/api/roles/${id}`, undefined],
+    ] as const) {
+      const response = await fetch(web + path, {
+        method,
+        headers: {
+          cookie,
+          origin: web,
+          "x-csrf-protection": "1",
+          ...(body ? { "content-type": "application/json" } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      expect(response.status, `${method} ${path}`).toBe(403);
+    }
+
+    await page.goto(`${web}/roles`);
+    await cell("Consulta").waitFor();
+    expect(await cell("Colada").count()).toBe(0);
+    await actions("Consulta");
+    await page.getByRole("menuitem", { name: "Editar" }).click();
+    await page.getByRole("checkbox", { name: /roles:read/ }).click();
+    await button("Guardar").click();
+    await page.getByText("Rol actualizado.").waitFor();
+    await tab.reload();
+    await tab.getByRole("cell", { name: "Consulta", exact: true }).waitFor();
+    expect(await tab.getByRole("button", { name: "Nuevo rol" }).count()).toBe(0);
+
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await actions("Consulta");
+    await page.getByRole("menuitem", { name: "Eliminar" }).click();
+    await page.getByText("1 usuario perderá este rol.").waitFor();
+    await button("Eliminar").click();
+    await page.getByText("Rol eliminado.").waitFor();
+    await cell("Consulta").waitFor({ state: "detached" });
+    await tab.reload();
+    await tab.getByText("Acceso denegado").waitFor();
     await theirs.close();
   });
 

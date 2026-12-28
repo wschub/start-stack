@@ -70,6 +70,9 @@ describe("lista cerrada de /api", () => {
       ["PATCH", "/api/users/{id}", "/users/{id}", "session", 4096],
       ["PATCH", "/api/users/{id}/status", "/users/{id}/status", "session", 1024],
       ["PUT", "/api/users/{id}/roles", "/users/{id}/roles", "session", 8192],
+      ["POST", "/api/roles", "/roles", "session", 16384],
+      ["PATCH", "/api/roles/{id}", "/roles/{id}", "session", 16384],
+      ["DELETE", "/api/roles/{id}", "/roles/{id}", "session", undefined],
     ]);
   });
 
@@ -77,7 +80,11 @@ describe("lista cerrada de /api", () => {
     "/api",
     "/api/",
     "/api/auth/me",
-    "/api/roles",
+    "/api/roles/",
+    "/api/roles?page=1",
+    "/api/roles/1",
+    `/api/roles/${ID}/permissions`,
+    `/api/roles/${ID}?force=1`,
     "/api/settings",
     "/api/permissions",
     "/api/users/",
@@ -511,6 +518,74 @@ describe("usuarios", () => {
     expect(log).toContain('"path":"/users/{id}/status"');
     expect(log).not.toContain(ID);
     expect(log).not.toContain("canary");
+  });
+});
+
+describe("roles", () => {
+  const ROLE = { name: "Lectura", description: null, permissions: ["users:read"] };
+  const write = (method: string, path: string, body?: unknown) =>
+    new Request(`https://da-igual.example${path}`, {
+      method,
+      headers: {
+        ...good,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        cookie: `__session=${COOKIE}`,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+  it.each([
+    ["POST", "/roles", ROLE, 201],
+    ["PATCH", `/roles/${ID}`, { description: "Solo mirar" }, 200],
+  ])("%s %s llega con la cookie y el cuerpo validado", async (method, path, body, status) => {
+    answer = () => Response.json({ role: {} }, { status });
+    const response = await (await load())(write(method, `/api${path}`, body));
+
+    expect(response.status).toBe(status);
+    const [request] = sent as [(typeof sent)[0]];
+    expect([request.method, request.url]).toEqual([method, `http://api.internal:3000${path}`]);
+    expect(request.body).toBe(JSON.stringify(body));
+    expect(request.headers.get("cookie")).toBe(`__session=${COOKIE}`);
+  });
+
+  it("borrar no lleva cuerpo, y si trae uno no se reenvía", async () => {
+    answer = () => new Response(null, { status: 204 });
+    const handle = await load();
+    for (const body of [undefined, { todos: true }]) {
+      expect((await handle(write("DELETE", `/api/roles/${ID}`, body))).status).toBe(204);
+    }
+    for (const { method, url, body, headers } of sent) {
+      expect([method, url, body]).toEqual([
+        "DELETE",
+        `http://api.internal:3000/roles/${ID}`,
+        undefined,
+      ]);
+      expect(headers.has("content-type")).toBe(false);
+    }
+  });
+
+  it.each([
+    [{ ...ROLE, isSystem: true }, "isSystem", "unrecognized_key"],
+    [{ ...ROLE, name: "x".repeat(201) }, "name", "too_big"],
+    [{ ...ROLE, description: "x".repeat(1001) }, "description", "too_big"],
+    [{ ...ROLE, permissions: Array(501).fill("a") }, "permissions", "too_big"],
+    [{ ...ROLE, permissions: ["x".repeat(101)] }, "permissions.0", "too_big"],
+    [{ description: null }, "name", "invalid_type"],
+  ])("400 sin molestar a la API %#", async (body, field, code) => {
+    const response = await (await load())(write("POST", "/api/roles", body));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ errors: [{ field, code }] });
+    expect(sent).toEqual([]);
+  });
+
+  it("el mayor rol que admite la API cabe en el límite, en letras normales", async () => {
+    const key = (i: number) => `modulo_${i}:permiso`;
+    const body = {
+      name: "x".repeat(200),
+      description: "x".repeat(1000),
+      permissions: Array.from({ length: 500 }, (_, i) => key(i)),
+    };
+    expect((await (await load())(write("POST", "/api/roles", body))).status).toBe(201);
   });
 });
 

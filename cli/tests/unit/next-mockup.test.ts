@@ -69,7 +69,7 @@ describe("next-mockup en el repositorio", () => {
     }
   });
 
-  it("los cuerpos de usuarios también", () => {
+  it("los cuerpos de usuarios y roles también", () => {
     const definition = (path: string, name: string) => {
       const text = read(path);
       const start = text.indexOf(`const ${name} = `);
@@ -92,6 +92,11 @@ describe("next-mockup en el repositorio", () => {
       const roles = `${base}-mockup/src/${role}/role.schemas.ts`;
       expect(definition(own, "userStatusBody"), arch).toBe(definition(users, "changeStatusSchema"));
       expect(definition(own, "userRolesBody"), arch).toBe(definition(roles, "assignRolesSchema"));
+      for (const shared of ["name", "description", "permissions"]) {
+        expect(definition(own, shared), `${arch}: ${shared}`).toBe(definition(roles, shared));
+      }
+      expect(definition(own, "createRoleBody"), arch).toBe(definition(roles, "createRoleSchema"));
+      expect(definition(own, "updateRoleBody"), arch).toBe(definition(roles, "updateRoleSchema"));
       for (const [mine, theirs, count] of [
         ["createUserBody", "createUserSchema", 4],
         ["updateUserBody", "updateProfileSchema", 2],
