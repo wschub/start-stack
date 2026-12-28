@@ -1,16 +1,22 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
 import {
   BACKEND_FOLDER,
   backendEnvFor,
   composeMonorepo,
   FRONTEND_INFO,
+  PROXY_SECRET_VARIABLE,
   readFrontendTemplate,
   renderFrontend,
   shareProxySecret,
 } from "../../src/frontend.ts";
 import { renderProject } from "../../src/generate.ts";
-import { readTemplate, type Tree } from "../../src/template.ts";
+import { CLI_ROOT, readTemplate, type Tree } from "../../src/template.ts";
 import { ARCHITECTURES } from "../../src/registry.ts";
 import { applyFrontendVariant, applyVariant } from "../../src/variants/layer.ts";
 
@@ -74,33 +80,57 @@ describe("backendEnvFor", () => {
 describe("shareProxySecret", () => {
   // La ficha de Next.js, simulada: todavía no se genera.
   const next = { mockup: "next-mockup", folder: "web", port: 3001, proxySecret: true };
-  const files = (): Tree => {
-    const example = text(api("hexagonal"), ".env.example");
-    return new Map(
-      ["backend/.env", "backend/.env.example", "web/.env", "web/.env.example"].map((path) => [
-        path,
-        Buffer.from(path.startsWith("web") ? "PROXY_SECRET=\n" : example),
-      ]),
-    );
-  };
 
-  it("escribe el mismo en los dos .env, y nunca en los .env.example", () => {
-    const tree = files();
+  it("con Next.js, el mismo en backend/.env y en .env.local del frontend, y en ningún otro archivo", () => {
+    const tree = compose("hexagonal");
     shareProxySecret(tree, next, PROXY_SECRET);
 
-    for (const folder of ["backend", "web"]) {
-      expect(text(tree, `${folder}/.env`)).toContain(
-        `\nPROXY_SECRET=${PROXY_SECRET}\n`.trimStart(),
-      );
-      expect(text(tree, `${folder}/.env.example`)).toMatch(/^PROXY_SECRET=$/m);
+    const holders = [...tree].filter(([, content]) => content.includes(PROXY_SECRET));
+    expect(holders.map(([path]) => path).sort()).toEqual(["backend/.env", "web/.env.local"]);
+    for (const [path] of holders) {
+      expect(parseEnv(text(tree, path))["PROXY_SECRET"]).toBe(PROXY_SECRET);
+    }
+    expect(text(tree, "backend/.env.example")).toMatch(/^PROXY_SECRET=$/m);
+  });
+
+  it.each(ARCHITECTURES)("%s: git ignora los dos archivos", (architecture) => {
+    const dir = mkdtempSync(join(tmpdir(), "start-stack-ignore-"));
+    try {
+      const tree = compose(architecture);
+      for (const path of [".gitignore", "backend/.gitignore", "frontend/.gitignore"]) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), text(tree, path));
+      }
+      execFileSync("git", ["init", "-q"], { cwd: dir });
+      const paths = ["backend/.env", "frontend/.env.local", "backend/.env.example"];
+      const ignored = execFileSync("git", ["check-ignore", ...paths], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+
+      expect(ignored.trim().split("\n")).toEqual(paths.slice(0, 2));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("con React no hay secreto: su web no tiene servidor", () => {
-    const tree = compose("hexagonal");
+  it("el nombre no es público, y ninguna maqueta usa una versión pública", () => {
+    const publicSecret = /\b(NEXT_PUBLIC|VITE)_\w*SECRET/;
+    expect(PROXY_SECRET_VARIABLE).toBe("PROXY_SECRET");
+    expect("NEXT_PUBLIC_PROXY_SECRET").toMatch(publicSecret);
 
-    expect(text(tree, "backend/.env")).toMatch(/^PROXY_SECRET=$/m);
-    expect([...tree.values()].some((content) => content.includes(PROXY_SECRET))).toBe(false);
+    // Todas las carpetas *-mockup del repositorio: next-mockup quedará cubierta en cuanto exista.
+    const repo = join(CLI_ROOT, "..");
+    const files = execFileSync("git", ["ls-files", "-z", "--", "*-mockup/*"], {
+      cwd: repo,
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter((file) => file !== "" && existsSync(join(repo, file)));
+    expect(files.length).toBeGreaterThan(500);
+    expect(
+      files.filter((file) => publicSecret.test(readFileSync(join(repo, file), "utf8"))),
+    ).toEqual([]);
   });
 });
 

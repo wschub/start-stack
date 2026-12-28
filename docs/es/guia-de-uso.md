@@ -619,6 +619,7 @@ que sin esto todas las personas compartirían los límites de intentos. Ese serv
 secreto en `X-Proxy-Secret`. La API solo hace caso a la IP si el secreto coincide; si no, la ignora **sin rechazar la
 petición** y usa la de siempre (`TRUST_PROXY`). Con React + Vite déjala vacía.
 
+- **Dónde va:** `.env` en la API y `.env.local` en el frontend; git ignora los dos.
 - **Valor:** 32 bytes aleatorios o más, el mismo en los dos: `openssl rand -base64 32`. No va en `VITE_*` ni en
   `NEXT_PUBLIC_*`, que son públicas.
 - **Rotarlo:** genera otro, cámbialo en la API y en el frontend y reinicia los dos. Entre un reinicio y otro la aplicación

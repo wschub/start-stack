@@ -229,7 +229,7 @@ export function diagnose(cwd: string): Finding[] {
   const server = manifest.apps?.find((candidate) => candidate["framework"] === "next");
   const serverEnv = typeof server?.["path"] === "string" ? webEnv(server["path"]) : undefined;
   const effective = serverEnv && {
-    path: serverEnv.path,
+    path: `${serverEnv.path}.local`,
     // En Next.js, como en Vite, .env.local manda sobre .env: `parseEnv` se queda con la última.
     content:
       serverEnv.content === undefined && serverEnv.local === undefined

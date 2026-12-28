@@ -602,6 +602,7 @@ everyone would share the attempt limits. That server sends the real IP in `X-Cli
 The API only uses that IP if the secret matches; otherwise it ignores it **without rejecting the request** and uses the usual
 one (`TRUST_PROXY`). With React + Vite leave it empty.
 
+- **Where it goes:** `.env` in the API and `.env.local` in the frontend; git ignores both.
 - **Value:** 32 random bytes or more, the same on both sides: `openssl rand -base64 32`. It never goes in `VITE_*` or
   `NEXT_PUBLIC_*`, which are public.
 - **Rotating it:** generate another one, change it in the API and in the frontend and restart both. Between the two restarts
