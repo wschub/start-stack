@@ -8,6 +8,17 @@ import { ARCHITECTURES } from "../../src/registry.ts";
 /** La ayuda tiene que avisar de las combinaciones que `--pattern` rechaza, según lo que declara cada patrón. */
 const lineOf = (id: string) => HELP.split("\n").find((line) => line.trim().split(" ")[0] === id);
 
+// `create` acepta las dos autenticaciones con y sin frontend: la ayuda no puede decir lo contrario.
+describe("la ayuda describe --auth y --frontend", () => {
+  it("no anuncia límites entre las dos opciones", () => {
+    const options = HELP.slice(HELP.indexOf("--auth <"), HELP.indexOf("--type,"));
+
+    expect(options).toContain("--auth <jwt|firebase>");
+    expect(options).toContain("--frontend <none|react-vite>");
+    expect(options).not.toMatch(/backend only|not available/);
+  });
+});
+
 describe("la ayuda describe cada patrón", () => {
   it.each(PATTERN_IDS)("%s: lo que requiere y las arquitecturas donde no está", (id) => {
     const { requires, supports } = PATTERNS[id];
