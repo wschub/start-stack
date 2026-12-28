@@ -905,6 +905,8 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await page.goto(web);
     await page.getByRole("link", { name: "Ajustes" }).click();
     const toggle = page.getByRole("switch").first();
+    // Los diálogos se cierran con una animación: hasta que acaba, siguen en la página.
+    const closed = () => page.getByRole("alertdialog").waitFor({ state: "detached" });
     await toggle.click();
     await page.getByRole("switch", { checked: false }).first().waitFor();
     await page.getByText(`por ${ANA.email}`).waitFor();
@@ -912,12 +914,13 @@ describe("next-mockup en el navegador, con Firebase", () => {
 
     await toggle.click();
     await button("Abrir registro").click();
+    await closed();
     await page.getByRole("switch", { checked: true }).first().waitFor();
     expect(await offered()).toBe(1);
 
     await button("Restablecer").click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Restablecer" }).click();
-    await page.getByRole("alertdialog").waitFor({ state: "detached" });
+    await closed();
     await button("Restablecer").waitFor({ state: "detached" });
     expect(await offered()).toBe(1);
     await guest.close();
