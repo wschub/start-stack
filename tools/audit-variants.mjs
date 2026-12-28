@@ -1,8 +1,9 @@
-// Audita las dependencias de los lockfiles de las variantes del CLI (cli/variants/<variante>/<arquitectura>/files/).
+// Audita las dependencias de los lockfiles de las variantes del CLI (cli/variants/<variante>/<arquitectura>/files/) y
+// de next-mockup.
 //
 //   node tools/audit-variants.mjs                 producción, falla con una vulnerabilidad alta o crítica
 //   node tools/audit-variants.mjs --include-dev   informe con desarrollo incluido (el workflow añade `|| true`)
-//   --root <carpeta>                              otra raíz de variantes (las pruebas)
+//   --root <carpeta>                              otra raíz de variantes, y solo ella (las pruebas)
 //
 // Esos lockfiles no los audita nadie más: las maquetas no llevan lo que añade una variante (firebase-admin) y el
 // proyecto generado se audita solo en su propio CI, cuando el usuario ya lo tiene. `npm audit --package-lock-only`
@@ -41,12 +42,23 @@ if (variants.length === 0) {
   process.exit(1);
 }
 
+const targets =
+  rootAt === -1
+    ? [
+        ...variants,
+        {
+          name: "next-mockup",
+          files: join(dirname(fileURLToPath(import.meta.url)), "..", "next-mockup"),
+        },
+      ]
+    : variants;
+
 const npmArgs = includeDev
   ? ["audit", "--package-lock-only", "--include=dev"]
   : ["audit", "--package-lock-only", "--omit=dev", "--audit-level=high"];
 
 const failed = [];
-for (const { name, files } of variants) {
+for (const { name, files } of targets) {
   console.log(`== ${name}`);
   if (!existsSync(join(files, "package.json")) || !existsSync(join(files, "package-lock.json"))) {
     console.error(`${name}: falta package.json o package-lock.json en ${files}.`);
@@ -71,4 +83,4 @@ if (failed.length > 0) {
   console.error(`\nCon problemas: ${failed.join(", ")}.`);
   process.exit(1);
 }
-console.log(`\n${variants.length} variantes auditadas.`);
+console.log(`\n${targets.length} lockfiles auditados.`);

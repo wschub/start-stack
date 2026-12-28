@@ -104,11 +104,11 @@ describe("ejecución semanal", () => {
     expect(read(workflow)).toMatch(/^ {2}workflow_dispatch:$/m);
   });
 
-  it("verify selecciona todas las maquetas y el frontend en la ejecución programada", () => {
+  it("verify selecciona todas las maquetas y los frontends en la ejecución programada", () => {
     const matrix = /mockup: \[([^\]]+)\]/.exec(read("verify"))?.[1]?.split(", ") ?? [];
 
     expect(selection("verify", "schedule")).toBe(
-      `areas=${[...matrix, "front-mockup", "firebase-variants"].join(" ")}`,
+      `areas=${[...matrix, "front-mockup", "next-mockup", "firebase-variants"].join(" ")}`,
     );
   });
 
@@ -125,8 +125,8 @@ describe("ejecución semanal", () => {
     expect(read(workflow)).toMatch(/^ {2}group: .*&& '-semanal' \|\| ''/m);
   });
 
-  it("el frontend audita producción en cada ejecución, no solo en la semanal", () => {
-    const audit = steps(job("verify", "frontend")).find((step) =>
+  it.each(["frontend", "next"])("%s audita producción en cada ejecución", (id) => {
+    const audit = steps(job("verify", id)).find((step) =>
       step.startsWith("run: npm audit --omit=dev --audit-level=high"),
     );
 
@@ -136,6 +136,7 @@ describe("ejecución semanal", () => {
   it.each([
     ["verify", "build"],
     ["verify", "frontend"],
+    ["verify", "next"],
     ["cli-ci", "quality"],
   ])(
     "%s · %s informa de las dependencias de desarrollo solo en la semanal, sin fallar",
@@ -169,6 +170,13 @@ describe("ejecución semanal", () => {
     it("un PR que no toca las variantes no lo dispara, y uno de una maqueta tampoco", () => {
       expect(selectionAfter("verify", ["README.md"])).toBe("areas=");
       expect(selectionAfter("verify", ["hex-mockup/package-lock.json"])).toBe("areas=hex-mockup");
+    });
+
+    it("un PR que toca next-mockup prueba solo esa maqueta, y también audita su lock", () => {
+      expect(selectionAfter("verify", ["next-mockup/package-lock.json"])).toBe("areas=next-mockup");
+      expect(job("verify", "variants")).toMatch(
+        /RUN: .*'firebase-variants'.* \|\| .*'next-mockup'/,
+      );
     });
 
     it("cambiar el workflow o tools/ lo prueba todo, también las variantes", () => {
@@ -442,7 +450,7 @@ process.exit(${JSON.stringify(failing)}.includes(lock) ? 1 : 0);
       expect(result.stderr).toContain("ninguna variante");
     });
 
-    it("por defecto recorre todas las variantes que hay en cli/variants", () => {
+    it("por defecto recorre todas las variantes que hay en cli/variants, y next-mockup", () => {
       const dir = workspace();
       const log = join(dir, "calls");
       writeFileSync(log, "");
@@ -452,14 +460,15 @@ process.exit(${JSON.stringify(failing)}.includes(lock) ? 1 : 0);
         `require("node:fs").appendFileSync(${JSON.stringify(log)}, process.cwd() + "\\n");\n`,
       );
       const root = fileURLToPath(new URL("../../variants", import.meta.url));
-      const expected = readdirSync(root).flatMap((variant) =>
+      const variantNames = readdirSync(root).flatMap((variant) =>
         readdirSync(join(root, variant)).map((architecture) => `${variant}/${architecture}`),
       );
+      const expected = [...variantNames, "next-mockup"];
 
       const result = run(dir, [tool("audit-variants.mjs")]);
 
       expect(result.status).toBe(0);
-      expect(expected.length).toBeGreaterThanOrEqual(4);
+      expect(variantNames.length).toBeGreaterThanOrEqual(4);
       expect(result.stdout.match(/^== (\S+)$/gm)?.sort()).toEqual(
         expected.map((name) => `== ${name}`).sort(),
       );
