@@ -1,5 +1,4 @@
-import { generateKeyPairSync } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +7,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { main } from "../../src/cli.ts";
 import { processRunner } from "../../src/runner.ts";
 import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
+import {
+  FIREBASE_PROJECT,
+  firebaseApiEnv,
+  LOOPBACK,
+  redirectGoogle,
+  responds,
+  run,
+  setEnv,
+  startEmulator,
+} from "./browser-tools.ts";
 import { HOST, ownPort, type Service, startService } from "./stack.ts";
 
 /**
@@ -19,17 +28,11 @@ import { HOST, ownPort, type Service, startService } from "./stack.ts";
  */
 const ADMIN = { email: "admin@example.com", password: "Clave-de-admin-01" };
 const PERSON = { email: "ana@example.com", password: "Clave-de-ana-0001" };
-const FIREBASE_PROJECT = "demo-e2e";
-// Fija: es una herramienta de la prueba, que no llega a ningún proyecto generado.
-const FIREBASE_TOOLS = "firebase-tools@16.0.1";
 
 /** El mismo comprobador que usa la prueba manual contra un Firebase real. */
 const CHECK_SESSION = fileURLToPath(
   new URL("../../scripts/check-session-cookie.ts", import.meta.url),
 );
-
-/** Hace que la API, que escucha en todas las interfaces, lo haga solo en HOST. */
-const LOOPBACK = new URL("./loopback.ts", import.meta.url).href;
 
 const workspace = mkdtempSync(join(tmpdir(), "start-stack-e2e-browser-"));
 let browser: Browser;
@@ -43,58 +46,6 @@ afterAll(async () => {
   await browser?.close();
   rmSync(workspace, { recursive: true, force: true });
 });
-
-async function run(command: string, args: string[], cwd: string, env?: Record<string, string>) {
-  const result = await processRunner.run(command, args, { cwd, ...(env ? { env } : {}) });
-  expect(result.code, `${command} ${args.join(" ")}\n${result.output.slice(-3000)}`).toBe(0);
-}
-
-function setEnv(path: string, values: Record<string, string>): void {
-  let text = readFileSync(path, "utf8");
-  for (const [name, value] of Object.entries(values)) {
-    const line = new RegExp(`^${name}=.*$`, "m");
-    text = line.test(text)
-      ? text.replace(line, () => `${name}=${value}`)
-      : `${text}\n${name}=${value}\n`;
-  }
-  writeFileSync(path, text);
-}
-
-const responds = (url: string, text: string) => async () =>
-  (await (await fetch(url)).text()).includes(text);
-
-async function startEmulator(): Promise<Service & { url: string }> {
-  const dir = join(workspace, "emulator");
-  mkdirSync(dir);
-  writeFileSync(join(dir, "package.json"), "{}");
-  await run("npm", ["install", FIREBASE_TOOLS, "--ignore-scripts", "--no-audit", "--no-fund"], dir);
-  const [auth, hub, logging] = [await ownPort(), await ownPort(), await ownPort()];
-  const emulators = {
-    auth: { host: HOST, port: auth },
-    hub: { host: HOST, port: hub },
-    logging: { host: HOST, port: logging },
-    ui: { enabled: false },
-  };
-  writeFileSync(join(dir, "firebase.json"), JSON.stringify({ emulators }));
-  const url = `http://${HOST}:${auth}`;
-  const service = await startService(
-    [
-      "node_modules/.bin/firebase",
-      "emulators:start",
-      "--only",
-      "auth",
-      "--project",
-      FIREBASE_PROJECT,
-    ],
-    {
-      cwd: dir,
-      env: { CI: "true" },
-      listening: "All emulators ready",
-      ready: responds(url, "authEmulator"),
-    },
-  );
-  return { ...service, url };
-}
 
 describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (auth) => {
   const name = `e2e-browser-${auth}`;
@@ -138,19 +89,14 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
     });
     setEnv(join(frontend, ".env"), { VITE_API_URL: api });
     if (auth === "firebase") {
-      const service = await startEmulator();
+      const service = await startEmulator(workspace);
       services.push(service);
       emulator = service.url;
-      // Una clave desechable: contra el emulador no abre nada.
-      const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
       setEnv(join(backend, ".env"), {
-        FIREBASE_PROJECT_ID: FIREBASE_PROJECT,
-        FIREBASE_CLIENT_EMAIL: `e2e@${FIREBASE_PROJECT}.iam.gserviceaccount.com`,
-        FIREBASE_PRIVATE_KEY: JSON.stringify(privateKey.export({ type: "pkcs8", format: "pem" })),
+        ...firebaseApiEnv(emulator),
         FIREBASE_REQUIRE_EMAIL_VERIFIED: "true",
         // La web de React no la usa: todo el recorrido demuestra que el Bearer sigue igual con ella encendida.
         SESSION_COOKIE_ENABLED: "true",
-        FIREBASE_AUTH_EMULATOR_HOST: new URL(emulator).host,
       });
       setEnv(join(frontend, ".env"), {
         VITE_FIREBASE_API_KEY: "e2e",
@@ -191,13 +137,7 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
     // El idioma del perfil (español por defecto) manda al entrar: así no cambia a mitad del recorrido.
     context = await browser.newContext({ locale: "es" });
     if (emulator !== undefined) {
-      // El SDK llama a Google con `fetch`; aquí, al emulador. Lo que va a la API no se toca.
-      await context.addInitScript(`{
-        const original = window.fetch;
-        const google = /^https:\\/\\/(identitytoolkit|securetoken)\\.googleapis\\.com/;
-        window.fetch = (input, init) =>
-          original(typeof input === "string" ? input.replace(google, ${JSON.stringify(emulator)} + "/$1.googleapis.com") : input, init);
-      }`);
+      await context.addInitScript(redirectGoogle(emulator));
     }
     context.on("request", (request) => hosts.add(new URL(request.url()).hostname));
     context.on("console", (message) => {

@@ -1,0 +1,75 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+
+const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const read = (path: string) => readFileSync(join(repo, path), "utf8");
+const check = (root: string) =>
+  spawnSync("node", [join(root, "tools/shared-front.mjs"), "--check"], { encoding: "utf8" });
+
+describe("next-mockup en el repositorio", () => {
+  let copy: string | undefined;
+  afterEach(() => {
+    if (copy) rmSync(copy, { recursive: true, force: true });
+    copy = undefined;
+  });
+
+  it("lo que comparte con front-mockup es idéntico (si falla: node tools/shared-front.mjs)", () => {
+    const { status, stdout, stderr } = check(repo);
+    expect(stdout + stderr).not.toBe("");
+    expect(status, stdout + stderr).toBe(0);
+  });
+
+  it("si una copia cambia, se nota y se dice cuál", () => {
+    copy = mkdtempSync(join(tmpdir(), "shared-front-"));
+    const { files, others } = JSON.parse(read("tools/shared-front.json")) as {
+      files: string[];
+      others: Record<string, string>;
+    };
+    const paths = [
+      "tools/shared-front.mjs",
+      "tools/shared-front.json",
+      ...files.flatMap((file) => [`front-mockup/${file}`, `next-mockup/${file}`]),
+      ...Object.entries(others).flat(),
+    ];
+    for (const path of paths) cpSync(join(repo, path), join(copy, path), { recursive: true });
+    expect(check(copy).status).toBe(0);
+
+    const changed = "next-mockup/src/components/ui/button.tsx";
+    writeFileSync(join(copy, changed), "// otra cosa\n");
+    const { status, stdout, stderr } = check(copy);
+
+    expect(status).toBe(1);
+    expect(stdout + stderr).toContain("src/components/ui/button.tsx");
+  });
+
+  it("Dependabot la mira, con los mismos límites que front-mockup", () => {
+    const entry = (directory: string) =>
+      read(".github/dependabot.yml")
+        .split(/^ {2}- package-ecosystem: /m)
+        .find((block) => block.includes(`directory: /${directory}\n`));
+
+    expect(entry("next-mockup")).toBeDefined();
+    expect(entry("next-mockup")?.replace("next-mockup", "front-mockup")).toBe(
+      entry("front-mockup"),
+    );
+  });
+
+  it("los hooks y los workflows la incluyen", () => {
+    for (const path of [
+      ".githooks/pre-commit",
+      ".githooks/pre-push",
+      ".github/workflows/cli-ci.yml",
+      ".github/workflows/verify.yml",
+    ]) {
+      expect(read(path), path).toContain("next-mockup");
+    }
+    // El nombre exacto del check obligatorio: cambiarlo dejaría los PRs esperando uno que no llega.
+    expect(read(".github/workflows/verify.yml")).toContain(
+      "    name: next-mockup · calidad, pruebas y compilación\n",
+    );
+  });
+});

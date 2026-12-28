@@ -57,7 +57,7 @@ jobs:
             echo "cli=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           changed="$(git diff --name-only "$base" HEAD)"
-          pattern='^(cli|create-start-stack|hex-mockup|ddd-mockup|clean-mockup|mvc-mockup|front-mockup)/|^\.github/workflows/|^tools/'
+          pattern='^(cli|create-start-stack|hex-mockup|ddd-mockup|clean-mockup|mvc-mockup|front-mockup|next-mockup)/|^\.github/workflows/|^tools/'
           if grep -qE "$pattern" <<< "$changed"; then run=true; else run=false; fi
           echo "cli=$run" >> "$GITHUB_OUTPUT"
           echo "Cambios en el CLI o las maquetas: $run"
