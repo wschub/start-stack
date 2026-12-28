@@ -1,7 +1,7 @@
 # next-mockup
 
 Frontend de referencia con **Next.js 16** (App Router) y Firebase Authentication, para la API de start-stack. Por ahora trae
-inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio y un perfil de solo lectura. El CLI **todavía no lo genera**.
+inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio, un perfil de solo lectura y la gestión de usuarios. El CLI **todavía no lo genera**.
 
 [English](README.en.md)
 
@@ -46,7 +46,7 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
 2. Next.js lo cambia en la API por la cookie `__session` (`HttpOnly`), y el navegador olvida la sesión de Firebase.
 3. Cada página protegida pregunta a la API quién es (`requireSession`), también al navegar entre páginas.
 
-- **`/api` no es un proxy abierto.** Son tres rutas (`src/server/api-routes.ts`) hacia una dirección fija. Las cabeceras se
+- **`/api` no es un proxy abierto.** Son las rutas de `src/server/api-routes.ts`, y ninguna más, hacia una dirección fija. En ellas lo único variable es el identificador. Las cabeceras se
   hacen desde cero: no se reenvían `Host`, `X-Forwarded-*` ni otras cookies.
 - **Cuerpos:** solo los admite la ruta que lo declara, y se comprueban antes de llamar a la API: JSON sin comprimir, un tamaño
   máximo y los campos exactos de `src/server/api-bodies.ts`. Si tu API admite un campo más, añádelo también ahí.
@@ -54,7 +54,7 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
 - **Caché:** nada se guarda (`no-store`) en las páginas, la entrada ni `/api`. El lint impide `"use cache"`, `next/cache` y
   llamar a `fetch` fuera de `src/server/api.ts`.
 - **Registros:** un fallo de la API deja una línea con el método, la ruta, el estado y el `requestId`. Nunca `Authorization`,
-  cookies ni cuerpos.
+  cookies, cuerpos, identificadores ni lo que alguien busca.
 - **Una página nueva** va en `src/app/(app)/` y empieza con `await requireSession("/su-ruta")`. No basta con el layout:
   Next.js no lo vuelve a ejecutar al navegar. Para que se vea sin sesión, añádela a `PUBLIC_PAGES` en `src/proxy.ts`.
 
@@ -69,19 +69,30 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
 - **Registro a medias:** quien no lo termina deja una cuenta en Firebase sin usuario en la API. Registrarse otra vez con la misma
   contraseña lo retoma.
 
+## Usuarios
+
+- **Permisos:** la página mira los de `/auth/me` antes de pedir datos. Sin `users:read` dice «Acceso denegado» y no pide nada. Lo
+  que se oculta es solo comodidad: quien autoriza es la API, en cada petición.
+- **Leer** lo hace siempre el servidor; el navegador solo llama a `/api` para escribir. La búsqueda, los filtros y la página van en
+  la dirección, así que también quedan en el historial del navegador y en los registros de un proxy que tengas delante.
+- **Guardar** no cambia nada en pantalla hasta que la API responde y la página se vuelve a leer.
+- **Enlace del alta:** si quien crea la cuenta es superadministrador, la API devuelve un enlace para elegir la contraseña. Se ve una
+  vez, en el diálogo: no pasa por la dirección, el almacenamiento, los avisos ni los registros.
+
 ## Lo que conviene saber
 
 - **Latencia y cuotas.** La API consulta a Firebase en cada petición con cookie, para rechazar enseguida una sesión revocada:
   unos 150 ms medidos desde una red local. La página de inicio hace una petición y luego hasta cuatro a la vez: unos 300 ms y
-  cinco consultas por visita. Con mucho tráfico, revisa las
+  cinco consultas por visita. La de usuarios, una petición y luego dos a la vez: unos 320 ms con esa misma demora, y
+  tres consultas. Con mucho tráfico, revisa las
   [cuotas de Firebase Authentication](https://firebase.google.com/docs/auth/limits).
 - **Dos proyectos en `localhost` se pisan la cookie.** Las cookies no distinguen puertos: entrar en uno cierra la sesión del
   otro. Usa otra ventana privada, u otro nombre para cada uno (`a.localhost`, `b.localhost`) en `APP_ORIGIN` y
   en el `CORS_ORIGINS` de su API.
 - **Las firmas falsas solo se prueban con un Firebase real.** El emulador emite cookies sin firmar, así que las pruebas
   automáticas no demuestran que una cookie con la firma falsificada se rechace.
-- **Cerrar sesión** borra la cookie de este navegador. Una copia robada vale hasta que caduque o se use
-  `POST /auth/logout-all` en la API.
+- **Cerrar sesión** borra la cookie de este navegador. Una copia robada vale hasta que caduque o la persona elija «Cerrar sesión en
+  todos los dispositivos», en el menú de usuario.
 - **Falta** una política de seguridad de contenido (CSP) completa: hoy solo se impide incrustar la web en otra.
 
 ## Archivos compartidos con front-mockup

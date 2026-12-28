@@ -12,3 +12,25 @@ export const registerBody = z
     locale: z.string().max(10).optional(),
   })
   .strict();
+
+export const createUserBody = z
+  .object({
+    email: z.string().max(320),
+    firstName: z.string().max(200),
+    lastName: z.string().max(200),
+    roleIds: z.array(z.string().max(64)).max(50).optional(),
+  })
+  .strict();
+
+export const updateUserBody = z
+  .object({
+    firstName: z.string().max(200).optional(),
+    lastName: z.string().max(200).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: "no_changes" });
+
+export const userStatusBody = z.object({ status: z.enum(["ACTIVE", "INACTIVE"]) }).strict();
+
+/** Reemplaza todos los roles de la persona. */
+export const userRolesBody = z.object({ roleIds: z.array(z.string().max(64)).max(100) }).strict();

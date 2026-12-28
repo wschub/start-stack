@@ -1,14 +1,15 @@
-import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader, PlaceholderCard } from "@/components/layout/page-header";
+import { PrivatePage } from "@/components/layout/private-page";
 import { KpiGrid } from "@/features/dashboard/kpi-grid";
 import { translator } from "@/server/language";
 import { requireSession } from "@/server/session";
 
 export default async function DashboardPage() {
-  const { user, permissions } = await requireSession("/");
+  const me = await requireSession("/");
+  const { permissions } = me;
   const t = await translator();
   return (
-    <AppShell user={user}>
+    <PrivatePage me={me}>
       {permissions.length === 0 ? (
         // Cuenta recién registrada: existe, pero nadie le ha dado un rol todavía.
         <>
@@ -27,6 +28,6 @@ export default async function DashboardPage() {
           <KpiGrid permissions={permissions} />
         </>
       )}
-    </AppShell>
+    </PrivatePage>
   );
 }

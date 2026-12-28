@@ -8,7 +8,7 @@ interface Options {
 
 /** Lo único que el navegador llama de este servidor: las rutas de `src/server/api-routes.ts`. */
 export async function mutate(
-  method: "POST",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   path: `/api/${string}`,
   { idToken, body }: Options = {},
 ): Promise<Response> {
@@ -29,6 +29,12 @@ export async function mutate(
   }
   if (response.ok) return response;
   const error = await toApiError(response);
+  // La sesión terminó: a la entrada, y de vuelta aquí. Con el ID token es otra cosa: el fallo es de quien intenta entrar.
+  if (response.status === 401 && idToken === undefined) {
+    const from = `${window.location.pathname}${window.location.search}`;
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- carga completa: vacía el router
+    window.location.assign(`/login?${new URLSearchParams({ from })}`);
+  }
   // Este servidor contesta, pero la API no: para quien mira es lo mismo que no tener conexión.
   if (response.status >= 502) throw new ApiError(response.status, "NETWORK_ERROR", error.code);
   throw error;

@@ -69,6 +69,43 @@ describe("next-mockup en el repositorio", () => {
     }
   });
 
+  it("los cuerpos de usuarios también", () => {
+    const definition = (path: string, name: string) => {
+      const text = read(path);
+      const start = text.indexOf(`const ${name} = `);
+      expect(start, `${path}: ${name}`).toBeGreaterThan(-1);
+      const code = text.slice(start + `const ${name} = `.length);
+      return code.slice(0, code.indexOf(";\n")).replace(/\s+/g, "");
+    };
+    const fields = (code: string) =>
+      code.match(/\w+:z\.(?:[^,()]|\([^()]*(?:\([^()]*\)[^()]*)*\))+/g);
+    const own = "next-mockup/src/server/api-bodies.ts";
+
+    for (const [arch, user, role] of [
+      ["hexagonal", "modules/users/presentation/schemas", "modules/auth/presentation/schemas"],
+      ["ddd", "contexts/identity/presentation/schemas", "contexts/identity/presentation/schemas"],
+      ["clean", "interface-adapters/schemas", "interface-adapters/schemas"],
+      ["mvc", "schemas", "schemas"],
+    ] as const) {
+      const base = arch === "hexagonal" ? "hex" : arch;
+      const users = `cli/variants/firebase/${arch}/files/src/${user}/user.schemas.ts`;
+      const roles = `${base}-mockup/src/${role}/role.schemas.ts`;
+      expect(definition(own, "userStatusBody"), arch).toBe(definition(users, "changeStatusSchema"));
+      expect(definition(own, "userRolesBody"), arch).toBe(definition(roles, "assignRolesSchema"));
+      for (const [mine, theirs, count] of [
+        ["createUserBody", "createUserSchema", 4],
+        ["updateUserBody", "updateProfileSchema", 2],
+      ] as const) {
+        const [body, api] = [definition(own, mine), definition(users, theirs)];
+        expect(fields(body), mine).toHaveLength(count);
+        expect(fields(api), `${arch}: ${theirs}`).toEqual(
+          expect.arrayContaining(fields(body) ?? []),
+        );
+        expect(body.slice(body.indexOf("})")), mine).toBe(api.slice(api.indexOf("})")));
+      }
+    }
+  });
+
   it("Dependabot la mira, con los mismos límites que front-mockup", () => {
     const entry = (directory: string) =>
       read(".github/dependabot.yml")

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
 import { useMarkPrivatePage, useSessionSync } from "@/features/auth/session-sync";
 import { AppHeader } from "./app-header";
 import { AppSidebar } from "./app-sidebar";
@@ -18,7 +19,16 @@ export interface ShellUser {
  * El marco de la aplicación. Lo pinta cada página, con la persona que esa página acaba de comprobar, y no el layout: así el
  * menú nunca es de una persona y los datos de otra.
  */
-export function AppShell({ user, children }: { user: ShellUser; children: ReactNode }) {
+export function AppShell({
+  user,
+  permissions,
+  children,
+}: {
+  user: ShellUser;
+  /** Solo para el menú. */
+  permissions: string[];
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   useSessionSync();
   useMarkPrivatePage();
@@ -30,13 +40,14 @@ export function AppShell({ user, children }: { user: ShellUser; children: ReactN
       >
         {t("nav.skip")}
       </a>
-      <AppSidebar user={user} />
+      <AppSidebar user={user} permissions={permissions} />
       <SidebarInset>
         <AppHeader />
         <main id="contenido" className="flex-1 p-4 md:p-6">
           {children}
         </main>
       </SidebarInset>
+      <Toaster />
     </SidebarProvider>
   );
 }

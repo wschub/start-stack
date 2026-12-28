@@ -29,6 +29,8 @@ export interface Received {
   url: string;
   headers: IncomingHttpHeaders;
   body: string;
+  /** Cuándo llegó, en milisegundos. */
+  at: number;
 }
 
 export interface Reply {
@@ -46,7 +48,7 @@ export async function fakeApi(answer: (request: Received) => Reply) {
     req.on("data", (chunk: Buffer) => (sent += chunk.toString()));
     req.on("end", () => {
       const { method = "", url = "", headers: incoming } = req;
-      const request = { method, url, headers: incoming, body: sent };
+      const request = { method, url, headers: incoming, body: sent, at: performance.now() };
       received.push(request);
       const { status, body, headers = {}, delay = 0 } = answer(request);
       setTimeout(() => {

@@ -3,7 +3,7 @@ import "server-only";
 /** Lo único que se registra de una llamada a la API. Por su tipo no caben cabeceras, cookies ni cuerpos. */
 export interface ApiFailure {
   method: string;
-  /** Ruta de la API, sin parámetros de búsqueda. */
+  /** Ruta de la API, sin parámetros de búsqueda ni identificadores. */
   path: string;
   reason: "timeout" | "network" | "redirect" | "server_error";
   status?: number;

@@ -37,7 +37,10 @@ beforeEach(() => {
 
 const SESSION = "/api/auth/session";
 const LOGOUT = "/api/auth/logout";
+const LOGOUT_ALL = "/api/auth/logout-all";
 const REGISTER = "/api/auth/register";
+const ID = "0197a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+const concrete = (path: string) => path.replace("{id}", ID);
 const PROFILE = { firstName: "Ana", lastName: "Prueba", locale: "es" };
 const good = { origin: APP, "x-csrf-protection": "1" };
 
@@ -55,15 +58,18 @@ const post = (path: string, headers: Record<string, string> = {}, method = "POST
 
 describe("lista cerrada de /api", () => {
   it("son exactamente estas rutas: una nueva debe pasar por aquí", () => {
-    expect(API_ROUTES.map(({ method, public: path, target }) => [method, path, target])).toEqual([
-      ["POST", SESSION, "/auth/session"],
-      ["POST", LOGOUT, "/auth/logout"],
-      ["POST", REGISTER, "/auth/register"],
-    ]);
-    expect(API_ROUTES.map(({ credential, body }) => [credential, body?.maxBytes])).toEqual([
-      ["bearer", undefined],
-      ["session", undefined],
-      ["bearer", 4096],
+    // Método, dirección, ruta de la API, credencial y tamaño máximo del cuerpo.
+    expect(
+      API_ROUTES.map((r) => [r.method, r.public, r.target, r.credential, r.body?.maxBytes]),
+    ).toEqual([
+      ["POST", SESSION, "/auth/session", "bearer", undefined],
+      ["POST", LOGOUT, "/auth/logout", "session", undefined],
+      ["POST", LOGOUT_ALL, "/auth/logout-all", "session", undefined],
+      ["POST", REGISTER, "/auth/register", "bearer", 4096],
+      ["POST", "/api/users", "/users", "session", 8192],
+      ["PATCH", "/api/users/{id}", "/users/{id}", "session", 4096],
+      ["PATCH", "/api/users/{id}/status", "/users/{id}/status", "session", 1024],
+      ["PUT", "/api/users/{id}/roles", "/users/{id}/roles", "session", 8192],
     ]);
   });
 
@@ -71,8 +77,24 @@ describe("lista cerrada de /api", () => {
     "/api",
     "/api/",
     "/api/auth/me",
-    "/api/users",
-    "/api/auth/logout-all",
+    "/api/roles",
+    "/api/settings",
+    "/api/permissions",
+    "/api/users/",
+    "/api/users?page=1",
+    "/api/users/{id}",
+    "/api/users/1",
+    `/api/users/${ID.toUpperCase()}`,
+    `/api/users/${ID}/`,
+    `/api/users/${ID}x`,
+    `/api/users/${ID}%2Fstatus`,
+    `/api/users/${ID}%00`,
+    `/api/users/${ID}?a=1`,
+    `/api/users/${ID}/status/x`,
+    `/api/users/${ID}/password`,
+    `/api/users/%2e%2e/${ID}`,
+    `/api/users/..%2f..%2fsettings/status`,
+    "/api/auth/logout-all/",
     "/api/auth/session/",
     "/api/auth/session/x",
     "/api/auth/session?a=1",
@@ -93,14 +115,18 @@ describe("lista cerrada de /api", () => {
     expect(sent).toEqual([]);
   });
 
-  it.each(["GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"])("405 con %s", async (method) => {
+  it("405 con cualquier otro método, y dice cuál es", async () => {
     const handle = await load();
     for (const { public: path } of API_ROUTES) {
-      const response = await handle(post(path, {}, method));
+      const allowed = API_ROUTES.filter((r) => r.public === path).map((r) => r.method as string);
+      for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+        if (allowed.includes(method)) continue;
+        const response = await handle(post(concrete(path), {}, method));
 
-      expect(response.status, path).toBe(405);
-      expect(response.headers.get("allow")).toBe("POST");
-      expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(response.status, `${method} ${path}`).toBe(405);
+        expect(response.headers.get("allow")).toBe(allowed.join(", "));
+        expect(response.headers.get("cache-control")).toBe("no-store");
+      }
     }
     expect(sent).toEqual([]);
   });
@@ -121,9 +147,9 @@ describe("CSRF", () => {
     ],
   ])("403 si el origen es %s", async (_name, headers) => {
     const handle = await load();
-    for (const path of [SESSION, LOGOUT, REGISTER]) {
-      const response = await handle(post(path, headers));
-      expect(response.status).toBe(403);
+    for (const { method, public: path } of API_ROUTES) {
+      const response = await handle(post(concrete(path), headers, method));
+      expect(response.status, path).toBe(403);
       expect(await response.json()).toMatchObject({ code: "ORIGIN_NOT_ALLOWED" });
       expect(response.headers.getSetCookie()).toEqual([]);
       expect(response.headers.get("cache-control")).toBe("no-store");
@@ -394,6 +420,123 @@ describe("cuerpos", () => {
       expect(state.pulled).toBe(0);
     }
     expect(sent).toEqual([]);
+  });
+});
+
+describe("usuarios", () => {
+  const USER = {
+    email: "nueva-canary@example.com",
+    firstName: "Ana",
+    lastName: "P",
+    roleIds: [ID],
+  };
+  const write = (method: string, path: string, body: unknown, cookie = `__session=${COOKIE}`) =>
+    new Request(`https://da-igual.example${path}`, {
+      method,
+      // El ID token no vale aquí, y no se reenvía aunque venga.
+      headers: {
+        ...good,
+        "content-type": "application/json",
+        authorization: `Bearer ${ID_TOKEN}`,
+        cookie,
+      },
+      body: JSON.stringify(body),
+    });
+
+  it.each([
+    ["POST", "/users", USER],
+    ["PATCH", `/users/${ID}`, { firstName: "Ana" }],
+    ["PATCH", `/users/${ID}/status`, { status: "INACTIVE" }],
+    ["PUT", `/users/${ID}/roles`, { roleIds: [ID] }],
+  ])("%s %s llega con la cookie y nada más", async (method, path, body) => {
+    answer = () => Response.json({ user: {} });
+    const response = await (await load())(write(method, `/api${path}`, body));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const [request] = sent as [(typeof sent)[0]];
+    expect([request.method, request.url]).toEqual([method, `http://api.internal:3000${path}`]);
+    expect(request.body).toBe(JSON.stringify(body));
+    expect(request.headers.get("cookie")).toBe(`__session=${COOKIE}`);
+    expect(request.headers.has("authorization")).toBe(false);
+  });
+
+  it("sin cookie es un 401, aunque venga un ID token", async () => {
+    const handle = await load();
+    for (const { method, public: path, credential } of API_ROUTES) {
+      if (credential !== "session" || path === LOGOUT) continue;
+      const response = await handle(write(method, concrete(path), {}, "language=es"));
+      expect(response.status, path).toBe(401);
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ["POST", "", { ...USER, password: "x" }, "password", "unrecognized_key"],
+    ["POST", "", { ...USER, status: "ACTIVE" }, "status", "unrecognized_key"],
+    ["POST", "", { ...USER, roleIds: Array(51).fill(ID) }, "roleIds", "too_big"],
+    ["PATCH", `/${ID}`, {}, "body", "custom"],
+    ["PATCH", `/${ID}`, { email: "otro@example.com" }, "email", "unrecognized_key"],
+    ["PATCH", `/${ID}/status`, { status: "OTRO" }, "status", "invalid_value"],
+    ["PUT", `/${ID}/roles`, { roleIds: Array(101).fill(ID) }, "roleIds", "too_big"],
+    ["PUT", `/${ID}/roles`, { roleIds: [1] }, "roleIds.0", "invalid_type"],
+  ])("400 sin molestar a la API: %s %s %j", async (method, path, body, field, code) => {
+    const response = await (await load())(write(method, `/api/users${path}`, body));
+    const problem = (await response.json()) as { errors: { field: string; code: string }[] };
+
+    expect(response.status).toBe(400);
+    expect(problem.errors.find((error) => error.field === field)?.code).toBe(code);
+    expect(JSON.stringify(problem)).not.toContain("example.com");
+    expect(sent).toEqual([]);
+  });
+
+  it("el 403 de la API llega tal cual", async () => {
+    answer = () => Response.json({ code: "FORBIDDEN" }, { status: 403 });
+    const response = await (
+      await load()
+    )(write("PATCH", `/api/users/${ID}/status`, { status: "ACTIVE" }));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ code: "FORBIDDEN" });
+  });
+
+  it("en el registro sale la ruta, sin el identificador ni el correo", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    answer = () => Response.json({ code: "INTERNAL_ERROR" }, { status: 500 });
+    const handle = await load();
+    await handle(write("PATCH", `/api/users/${ID}/status`, { status: "ACTIVE" }));
+    await handle(write("POST", "/api/users", USER));
+
+    const log = error.mock.calls.flat().join("\n");
+    expect(log).toContain('"path":"/users/{id}/status"');
+    expect(log).not.toContain(ID);
+    expect(log).not.toContain("canary");
+  });
+});
+
+describe("cerrar sesión en todos los dispositivos", () => {
+  it("vuelve la cookie borrada por la API", async () => {
+    const ended = "__session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly";
+    answer = () => new Response(null, { status: 204, headers: { "set-cookie": ended } });
+    const response = await (await load())(post(LOGOUT_ALL));
+
+    expect(response.status).toBe(204);
+    expect(response.headers.getSetCookie()).toEqual([ended]);
+    expect(sent[0]?.url).toBe("http://api.internal:3000/auth/logout-all");
+  });
+
+  it("si la API falla se dice, y la cookie sigue para poder repetirlo", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const handle = await load();
+    answer = () => Response.json({ code: "INTERNAL_ERROR" }, { status: 500 });
+    const failed = await handle(post(LOGOUT_ALL));
+    answer = () => {
+      throw new TypeError("fetch failed");
+    };
+    const unreachable = await handle(post(LOGOUT_ALL));
+
+    expect([failed.status, unreachable.status]).toEqual([500, 502]);
+    for (const { headers } of [failed, unreachable]) expect(headers.getSetCookie()).toEqual([]);
   });
 });
 
