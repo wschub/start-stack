@@ -27,6 +27,8 @@ export interface AuthCapabilities {
   resetByCode: boolean;
   /** La recuperación no pasa por la API: está disponible aunque `/auth/config` diga que no. */
   resetsPasswordItself: boolean;
+  /** Quien da de alta a otra persona le pone la contraseña inicial. Si no, cada una elige la suya. */
+  adminSetsPassword: boolean;
 }
 
 /**

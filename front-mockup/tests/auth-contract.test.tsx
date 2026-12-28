@@ -96,6 +96,7 @@ describe("capacidades del proveedor", () => {
     expect(createServices({ baseUrl: API }).auth.capabilities).toEqual({
       resetByCode: true,
       resetsPasswordItself: false,
+      adminSetsPassword: true,
     });
   });
 
@@ -103,7 +104,11 @@ describe("capacidades del proveedor", () => {
     const requestPasswordReset = vi.fn(() => Promise.resolve());
     renderApp("/forgot-password", {
       createAuth: providerWith({
-        capabilities: { resetByCode: false, resetsPasswordItself: false },
+        capabilities: {
+          resetByCode: false,
+          resetsPasswordItself: false,
+          adminSetsPassword: true,
+        },
         requestPasswordReset,
       }),
     });
@@ -125,7 +130,11 @@ describe("capacidades del proveedor", () => {
     backend.state.config = { ...backend.state.config, passwordReset: false };
     renderApp("/login", {
       createAuth: providerWith({
-        capabilities: { resetByCode: false, resetsPasswordItself: true },
+        capabilities: {
+          resetByCode: false,
+          resetsPasswordItself: true,
+          adminSetsPassword: true,
+        },
       }),
     });
 

@@ -1,8 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { useAuthConfig } from "@/app/auth-config";
-import { useCan, useSession } from "@/app/hooks";
+import { useAuth, useCan, useSession } from "@/app/hooks";
 import { useResourceSheet, type FieldFailure, type ResourceMode } from "@/components/data-table";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -18,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/lib/api/errors";
 import { apiErrorText } from "@/lib/api/error-messages";
 import type { UserListItem } from "@/lib/api/types";
+import { CreatedUserDialog, type CreatedUser } from "../components/created-user-dialog";
 import {
   useChangeUserStatus,
   useCreateUser,
@@ -52,14 +52,16 @@ export function useUserSheet() {
   const { t } = useTranslation();
   const { roles, allowed: canReadRoles, isLoading: rolesLoading, failed: rolesFailed } = useRoles();
   const can = useCan();
-  const { config } = useAuthConfig();
-  // Con jwt el administrador da la contraseña inicial y el usuario deberá cambiarla al entrar.
-  const jwt = config.authProvider === "jwt";
+  // Si el administrador da la contraseña inicial, el usuario deberá cambiarla al entrar.
+  const { adminSetsPassword } = useAuth().capabilities;
+  const [created, setCreated] = useState<CreatedUser | null>(null);
   // Asignar roles pide los dos permisos: `roles:assign` para guardar y `roles:read` para listarlos.
   const canAssignRoles = canReadRoles && can("roles:assign");
   const self = useSession((state) => state.user);
   const actorRoles = useSession((state) => state.roles);
-  const createUser = useCreateUser();
+  const createUser = useCreateUser((user) => {
+    if (!adminSetsPassword) setCreated(user);
+  });
   const updateUser = useUpdateUser();
   const changeStatus = useChangeUserStatus();
   const setRoles = useSetUserRoles();
@@ -78,10 +80,12 @@ export function useUserSheet() {
         .email(t("auth.validation.invalidEmail")),
       firstName: name,
       lastName: name,
-      password: z
-        .string()
-        .min(12, t("users.validation.password"))
-        .max(128, t("users.validation.password")),
+      password: adminSetsPassword
+        ? z
+            .string()
+            .min(12, t("users.validation.password"))
+            .max(128, t("users.validation.password"))
+        : z.string(),
       roleIds: z.array(z.string()),
       roleNames: z.array(z.string()),
       active: z.boolean(),
@@ -98,9 +102,9 @@ export function useUserSheet() {
     });
     return (mode: ResourceMode): z.ZodType<UserFormValues, UserFormValues> =>
       mode === "create" ? create : edit;
-  }, [t]);
+  }, [t, adminSetsPassword]);
 
-  return useResourceSheet<UserListItem, UserFormValues>({
+  const sheet = useResourceSheet<UserListItem, UserFormValues>({
     name: t("users.sheet.name"),
     schema,
     defaultValues: (row) =>
@@ -119,7 +123,7 @@ export function useUserSheet() {
       if (mode === "create") {
         await createUser.mutateAsync({
           email: values.email.trim(),
-          password: values.password,
+          ...(adminSetsPassword ? { password: values.password } : {}),
           firstName: values.firstName.trim(),
           lastName: values.lastName.trim(),
           roleIds: values.roleIds,
@@ -164,7 +168,8 @@ export function useUserSheet() {
 
     describeError: (error): FieldFailure<UserFormValues>[] | null =>
       // 409: el correo ya existe → se marca en el campo del correo, no como aviso general.
-      error instanceof ApiError && error.code === "EMAIL_ALREADY_EXISTS"
+      error instanceof ApiError &&
+      ["EMAIL_ALREADY_EXISTS", "IDENTITY_EMAIL_ALREADY_EXISTS"].includes(error.code)
         ? [{ field: "email", message: apiErrorText(error.code) }]
         : null,
 
@@ -224,7 +229,7 @@ export function useUserSheet() {
               </FormItem>
             )}
           />
-          {mode === "create" ? (
+          {mode === "create" && adminSetsPassword ? (
             <FormField
               control={form.control}
               name="password"
@@ -269,9 +274,11 @@ export function useUserSheet() {
               )}
             />
           ) : null}
-          {mode === "create" && jwt ? (
+          {mode === "create" ? (
             <p role="note" className="text-muted-foreground text-sm">
-              {t("users.sheet.mustChangeNote")}
+              {adminSetsPassword
+                ? t("users.sheet.mustChangeNote")
+                : t("users.sheet.ownPasswordNote")}
             </p>
           ) : null}
           {mode === "edit" && canAssignRoles ? (
@@ -333,4 +340,14 @@ export function useUserSheet() {
       );
     },
   });
+
+  return {
+    ...sheet,
+    element: (
+      <>
+        {sheet.element}
+        {created ? <CreatedUserDialog created={created} onClose={() => setCreated(null)} /> : null}
+      </>
+    ),
+  };
 }

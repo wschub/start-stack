@@ -133,6 +133,8 @@ export const es: Shape<typeof en> = {
     PASSWORD_POLICY:
       "La contraseña no cumple los requisitos de seguridad. Prueba con otra más larga o variada.",
     EMAIL_NOT_VERIFIED: "El correo aún no está verificado. Abre el enlace que te enviamos.",
+    IDENTITY_EMAIL_ALREADY_EXISTS:
+      "Ese correo ya tiene una cuenta de acceso, aunque no esté registrada aquí.",
     EMAIL_ALREADY_EXISTS: "Ya existe una cuenta con ese correo electrónico.",
     UNKNOWN_ROLE: "Alguno de los roles elegidos ya no existe.",
     USER_NOT_FOUND: "El usuario ya no existe.",
@@ -164,7 +166,20 @@ export const es: Shape<typeof en> = {
       bulkDeactivate: "Desactivar seleccionados",
       cannotBulk: "No puedes desactivar tu propia cuenta ni la de un superadministrador",
     },
+    created: {
+      title: "Usuario creado",
+      withLink:
+        "Haz llegar este enlace a {{email}} por un canal privado: quien lo abra podrá elegir la contraseña de la cuenta. No se volverá a mostrar.",
+      withoutLink:
+        "Para entrar por primera vez, {{email}} debe elegir su contraseña con «{{forgot}}» en la pantalla de acceso.",
+      link: "Enlace para elegir la contraseña",
+      copy: "Copiar enlace",
+      copied: "Enlace copiado.",
+      copyFailed: "No se pudo copiar. Selecciona el enlace y cópialo a mano.",
+      done: "Hecho",
+    },
     sheet: {
+      ownPasswordNote: "El usuario elegirá su contraseña; tú no la pones ni la ves.",
       mustChangeNote: "El usuario deberá cambiar su contraseña al iniciar sesión.",
       name: "usuario",
       email: "Correo electrónico",

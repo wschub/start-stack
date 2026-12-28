@@ -135,7 +135,11 @@ describe("recuperar la contraseña con Firebase", () => {
 
     await auth.requestPasswordReset({ email: ACCOUNT.email, method: "link" });
 
-    expect(auth.capabilities).toEqual({ resetByCode: false, resetsPasswordItself: true });
+    expect(auth.capabilities).toEqual({
+      resetByCode: false,
+      resetsPasswordItself: true,
+      adminSetsPassword: false,
+    });
     expect(fake.state.resetEmails).toEqual([ACCOUNT.email]);
   });
 
