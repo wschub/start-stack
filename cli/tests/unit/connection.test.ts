@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -154,6 +154,65 @@ describe("proxySecretWarnings", () => {
     expect(warnings[0]).toContain(expected);
     for (const value of [secret, other, "corto"]) expect(warnings[0]).not.toContain(value);
   });
+});
+
+describe("PROXY_SECRET con NEXT_PUBLIC_", () => {
+  const secret = generateSecret();
+
+  it.each([
+    ["el nombre", `NEXT_PUBLIC_PROXY_SECRET=${secret}`],
+    [
+      "el nombre, aunque el bueno también esté",
+      `PROXY_SECRET=${secret}\nNEXT_PUBLIC_PROXY_SECRET=x`,
+    ],
+    ["el valor con otro nombre", `PROXY_SECRET=${secret}\nNEXT_PUBLIC_KEY=${secret}`],
+  ])("avisa por %s, sin mostrar el valor", (_name, web) => {
+    const [warning, ...rest] = proxySecretWarnings({
+      api: { content: `PROXY_SECRET=${secret}`, path: "backend/.env" },
+      web: { content: web, path: "frontend/.env.local" },
+    });
+
+    expect(rest).toEqual([]);
+    expect(warning).toMatch(/^NEXT_PUBLIC_\w+ in frontend\/\.env\.local is public/);
+    expect(warning).not.toContain(secret);
+  });
+});
+
+describe("crear un proyecto sin Next.js", () => {
+  let cwd: string;
+  beforeEach(() => {
+    cwd = mkdtempSync(join(tmpdir(), "start-stack-secret-"));
+  });
+  afterEach(() => {
+    rmSync(cwd, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["react-vite", "jwt"],
+    ["react-vite", "firebase"],
+    ["none", "jwt"],
+    ["none", "firebase"],
+  ])(
+    "frontend %s con %s: PROXY_SECRET vacío en todas partes y sin .env.local",
+    async (web, auth) => {
+      const flags = ["--yes", "--no-install", "--no-git", "--no-database"];
+      const code = await main(
+        ["create", "shop", ...flags, "--frontend", web, "--auth", auth],
+        dependencies({ cwd, ui: new FakeUi() }),
+      );
+      expect(code).toBe(0);
+
+      const files = readdirSync(join(cwd, "shop"), { recursive: true, encoding: "utf8" });
+      expect(files.filter((file) => file.endsWith(".env.local"))).toEqual([]);
+      const envs = files.filter((file) => /(^|\/)\.env(\.example)?$/.test(file));
+      expect(envs).toHaveLength(web === "none" ? 2 : 4);
+      for (const file of envs) {
+        const content = readFileSync(join(cwd, "shop", file), "utf8");
+        expect(content).not.toMatch(/PROXY_SECRET=./);
+        expect(content.includes("PROXY_SECRET=")).toBe(!file.startsWith("frontend"));
+      }
+    },
+  );
 });
 
 describe("doctor y PROXY_SECRET", () => {

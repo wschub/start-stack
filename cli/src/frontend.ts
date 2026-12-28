@@ -389,12 +389,19 @@ export function backendEnvFor(
   });
 }
 
-/** Escribe el mismo secreto en los dos `.env` (nunca en `.env.example`), si el frontend tiene servidor propio. */
+/** Sin `NEXT_PUBLIC_` ni `VITE_`: con esos prefijos acabaría en el JavaScript que descarga el navegador. */
+export const PROXY_SECRET_VARIABLE = "PROXY_SECRET";
+
+/**
+ * Escribe el mismo secreto en los dos lados, solo si el frontend tiene servidor propio (Next.js): en `.env` del backend y en
+ * `.env.local` del frontend. Git ignora los dos. Los `.env.example`, que sí se versionan, llevan la variable vacía.
+ */
 export function shareProxySecret(tree: Tree, info: FrontendInfo, secret: string): void {
   if (!info.proxySecret) return;
-  for (const folder of [BACKEND_FOLDER, info.folder]) {
-    edit(tree, `${folder}/.env`, (text) => setVariables(text, { PROXY_SECRET: secret }));
-  }
+  edit(tree, `${BACKEND_FOLDER}/.env`, (text) =>
+    setVariables(text, { [PROXY_SECRET_VARIABLE]: secret }),
+  );
+  tree.set(`${info.folder}/.env.local`, Buffer.from(`${PROXY_SECRET_VARIABLE}=${secret}\n`));
 }
 
 /**

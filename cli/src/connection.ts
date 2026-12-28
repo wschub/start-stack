@@ -82,7 +82,18 @@ export function proxySecretWarnings({
     ];
   }
   if (web?.content === undefined) return [];
-  const shared = parseEnv(web.content)["PROXY_SECRET"] ?? "";
+  const webEnv = parseEnv(web.content);
+  const exposed = Object.keys(webEnv).find(
+    (name) =>
+      name.startsWith("NEXT_PUBLIC_") &&
+      (name.endsWith("PROXY_SECRET") || (secret !== "" && webEnv[name] === secret)),
+  );
+  if (exposed !== undefined) {
+    return [
+      `${exposed} in ${web.path} is public: NEXT_PUBLIC_ variables end up in the browser. Remove it, use PROXY_SECRET, and generate a new secret.`,
+    ];
+  }
+  const shared = webEnv["PROXY_SECRET"] ?? "";
   if (secret === shared && secret !== "") return [];
   const problem =
     secret === "" || shared === ""
