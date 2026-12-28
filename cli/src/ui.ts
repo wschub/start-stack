@@ -1,7 +1,7 @@
 import { SelectPrompt } from "@clack/core";
 import * as clack from "@clack/prompts";
 import { styleText } from "node:util";
-import { CancelError } from "./errors.ts";
+import { CancelError, UserError } from "./errors.ts";
 
 export interface SelectOption {
   value: string;
@@ -171,6 +171,24 @@ export const clackPrompter: Prompter = {
   async confirm({ message, initial }) {
     return answer<boolean>(await clack.confirm({ message, initialValue: initial }));
   },
+};
+
+/**
+ * Sin terminal (CI, pipe, script) nadie puede contestar: clack se quedaría esperando, o Node terminaría a medias.
+ * La primera pregunta termina el comando con un error que dice cómo seguir.
+ */
+const cannotAsk = async ({ message }: { message: string }): Promise<never> => {
+  throw new UserError(
+    `Cannot ask "${message}": this is not an interactive terminal. Add -y (--yes) to run without questions.`,
+  );
+};
+
+export const noTerminalPrompter: Prompter = {
+  text: cannotAsk,
+  password: cannotAsk,
+  select: cannotAsk,
+  multiselect: cannotAsk,
+  confirm: cannotAsk,
 };
 
 export const clackUi: Ui = {
