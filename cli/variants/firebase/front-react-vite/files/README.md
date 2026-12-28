@@ -139,8 +139,30 @@ aparte serían otro presentador). Limitación: una tabla por URL (los parámetro
 
 ## Cuenta: registro, recuperar contraseña, perfil
 
-> Con Firebase, en esta versión funcionan entrar, salir y el perfil. El registro y la recuperación de contraseña
-> aún no; lo que sigue describe las pantallas con la autenticación JWT.
+Con Firebase, las pantallas son las mismas que con JWT; cambia quién hace el trabajo:
+
+- **Registro:** crea la cuenta en Firebase, da de alta el usuario con `POST /auth/register` y vuelve al login. Si el
+  segundo paso falla, la cuenta de Firebase **no se borra**: repetir el registro con la misma contraseña lo retoma.
+- **Correo sin verificar:** si la API lo exige (`FIREBASE_REQUIRE_EMAIL_VERIFIED=true`), se envía el correo de Firebase y
+  una pantalla ofrece «Ya lo verifiqué» y «Reenviar correo».
+- **Recuperar contraseña:** el correo y la página para elegir la nueva son de Firebase; la API no interviene. Solo por
+  enlace, sin código. El enlace del login sale aunque `/auth/config` diga `passwordReset: false`.
+- **Cambiar contraseña** desde el perfil: no está disponible con Firebase.
+
+En la consola de Firebase (Authentication → Settings) revisa dos ajustes:
+
+- **Política de contraseñas:** los 12–128 caracteres solo los comprueba esta web, y cualquiera con la API key puede crear
+  cuentas sin pasar por ella. Pon ahí también un mínimo de 12: por defecto son 6. La página de recuperación de Firebase
+  aplica la política de Firebase, no la de aquí.
+- **Protección contra la enumeración de correos:** déjala activada. En los proyectos anteriores al 15 de septiembre de
+  2023 viene desactivada. Con ella, pedir la recuperación responde igual exista o no la cuenta; sin ella, Firebase lo
+  delata a quien llame a su API, aunque esta web muestre siempre el mismo mensaje. El registro sí revela que un correo
+  está ocupado, con o sin protección.
+
+Que alguien cree una cuenta en Firebase con el registro cerrado no le da acceso: la API la rechaza.
+
+Lo que sigue describe las pantallas; lo que habla de códigos, tokens de reset y sesiones revocadas es de la
+autenticación JWT.
 
 Al arrancar, la aplicación lee `GET /auth/config` (TanStack Query, una vez) y muestra solo lo que el backend admite:
 `publicRegistration` → `/register` y el enlace «Crea una»; `passwordReset` → `/forgot-password`, `/reset-password` y el

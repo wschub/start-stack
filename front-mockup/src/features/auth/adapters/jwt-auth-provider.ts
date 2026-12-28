@@ -63,6 +63,9 @@ export function createJwtAuthProvider(
       await options.api().request("/auth/register", { method: "POST", body: account });
     },
 
+    // La API JWT no exige verificar el correo: el registro nunca queda a medias.
+    requestEmailVerification: () => Promise.resolve(),
+
     requestPasswordReset: (body) =>
       options.api().request<void>("/auth/password/forgot", { method: "POST", body }),
 

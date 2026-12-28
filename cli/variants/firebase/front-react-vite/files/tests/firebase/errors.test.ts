@@ -14,6 +14,8 @@ describe("tabla de códigos auth/*", () => {
     ["auth/network-request-failed", 0, "NETWORK_ERROR"],
     ["auth/email-already-in-use", 409, "EMAIL_ALREADY_EXISTS"],
     ["auth/unverified-email", 403, "EMAIL_NOT_VERIFIED"],
+    ["auth/weak-password", 400, "PASSWORD_POLICY"],
+    ["auth/password-does-not-meet-requirements", 400, "PASSWORD_POLICY"],
   ])("%s → %s %s", (code, status, apiCode) => {
     const error = toAuthError(firebaseError(code));
 
@@ -22,7 +24,7 @@ describe("tabla de códigos auth/*", () => {
   });
 
   it("no hay códigos en la tabla sin su caso aquí", () => {
-    expect(Object.keys(FIREBASE_ERRORS)).toHaveLength(9);
+    expect(Object.keys(FIREBASE_ERRORS)).toHaveLength(11);
   });
 
   it("lo que no está en la tabla se deja como está", () => {

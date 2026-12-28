@@ -18,6 +18,7 @@
     "tests/firebase/errors.test.ts",
     "tests/firebase/fake-sdk.ts",
     "tests/firebase/login.test.tsx",
+    "tests/firebase/register.test.ts",
     "tests/firebase/session.test.ts",
     "tests/firebase/settings.test.ts"
   ],
