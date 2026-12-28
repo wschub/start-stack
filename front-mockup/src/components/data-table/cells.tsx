@@ -1,4 +1,5 @@
 import { Check, Minus } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 
@@ -26,14 +27,26 @@ export function NumberCell({
   );
 }
 
+const noSubscription = () => () => {};
+
+/** `undefined`: la zona de quien mira. Lo que pinta un servidor sale en UTC, y el navegador lo corrige al arrancar. */
+const useTimeZone = () =>
+  useSyncExternalStore(
+    noSubscription,
+    () => undefined,
+    () => "UTC",
+  );
+
 export function DateCell({ value, withTime }: { value: unknown; withTime?: boolean }) {
   const { i18n } = useTranslation();
+  const timeZone = useTimeZone();
   const date = typeof value === "string" || typeof value === "number" ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return <TextCell value={value} />;
   return (
     <time dateTime={date.toISOString()}>
       {date.toLocaleString(i18n.resolvedLanguage, {
         dateStyle: "medium",
+        timeZone,
         ...(withTime ? { timeStyle: "short" } : {}),
       })}
     </time>
