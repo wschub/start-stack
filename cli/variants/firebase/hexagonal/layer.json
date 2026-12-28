@@ -14,7 +14,7 @@
     "prisma/schema.prisma": "04db61241c08c7bff5254965186390e711c173dca64526e8f9a85c1274ef8ebc",
     "README.en.md": "90dbab31365292563bc25a15e3543de227eebdc980cc24f0a94be26069888f82",
     "README.md": "2c7d2a2de7988ca495ae42a780a9a78686d3a2f90c82efefc98c3382c42008c7",
-    "src/app.ts": "a10bd7119d51ee9d2ec52f00f88cdd1b1b5ccff408bd67848027b7edb8e5b202",
+    "src/app.ts": "551ce821189dca1e0d4ab222074fcb4e2a32b922491af4f1014d8609b20e0c28",
     "src/cli/create-admin.ts": "93e3651f40aa8771f659a4dcff757684a6f7ae5832f1ee954bace4e378bd8c25",
     "src/composition.ts": "dddc265fc99aa4c0d0049472800a05d63a48f1c903664546d7156e701c4c6897",
     "src/config/env.ts": "4f613959175ae2b85182157fdc0017d85495e87ca9eb5bba15420508eaa36cd5",

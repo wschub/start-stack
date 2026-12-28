@@ -21,7 +21,7 @@
     "src/frameworks/database/prisma-role.repository.ts": "6dd8abff836c4b11a0a409f7cf7dd143f72727e7e5290ae5c4b6fdc49d096208",
     "src/frameworks/database/prisma-user.repository.ts": "7e16f0543b407e3327d8299e50db880becede0c6428a8b6f8251646b44da3186",
     "src/frameworks/express/adapt.ts": "5df55ab4a18e39cabccfe4bb4004f26fb21bf88c8747936e67caaf90f25a254e",
-    "src/frameworks/express/app.ts": "598d90b1da7606c249abafcc53202a54a3ea6dc6b2af2692d7865d99cb3b1356",
+    "src/frameworks/express/app.ts": "16fc4baeb63d4dc97d9de33e13616b5dc6e93ce8878bab2d5e608960e0e2750d",
     "src/frameworks/express/auth-rate-limits.ts": "6e5976e2d3b52f6cfc35890a9c919768ba547107d5ef2baed5fe574bd568205f",
     "src/frameworks/express/middlewares/require-auth.ts": "497b6c073405426d7356fcf6af77df4843de2b9cf76f737563b92ac142107e16",
     "src/frameworks/express/routes/auth.routes.ts": "2648b59b2caa267b01d20d8d8f5f61b44920e73a50d7c4f822b7c3670b866431",
