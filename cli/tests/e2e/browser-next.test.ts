@@ -420,7 +420,7 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await belongsTo(ANA);
   });
 
-  it("una cookie caducada, de otro proyecto o inventada lleva a la entrada, sin bucle", async () => {
+  it("una cookie caducada, de otro proyecto, cortada o inventada lleva a la entrada, sin bucle", async () => {
     const valid = (await sessionCookie())?.value ?? "";
     // El emulador no firma: se puede fabricar una de verdad caducada cambiando sus fechas.
     const [header = "", payload = "", signature = ""] = valid.split(".");
@@ -432,6 +432,8 @@ describe("next-mockup en el navegador, con Firebase", () => {
       forge({ iat: past - 60, exp: past }),
       // Lo que pasa en localhost con dos proyectos: las cookies no distinguen puertos.
       forge({ aud: "otro", iss: "https://session.firebase.google.com/otro" }),
+      // Con forma de JWT, pero con el contenido a medias.
+      `${header}.${payload.slice(0, -8)}.${signature}`,
       "no-es-un-token",
     ]) {
       await replaceCookie(value);

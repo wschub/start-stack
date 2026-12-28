@@ -1,10 +1,12 @@
+import { generateKeyPairSync, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { Agent } from "node:https";
+import { type AddressInfo, connect } from "node:net";
 import { type App, deleteApp, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import pino, { type Logger } from "pino";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { User } from "../../src/entities/user.ts";
 import { createApp } from "../../src/frameworks/express/app.ts";
 import { requireAuth } from "../../src/frameworks/express/middlewares/require-auth.ts";
@@ -260,6 +262,194 @@ describe("Firebase no deja crear la cookie", () => {
     expect(log).not.toContain(auth.replace("Bearer ", ""));
     expect(log).not.toMatch(/Bearer /);
   });
+});
+
+describe("tokens que no valen, con el SDK real", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const PROJECT = "demo-tokens";
+  const UID = "uid-ana@example.com";
+  /** Qué partes de Google no responden. */
+  let down: { certs?: boolean; accounts?: boolean } = {};
+  let google: Server;
+  let app: App;
+
+  // Un Google local: entrega nuestra clave pública y dice que la cuenta sigue vigente.
+  beforeAll(async () => {
+    google = createServer((req, res) => {
+      const accounts = req.method === "POST";
+      res.writeHead(200, { "content-type": "application/json" });
+      const pem = publicKey.export({ type: "spki", format: "pem" });
+      res.end(JSON.stringify(accounts ? { users: [{ localId: UID }] } : { clave: pem }));
+    });
+    await new Promise<void>((resolve) => google.listen(0, "127.0.0.1", resolve));
+    const { port } = google.address() as AddressInfo;
+    // Toda conexión del SDK acaba en ese servidor: ninguna sale a la red.
+    const httpAgent = new Agent();
+    httpAgent.createConnection = ({ host }) => {
+      const failing = host?.startsWith("identitytoolkit") ? down.accounts : down.certs;
+      // Un puerto cerrado: conexión rechazada, que el SDK no reintenta.
+      return connect(failing ? 1 : port, "127.0.0.1");
+    };
+    const credential = {
+      getAccessToken: () => Promise.resolve({ access_token: "acceso", expires_in: 3600 }),
+    };
+    app = initializeApp({ projectId: PROJECT, credential, httpAgent }, "bad-tokens");
+  });
+
+  afterAll(async () => {
+    await deleteApp(app);
+    google.closeAllConnections();
+    await new Promise((resolve) => google.close(resolve));
+  });
+
+  beforeEach(() => {
+    down = {};
+  });
+
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  // Con `typ`, como los de Firebase: es lo que hace que el SDK falle al leer un contenido cortado.
+  const HEADER = { alg: "RS256", typ: "JWT", kid: "clave" };
+
+  function token(kind: "bearer" | "cookie", claims: object = {}, key = privateKey): string {
+    const issuer = kind === "bearer" ? "securetoken.google.com" : "session.firebase.google.com";
+    const now = Math.floor(Date.now() / 1000);
+    const payload = {
+      iss: `https://${issuer}/${PROJECT}`,
+      aud: PROJECT,
+      sub: UID,
+      email: "ana@example.com",
+      email_verified: true,
+      auth_time: now - 10,
+      iat: now - 10,
+      exp: now + 3600,
+      firebase: { sign_in_provider: "password" },
+      ...claims,
+    };
+    const signed = `${part(HEADER)}.${part(payload)}`;
+    return `${signed}.${sign("sha256", Buffer.from(signed), key).toString("base64url")}`;
+  }
+
+  /** La API con el verificador de verdad y Ana registrada. */
+  async function real() {
+    const lines: string[] = [];
+    const ctx = build({ logger: pino({}, { write: (line: string) => void lines.push(line) }) });
+    await seedUser(ctx);
+    const provider = new FirebaseIdentityProvider({ auth: () => getAuth(app) });
+    ctx.identity.verifyIdToken = (value) => provider.verifyIdToken(value);
+    ctx.identity.verifySignIn = (value) => provider.verifySignIn(value);
+    ctx.identity.verifySessionCookie = (value) => provider.verifySessionCookie(value);
+    const send = (kind: "bearer" | "cookie", value: string) =>
+      kind === "bearer"
+        ? request(ctx.app).get("/auth/me").set("Authorization", `Bearer ${value}`)
+        : request(ctx.app).get("/auth/me").set("Cookie", `__session=${value}`);
+    return { ...ctx, provider, send, log: () => lines.join("") };
+  }
+
+  const KINDS = ["bearer", "cookie"] as const;
+  /** Nada que cuente cómo se verifica, ni parte del token. */
+  const DETAIL = /firebase|jwt|json|syntax|decod|signature|certs|stack|node_modules|eyJ|ECONN/i;
+
+  const BAD: [string, (good: string, kind: "bearer" | "cookie") => string][] = [
+    ["cortado a mitad del contenido", (good) => cut(good)],
+    ["cortado y sin firma", (good) => cut(good).replace(/[^.]*$/, "")],
+    ["con la cabecera rota", (good) => good.slice(5)],
+    ["con un contenido que no es JSON", (good) => replaced(good, 1, "no")],
+    ["con un contenido nulo", (good) => replaced(good, 1, part(null))],
+    ["con una lista por contenido", (good) => replaced(good, 1, part([]))],
+    ["con la cabecera nula", (good) => replaced(good, 0, part(null))],
+    ["con dos partes", (good) => good.split(".").slice(0, 2).join(".")],
+    ["con cuatro partes", (good) => `${good}.x`],
+    ["con las partes vacías", () => ".."],
+    ["con la firma cortada", (good) => good.slice(0, -20)],
+    ["sin firma", (good) => good.replace(/[^.]*$/, "")],
+    ["firmado con otra clave", (_good, kind) => token(kind, {}, other.privateKey)],
+    [
+      "con el contenido cambiado",
+      (good) => replaced(good, 1, token("bearer").split(".")[1]! + "A"),
+    ],
+    ["sin algoritmo", (good) => replaced(good, 0, part({ ...HEADER, alg: "none" }))],
+    ["con una clave desconocida", (good) => replaced(good, 0, part({ ...HEADER, kid: "x" }))],
+    ["de otro proyecto", (_good, kind) => token(kind, { aud: "otro" })],
+  ];
+
+  const replaced = (value: string, index: number, piece: string) =>
+    value
+      .split(".")
+      .map((current, at) => (at === index ? piece : current))
+      .join(".");
+  const cut = (value: string) => replaced(value, 1, value.split(".")[1]!.slice(0, -8));
+
+  it.each(KINDS)("el bueno entra (%s): los demás casos fallan por lo que dicen", async (kind) => {
+    const { send } = await real();
+
+    expect((await send(kind, token(kind))).status).toBe(200);
+  });
+
+  it.each(BAD)("%s: 401 genérico, y la cookie se descarta", async (_name, spoil) => {
+    const { send, log } = await real();
+
+    for (const kind of KINDS) {
+      const res = await send(kind, spoil(token(kind), kind));
+      const codes = kind === "bearer" ? ["MALFORMED_TOKEN", "INVALID_TOKEN"] : ["INVALID_SESSION"];
+      expect(res.status, kind).toBe(401);
+      expect(codes).toContain(res.body.code);
+      expect(JSON.stringify(res.body)).not.toMatch(DETAIL);
+      if (kind === "cookie") expect(setCookie(res)).toMatch(CLEARED);
+    }
+    expect(log()).not.toMatch(/unhandled error|eyJ|ana@example/);
+  });
+
+  it("cortado por cualquier sitio, el proveedor siempre dice que el token no vale", async () => {
+    const { provider } = await real();
+    const verify = {
+      bearer: (value: string) => provider.verifyIdToken(value),
+      cookie: (value: string) => provider.verifySessionCookie(value),
+    };
+
+    for (const kind of KINDS) {
+      const good = token(kind);
+      for (let length = 0; length < good.length; length += 5) {
+        const error: unknown = await verify[kind](good.slice(0, length)).catch((e: unknown) => e);
+        expect(error, `${kind}, ${length}`).toHaveProperty("name", "IdentityProviderError");
+      }
+    }
+  });
+
+  it("un token cortado tampoco abre sesión: 401 y sin cookie", async () => {
+    const ctx = await real();
+
+    const res = await request(ctx.app)
+      .post("/auth/session")
+      .set("Authorization", `Bearer ${cut(token("bearer"))}`);
+
+    expect([res.status, res.body.code]).toEqual([401, "MALFORMED_TOKEN"]);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it.each([
+    ["bearer", "los certificados", { certs: true }],
+    ["cookie", "los certificados", { certs: true }],
+    ["cookie", "las cuentas", { accounts: true }],
+  ] as const)(
+    "%s: si Google no da %s es un 500, no un token inválido, y la cookie se conserva",
+    async (kind, _what, failure) => {
+      const { send, log } = await real();
+      const good = token(kind);
+
+      down = failure;
+      const failed = await send(kind, good);
+      down = {};
+      const retried = await send(kind, good);
+
+      expect([failed.status, failed.body.code]).toEqual([500, "INTERNAL_ERROR"]);
+      expect(failed.headers["set-cookie"]).toBeUndefined();
+      expect(JSON.stringify(failed.body)).not.toMatch(DETAIL);
+      expect(log()).toContain("unhandled error");
+      expect(log()).not.toContain(good);
+      expect(retried.status).toBe(200);
+    },
+  );
 });
 
 describe("peticiones con la cookie de sesión", () => {
