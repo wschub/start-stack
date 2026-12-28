@@ -23,7 +23,8 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 - In generated projects, the tests that start the API can no longer reach another program that uses the same port. The
   test API gets its own address on `127.0.0.1` when it starts.
 - In generated projects, the tests that check that a password recovery code is stored only as a hash, and that it is never
-  in the response, no longer fail by chance when a hash or an id happens to contain the same six digits.
+  in the response, no longer fail by chance when a hash or an id happens to contain the same six digits. The response
+  check also finds the code inside a longer value, such as a URL in a header.
 
 ## 0.2.0 — 2026-12-28
 
