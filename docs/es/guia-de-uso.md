@@ -236,9 +236,39 @@ frontend con servidor propio, como Next.js; con React + Vite déjala en `false`.
 
 > ⚠️ **Una cookie robada vale hasta que caduque.** `POST /auth/logout` solo borra la de ese navegador. Para anularla hay que
 > cerrar la sesión en todos los dispositivos (`POST /auth/logout-all`) o desactivar al usuario.
+>
+> `logout-all` no anula los **ID tokens** ya emitidos si `FIREBASE_CHECK_REVOKED=false`: siguen valiendo como Bearer hasta
+> 1 h, aunque no pueden abrir otra sesión.
 
-> ⚠️ **Comprobada solo con el emulador de Firebase Auth**, no con un Firebase real. Para probarla con el tuyo:
-> [prueba manual, sección 6](prueba-firebase.md#6-cookie-de-sesión).
+**Cuánto tarda.** Medido desde una red local contra un Firebase real, con 20 peticiones `GET /auth/me` de cada tipo:
+
+| Identificación | Mediana | Media  | Percentil 95 |
+| -------------- | ------- | ------ | ------------ |
+| Bearer         | 10 ms   | 16 ms  | 35 ms        |
+| Cookie         | 159 ms  | 217 ms | 482 ms       |
+
+El ID token se verifica en la propia API, con las claves públicas de Google en memoria. La cookie necesita además una llamada
+a Firebase en cada petición, que es lo que permite rechazar enseguida una sesión revocada. Desde un servidor desplegado las
+cifras serán otras: mídelas ahí.
+
+> ⚠️ **Probada una sola vez contra un Firebase real: no es una garantía general.** El 28 de diciembre de 2026, con un
+> proyecto de Firebase de pruebas y la arquitectura **hexagonal**, pasaron los 22 casos:
+>
+> - Crear la cookie, sus atributos, el inicio de sesión reciente y el límite de intentos.
+> - Usarla para leer y escribir, con y sin permiso; la defensa CSRF; que el Bearer mande sobre la cookie; cookies
+>   manipuladas y tokens cambiados de sitio; y que ningún GET cambie nada.
+> - Que deje de valer al desactivar al usuario, cambiar su contraseña, inhabilitar la cuenta en Firebase, usar `logout-all`
+>   o caducar; y que una copia siga valiendo después de `logout`.
+> - Con la cookie apagada, las mismas respuestas que la 0.2.0 con Bearer.
+>
+> **No verificado contra un Firebase real:**
+>
+> - Las arquitecturas `ddd`, `clean` y `mvc`: las cubren sus propias pruebas, con un proveedor de identidad en memoria.
+> - Una cuenta de servicio sin `firebaseauth.users.createSession`. Una prueba automática simula esa respuesta de Google: la
+>   API contesta un 500 genérico, sin cookie, y el motivo queda solo en el log.
+> - La latencia desde un servidor desplegado.
+>
+> Para probarla con tu proyecto: [prueba manual, sección 6](prueba-firebase.md#6-cookie-de-sesión).
 
 El `README.md` del proyecto generado trae las rutas, los errores y el detalle.
 

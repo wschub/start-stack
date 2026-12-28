@@ -10,8 +10,9 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
   It is off by default (`SESSION_COOKIE_ENABLED`) and nothing changes for the React frontend. New routes when it is on:
   `POST /auth/session`, `/auth/logout` and `/auth/logout-all`. The cookie is `HttpOnly`, lasts 5 days
   (`SESSION_COOKIE_TTL_SECONDS`), is checked with Firebase on every request, and its writes are protected against CSRF.
-  Signing out in one browser does not cancel a stolen copy: `/auth/logout-all` does. Tested with the Firebase Auth emulator,
-  **not yet against a real Firebase** ([details](docs/en/usage-guide.md#session-cookie)).
+  Signing out in one browser does not cancel a stolen copy: `/auth/logout-all` does. That check adds a call to Firebase to
+  each request (about 150 ms from a local network). Tested once against a real Firebase, with the hexagonal architecture
+  only ([what was tested and what was not](docs/en/usage-guide.md#session-cookie)).
 - With a frontend, `doctor` warns when `VITE_API_URL` points to a port that is not the API's, or when `CORS_ORIGINS` does
   not allow the web app's origin. It compares the project's `.env` files and does not fail.
 

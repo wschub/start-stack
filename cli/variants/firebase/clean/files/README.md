@@ -301,7 +301,8 @@ del Bearer una [cookie de sesión de Firebase](https://firebase.google.com/docs/
 > entrando. Para anularla usa `POST /auth/logout-all` o desactiva al usuario. `logout-all` no anula los ID tokens ya
 > emitidos si `FIREBASE_CHECK_REVOKED=false`: siguen valiendo como Bearer hasta 1 h, aunque no abren otra sesión.
 
-> ⚠️ **No se ha verificado contra un Firebase real todavía**: solo con pruebas con dobles y con el emulador de Firebase Auth.
+> ⚠️ **Probada una sola vez contra un Firebase real** (28 de diciembre de 2026) y solo con la arquitectura hexagonal; no es
+> una garantía general. [Qué se probó, qué no y cuánto tarda](https://github.com/wschub/start-stack/blob/main/docs/es/guia-de-uso.md#sesión-con-cookie).
 
 ### Cómo funciona
 

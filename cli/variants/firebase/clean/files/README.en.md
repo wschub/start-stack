@@ -301,7 +301,8 @@ server, such as Next.js, which needs to know who is signed in before the JavaScr
 > gets in. To cancel it, use `POST /auth/logout-all` or deactivate the user. `logout-all` does not cancel ID tokens already
 > issued if `FIREBASE_CHECK_REVOKED=false`: they stay valid as Bearer for up to 1 h, though they cannot open another session.
 
-> ⚠️ **Not verified against a real Firebase yet**: only with test doubles and the Firebase Auth emulator.
+> ⚠️ **Tested once against a real Firebase** (28 December 2026), with the hexagonal architecture only; this is not a general
+> guarantee. [What was tested, what was not and how long it takes](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#session-cookie).
 
 ### How it works
 
