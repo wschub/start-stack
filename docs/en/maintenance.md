@@ -53,7 +53,7 @@ exists and when to drop it.
 - **Deriving it again:** generate the frontend into a folder with git, apply the Firebase changes (they can be copied
   from `files/`) and run in `cli/` `node scripts/derive-variant.ts --from <folder> --frontend react-vite`.
 - **`@grpc/grpc-js` override:** the `firebase` package brings Firestore, which pins `~1.9.0`, with security advisories.
-  The frontend does not use Firestore. Remove it once `@firebase/firestore` asks for `>= 1.14`.
+  Neither frontend uses Firestore; `next-mockup` has the same override. Remove it once `@firebase/firestore` asks for `>= 1.14`.
 
 ## Dependabot ignores `typescript` major versions
 

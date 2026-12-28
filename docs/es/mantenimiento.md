@@ -50,7 +50,7 @@ y cuándo quitarlo.
 - **Derivarla de nuevo:** generar el frontend en una carpeta con git, aplicar los cambios de Firebase (se pueden copiar
   de `files/`) y ejecutar en `cli/` `node scripts/derive-variant.ts --from <carpeta> --frontend react-vite`.
 - **`overrides` de `@grpc/grpc-js`:** el paquete `firebase` trae Firestore, que fija `~1.9.0`, con avisos de seguridad.
-  El frontend no usa Firestore. Quitarlo cuando `@firebase/firestore` pida `>= 1.14`.
+  Ningún frontend usa Firestore; `next-mockup` lleva el mismo `overrides`. Quitarlo cuando `@firebase/firestore` pida `>= 1.14`.
 
 ## Dependabot ignora las versiones mayores de `typescript`
 

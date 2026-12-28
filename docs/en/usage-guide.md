@@ -271,6 +271,16 @@ differ: measure them there.
 
 The generated project's `README.en.md` has the routes, the errors and the details.
 
+**With Next.js** (`next-mockup/`, still in development: the CLI does not generate it) keep in mind:
+
+- **Latency and quotas:** every request with a cookie is a call to Firebase. A page that needs several pieces of data makes
+  several: the home page, up to five, and it takes about 300 ms with the figures above. With heavy traffic, review the
+  [Firebase Authentication quotas](https://firebase.google.com/docs/auth/limits).
+- **Several projects on `localhost`:** cookies ignore ports and are all called `__session`, so signing in to one project signs
+  you out of the other. Use a private window or a different name for each, such as `a.localhost`.
+- **Forged signatures:** the Firebase emulator issues unsigned cookies. That a forged signature is rejected can only be
+  checked against a real Firebase, with the manual test.
+
 #### `FIREBASE_CHECK_REVOKED`: what each value covers
 
 Deactivating users from the API (setting them to `INACTIVE`) is immediate with both values: the API looks the user
