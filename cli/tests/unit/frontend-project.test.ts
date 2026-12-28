@@ -97,18 +97,40 @@ describe("create --frontend react-vite", () => {
     },
   );
 
-  it("--auth firebase con --frontend react-vite falla con un mensaje claro y no escribe nada", async () => {
-    const ui = new FakeUi();
+  it.each(["hexagonal", "ddd", "clean", "mvc"])(
+    "%s con --auth firebase: las dos carpetas usan Firebase y sus variables nacen vacías",
+    async (architecture) => {
+      expect(
+        await create(
+          "shop",
+          "--architecture",
+          architecture,
+          "--auth",
+          "firebase",
+          "--frontend",
+          "react-vite",
+        ),
+      ).toBe(0);
 
-    const code = await main(
-      ["create", "shop", "-y", "--auth", "firebase", "--frontend", "react-vite"],
-      dependencies({ cwd, ui }),
-    );
+      const read = (path: string) => readFileSync(join(cwd, "shop", path), "utf8");
+      expect(JSON.parse(read("backend/package.json")).dependencies["firebase-admin"]).toBeDefined();
+      const web = JSON.parse(read("frontend/package.json"));
+      expect(web.name).toBe("shop-web");
+      expect(web.dependencies.firebase).toBeDefined();
+      expect(read("frontend/src/features/auth/create-auth-provider.ts")).toContain(
+        "createFirebaseAuthProvider",
+      );
+      expect(read("backend/.env")).toMatch(/^FIREBASE_PRIVATE_KEY=$/m);
+      expect(read("backend/.env")).toContain("CORS_ORIGINS=http://localhost:5173");
+      expect(read("frontend/.env")).toMatch(/^VITE_FIREBASE_API_KEY=$/m);
+      expect(JSON.parse(read(".scaffold.json")).apps[0].auth.strategy).toBe("firebase");
+    },
+  );
 
-    expect(code).toBe(1);
-    expect(ui.has("not available with Firebase authentication yet")).toBe(true);
-    expect(ui.has("use --auth jwt, or leave out --frontend")).toBe(true);
-    expect(existsSync(join(cwd, "shop"))).toBe(false);
+  it("con jwt el frontend no lleva Firebase", async () => {
+    expect(await create("shop", "--frontend", "react-vite")).toBe(0);
+
+    expect(readFileSync(join(cwd, "shop/frontend/package.json"), "utf8")).not.toContain("firebase");
   });
 });
 

@@ -9,7 +9,12 @@ import { PATTERNS } from "./patterns/registry.ts";
 import { checkPatterns } from "./patterns/rules.ts";
 import { ARCHITECTURES, type Architecture } from "./registry.ts";
 import type { Ui } from "./ui.ts";
-import { credentialsWarning, firebaseChecks } from "./variants/firebase.ts";
+import {
+  credentialsWarning,
+  firebaseChecks,
+  FRONTEND_CHECKS,
+  webSettingsWarning,
+} from "./variants/firebase.ts";
 
 export interface Finding {
   level: "error" | "warning";
@@ -187,8 +192,29 @@ export function diagnose(cwd: string): Finding[] {
       }
     }
     // Un aviso, no un error: en CI o en producción las variables pueden venir del entorno.
-    const credentials = credentialsWarning(read(dir, ".env"), relative(cwd, join(dir, ".env")));
+    const api = { content: read(dir, ".env"), path: relative(cwd, join(dir, ".env")) };
+    const credentials = credentialsWarning(api.content, api.path);
     if (credentials) warning(`auth (firebase): ${credentials}`);
+
+    const web = manifest.apps?.find((candidate) => candidate["framework"] === "react-vite");
+    if (typeof web?.["path"] === "string") {
+      const folder = web["path"];
+      for (const check of FRONTEND_CHECKS) {
+        const path = join(folder, check.path);
+        if (!read(cwd, path)?.includes(check.includes)) {
+          error(`auth (firebase): ${check.message} (${path}).`);
+        }
+      }
+      const settings = webSettingsWarning(
+        {
+          content: read(cwd, join(folder, ".env")),
+          local: read(cwd, join(folder, ".env.local")),
+          path: join(folder, ".env"),
+        },
+        api,
+      );
+      if (settings) warning(`auth (firebase): ${settings}`);
+    }
   }
   return findings;
 }

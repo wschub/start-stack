@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -126,5 +127,36 @@ describe("imagen Docker de un proyecto generado: con frontend", () => {
 
     const build = await composeOf(project, name, ["--env-file", "backend/.env"], {})("build");
     expect(build.code, build.output).toBe(0);
+  });
+});
+
+// Una clave desechable basta para arrancar y rechazar peticiones: no abre ningún proyecto real.
+describe("imagen Docker de un proyecto generado: con frontend y Firebase", () => {
+  it("build y arranque del monorepo: responde y exige sesión", async () => {
+    const name = "e2e-docker-mono-fb";
+    const project = await generate(name, ["--auth", "firebase", "--frontend", "react-vite"]);
+    const apiPort = await findFreePort(3200);
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const compose = composeOf(project, name, ["--env-file", "backend/.env"], {
+      API_PORT: String(apiPort),
+      FIREBASE_PROJECT_ID: "e2e-project",
+      FIREBASE_CLIENT_EMAIL: "e2e@e2e-project.iam.gserviceaccount.com",
+      FIREBASE_PRIVATE_KEY: String(privateKey.export({ type: "pkcs8", format: "pem" })),
+    });
+
+    const up = await compose("up", "--build", "--detach", "--wait");
+    const logs = up.code === 0 ? "" : (await compose("logs")).output;
+    expect(up.code, `${up.output}\n${logs}`).toBe(0);
+
+    const api = `http://127.0.0.1:${apiPort}`;
+    expect((await fetch(`${api}/health/ready`)).status).toBe(200);
+    expect((await fetch(`${api}/auth/me`)).status).toBe(401);
+    const preflight = await fetch(`${api}/auth/me`, {
+      method: "OPTIONS",
+      headers: { Origin: "http://localhost:5173", "Access-Control-Request-Method": "GET" },
+    });
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
+    // Sin cookies: por eso el frontend con Firebase pide con credentials: "omit".
+    expect(preflight.headers.get("access-control-allow-credentials")).toBeNull();
   });
 });

@@ -91,8 +91,8 @@ cd tienda/frontend && npm run verify   # lint + formato + tipos + pruebas + comp
   del frontend al desplegar (ver [Despliegue](#9-despliegue)).
 - **Cookies:** el refresh token usa `SameSite=Strict` y `Path=/auth`. En producción el frontend y la API deben
   compartir sitio (mismo dominio registrable), y el proxy de Vite (`/api`) no lleva esa cookie.
-- **Firebase es solo backend por ahora:** `--auth firebase` con `--frontend react-vite` falla a propósito, con un
-  mensaje claro; el login de Firebase en el frontend aún no está implementado.
+- **Con Firebase** (`--auth firebase`) no hay cookies: la sesión es del SDK. Rellena `FIREBASE_*` en `backend/.env` y
+  `VITE_FIREBASE_*` en `frontend/.env`, del mismo proyecto; `doctor` avisa si falta algo o no coinciden.
 
 Detalle del frontend: [front-mockup/README.md](https://github.com/wschub/start-stack/blob/main/front-mockup/README.md).
 
@@ -117,7 +117,7 @@ Detalle del frontend: [front-mockup/README.md](https://github.com/wschub/start-s
 > - Las credenciales del entorno (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), ni en local ni en Cloud Run.
 >
 > Todo lo demás está cubierto solo por pruebas con un proveedor de identidad en memoria y un SDK simulado.
-> La variante es **solo backend**.
+> El **frontend con Firebase** no se ha probado todavía contra un Firebase real.
 
 Con `--auth firebase` (o el paso "Authentication" del asistente) la identidad la gestiona Firebase y los
 roles y permisos siguen en la base de datos, que es la autoridad. Se elige **al crear**: no hay `add auth`.
@@ -521,5 +521,4 @@ generado la trae encendida; no lo copies al servidor.
 ## 10. Todavía no existen
 
 `add` para otras piezas que no sean `module` (lectura por id, actualización, borrado, extender un contexto DDD
-existente), más patrones (Cloud Tasks, Kafka, saga), otros lenguajes y bases de datos, otros frontends y el login de
-Firebase en el frontend.
+existente), más patrones (Cloud Tasks, Kafka, saga), otros lenguajes y bases de datos, otros frontends.

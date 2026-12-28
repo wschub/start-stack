@@ -11,6 +11,7 @@ import { banner } from "./banner.ts";
 import { runDoctor } from "./doctor.ts";
 import { CancelError, UserError } from "./errors.ts";
 import {
+  BACKEND_FOLDER,
   composeMonorepo,
   readFrontendTemplate,
   renderFrontend,
@@ -19,7 +20,7 @@ import {
 import { generateJwtSecret, renderProject, writeTree } from "./generate.ts";
 import { type PostResult, runPostSteps } from "./post.ts";
 import { ENVIRONMENT_CREDENTIALS } from "./variants/firebase.ts";
-import { applyVariant } from "./variants/layer.ts";
+import { applyFrontendVariant, applyVariant } from "./variants/layer.ts";
 import { ARCHITECTURE_INFO, ARCHITECTURES, STEPS } from "./registry.ts";
 import { isDockerAvailable, type Runner } from "./runner.ts";
 import { readTemplate, type Tree } from "./template.ts";
@@ -136,12 +137,18 @@ function nextSteps(
 ): string {
   const lines = [`cd ${name}`];
   if (auth === "firebase") {
-    // Firebase es solo backend por ahora, así que el .env está siempre en la raíz del proyecto.
+    const folder = frontend === "none" ? "" : `${BACKEND_FOLDER}/`;
     lines.push(
       "# First fill in FIREBASE_PROJECT_ID,",
-      "# FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in .env",
+      `# FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in ${folder}.env`,
       `# (or set ${ENVIRONMENT_CREDENTIALS}).`,
-      "# See README.en.md, “Set up Firebase”.",
+      ...(frontend === "none"
+        ? []
+        : [
+            "# Then VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN",
+            `# and VITE_FIREBASE_PROJECT_ID in ${FRONTEND_INFO[frontend].folder}/.env (same project).`,
+          ]),
+      `# See ${folder}README.en.md, “Set up Firebase”.`,
     );
   }
   if (result.manual.length > 0) lines.push(...result.manual);
@@ -224,13 +231,17 @@ async function create(
   });
   if (options.frontend !== "none") {
     const front = FRONTEND_INFO[options.frontend];
-    const web = renderFrontend(readFrontendTemplate(options.frontend), {
+    const base = readFrontendTemplate(options.frontend);
+    const source =
+      options.auth === "firebase" ? applyFrontendVariant(base, "firebase", options.frontend) : base;
+    const web = renderFrontend(source, {
       name: `${options.name}-web`,
       mockup: front.mockup,
     });
     tree = composeMonorepo(tree, web, {
       name: options.name,
       frontend: options.frontend,
+      auth: options.auth,
       docker: options.docker,
     });
   }

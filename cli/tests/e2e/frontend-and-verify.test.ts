@@ -3,19 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.ts";
-import { readFrontendTemplate, renderFrontend } from "../../src/frontend.ts";
-import { writeTree } from "../../src/generate.ts";
 import { findFreePort } from "../../src/ports.ts";
 import { type Architecture } from "../../src/registry.ts";
 import { processRunner } from "../../src/runner.ts";
-import { applyFrontendVariant } from "../../src/variants/layer.ts";
 import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
 import { runVerify } from "./verify.ts";
 
 /**
  * `create --frontend react-vite`: backend/ + frontend/ en un solo repositorio. Hexagonal y MVC se instalan y
  * pasan el `verify` de las dos carpetas (con Postgres real en el backend); DDD y Clean comprueban la estructura
- * generada y el `doctor`, sin instalar.
+ * generada y el `doctor`, sin instalar. Con Firebase, Hexagonal completo y las demás sin instalar.
  */
 const workspace = mkdtempSync(join(tmpdir(), "start-stack-e2e-front-"));
 
@@ -182,23 +179,56 @@ describe.each(["ddd", "clean"] as Architecture[])(
   },
 );
 
-// `create` todavía no ofrece frontend con Firebase, así que la capa se aplica aquí.
-describe("el frontend con la capa firebase", () => {
-  it("se instala y pasa su verify, con las pruebas del adaptador", async () => {
-    const dir = join(workspace, "e2e-front-firebase");
-    const layered = applyFrontendVariant(
-      readFrontendTemplate("react-vite"),
-      "firebase",
-      "react-vite",
+describe("con frontend y Firebase", () => {
+  const create = async (architecture: string, ...flags: string[]): Promise<string> => {
+    const name = `e2e-front-fb-${architecture}`;
+    const ui = new FakeUi();
+    const code = await main(
+      [
+        "create",
+        name,
+        "--yes",
+        "--architecture",
+        architecture,
+        "--auth",
+        "firebase",
+        "--frontend",
+        "react-vite",
+        "--no-database",
+        ...flags,
+      ],
+      deps(workspace, ui),
     );
-    writeTree(dir, renderFrontend(layered, { name: "e2e-web", mockup: "front-mockup" }));
+    expect(code, ui.lines.join("\n")).toBe(0);
+    return join(workspace, name);
+  };
 
-    const install = await processRunner.run("npm", ["ci"], { cwd: dir });
-    expect(install.code, install.output).toBe(0);
-    const verify = await runVerify(dir);
+  it("hexagonal, completo: pasan el verify las dos carpetas y no queda nada sin versionar", async () => {
+    const project = await create("hexagonal");
 
-    expect(verify.code, verify.output.split("\n").slice(-40).join("\n")).toBe(0);
-    expect(existsSync(join(dir, "tests/firebase/session.test.ts"))).toBe(true);
-    expect(verify.output).toMatch(/Tests\s+\d+ passed/);
-  }, 600_000);
+    const backend = await runVerify(join(project, "backend"));
+    expect(backend.code, backend.output.split("\n").slice(-40).join("\n")).toBe(0);
+    const frontend = await runVerify(join(project, "frontend"));
+    expect(frontend.code, frontend.output.split("\n").slice(-40).join("\n")).toBe(0);
+    expect(existsSync(join(project, "frontend/tests/firebase/session.test.ts"))).toBe(true);
+    expect(frontend.output).toMatch(/Tests\s+\d+ passed/);
+
+    const status = await processRunner.run("git", ["status", "--short"], { cwd: project });
+    expect(status.output.trim()).toBe("");
+  });
+
+  it.each(["hexagonal", "ddd", "clean", "mvc"])(
+    "%s: recién creado, el doctor solo pide las variables de las dos carpetas",
+    async (architecture) => {
+      const project =
+        architecture === "hexagonal"
+          ? join(workspace, "e2e-front-fb-hexagonal")
+          : await create(architecture, "--no-install");
+
+      const ui = new FakeUi();
+      expect(await main(["doctor"], deps(project, ui)), ui.lines.join("\n")).toBe(0);
+      expect(ui.has("0 problem(s), 2 warning(s).")).toBe(true);
+      expect(ui.has("FIREBASE_PRIVATE_KEY") && ui.has("VITE_FIREBASE_API_KEY")).toBe(true);
+    },
+  );
 });

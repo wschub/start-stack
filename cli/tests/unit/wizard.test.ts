@@ -292,48 +292,17 @@ describe("collectOptions", () => {
       expect(options.auth).toBe("jwt");
     });
 
-    it("con --auth firebase y --frontend react-vite falla con un mensaje claro y dice cómo seguir", async () => {
+    it("con --auth firebase acepta --frontend react-vite sin preguntar", async () => {
       const { env } = environment([]);
 
-      await expect(
-        collectOptions(
-          { name: "shop-api", choices: { auth: "firebase", frontend: "react-vite" }, yes: true },
-          { ...env, hasFirebaseLayer: onlyHexagonal },
-        ),
-      ).rejects.toThrow(
-        "Frontend not available with Firebase authentication yet (JWT only); it arrives in an upcoming version: use --auth jwt, or leave out --frontend.",
+      const options = await collectOptions(
+        { name: "shop-api", choices: { auth: "firebase", frontend: "react-vite" }, yes: true },
+        { ...env, hasFirebaseLayer: onlyHexagonal },
       );
+
+      expect(options).toMatchObject({ auth: "firebase", frontend: "react-vite" });
     });
 
-    it("en el asistente, con firebase elegido, React + Vite avisa y vuelve a preguntar", async () => {
-      const answers = [
-        "shop-api",
-        "monolith",
-        "hexagonal",
-        "node",
-        "firebase",
-        "react-vite",
-        "none",
-        "npm",
-        [],
-        true,
-        true,
-        true,
-        true,
-      ];
-      const { env, prompter, ui } = environment(answers);
-
-      const options = await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
-
-      expect(options).toMatchObject({ auth: "firebase", frontend: "none" });
-      expect(ui.has("not available with Firebase authentication yet")).toBe(true);
-      expect(prompter.selectOptions.Frontend?.map((option) => option.label)).toContain(
-        "React + Vite (coming soon)",
-      );
-    });
-
-    const NOTICE =
-      "Frontend not available with Firebase authentication yet (JWT only); it arrives in an upcoming version";
     const interactive = (auth: string, ...frontend: string[]) => [
       "shop-api",
       "monolith",
@@ -349,36 +318,23 @@ describe("collectOptions", () => {
       true,
     ];
 
-    it("en el asistente avisa antes de preguntar por el frontend, sin esconder las opciones", async () => {
-      const { env, prompter, ui } = environment(interactive("firebase", "none"));
-      let shownBeforeQuestion = false;
-      const select = prompter.select.bind(prompter);
-      prompter.select = async (question) => {
-        if (question.message === "Frontend") shownBeforeQuestion = ui.has(`info:${NOTICE}.`);
-        return select(question);
-      };
+    it("en el asistente, con firebase se puede elegir React + Vite", async () => {
+      const { env, prompter, ui } = environment(interactive("firebase", "react-vite"));
 
-      await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
+      const options = await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
 
-      expect(shownBeforeQuestion).toBe(true);
+      expect(options).toMatchObject({ auth: "firebase", frontend: "react-vite" });
       expect(prompter.selectOptions.Frontend?.map((option) => option.label)).toEqual([
         "None (API only)",
         "Next.js (coming soon)",
-        "React + Vite (coming soon)",
+        "React + Vite",
         "Angular (coming soon)",
       ]);
-    });
-
-    it("al elegir React + Vite repite el aviso, sin hablar de banderas", async () => {
-      const { env, ui } = environment(interactive("firebase", "react-vite", "none"));
-
-      await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
-
-      expect(ui.lines).toContain(`warn:${NOTICE}. Pick one of the other options.`);
+      expect(ui.lines.filter((line) => line.startsWith("warn:"))).toEqual([]);
     });
 
     it.each(["jwt", "firebase"])(
-      "con %s, elegir Next.js dice que llega próximamente y no culpa a Firebase",
+      "con %s, elegir Next.js dice que llega próximamente",
       async (auth) => {
         const { env, ui } = environment(interactive(auth, "next", "none"));
 
@@ -387,30 +343,8 @@ describe("collectOptions", () => {
         expect(ui.lines).toContain(
           'warn:Frontend: "next" is not supported yet (coming soon). Pick one of the other options.',
         );
-        expect(
-          ui.lines.filter((line) => line.startsWith("warn:") && line.includes(NOTICE)),
-        ).toEqual([]);
       },
     );
-
-    it("con jwt no muestra el aviso de Firebase", async () => {
-      const { env, ui } = environment(interactive("jwt", "none"));
-
-      await collectOptions(noFlags, env);
-
-      expect(ui.has(NOTICE)).toBe(false);
-    });
-
-    it("con -y no hay pregunta de frontend ni aviso", async () => {
-      const { env, ui } = environment([]);
-
-      await collectOptions(
-        { name: "shop-api", choices: { auth: "firebase" }, yes: true },
-        { ...env, hasFirebaseLayer: onlyHexagonal },
-      );
-
-      expect(ui.has(NOTICE)).toBe(false);
-    });
 
     it("sigue rechazando 'none' como no soportado", async () => {
       const { env } = environment([]);

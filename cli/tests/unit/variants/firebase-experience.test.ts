@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,6 +6,12 @@ import { main } from "../../../src/cli.ts";
 import { dependencies, FakeRunner, FakeUi } from "../helpers.ts";
 
 const VARIABLES = ["FIREBASE_PROJECT_ID", "FIREBASE_CLIENT_EMAIL", "FIREBASE_PRIVATE_KEY"];
+
+const WEB_VARIABLES = [
+  "VITE_FIREBASE_API_KEY",
+  "VITE_FIREBASE_AUTH_DOMAIN",
+  "VITE_FIREBASE_PROJECT_ID",
+];
 
 let cwd: string;
 beforeEach(() => {
@@ -38,6 +44,20 @@ describe("create --auth firebase: siguientes pasos", () => {
     expect(steps).toContain("Set up Firebase");
     expect(steps.indexOf("FIREBASE_PROJECT_ID")).toBeLessThan(steps.indexOf("npm run admin:create"));
     expect(steps.indexOf("FIREBASE_PROJECT_ID")).toBeLessThan(steps.indexOf("npm run dev"));
+  });
+
+  it("con frontend dice qué va en cada .env y dónde está la guía", async () => {
+    const steps = nextSteps(await create("--auth", "firebase", "--frontend", "react-vite"));
+
+    expect(steps).toContain("backend/.env");
+    expect(steps).toContain("frontend/.env");
+    for (const name of [...VARIABLES, ...WEB_VARIABLES]) expect(steps).toContain(name);
+    expect(steps).toContain("backend/README.en.md");
+    expect(steps.indexOf("frontend/.env")).toBeLessThan(steps.indexOf("npm run admin:create"));
+  });
+
+  it("sin frontend no nombra las variables de la web", async () => {
+    expect(nextSteps(await create("--auth", "firebase"))).not.toContain("VITE_");
   });
 
   it("con jwt no habla de Firebase", async () => {
@@ -123,5 +143,132 @@ describe("doctor en un proyecto firebase: las variables de .env", () => {
     rmSync(envFile());
 
     expect((await doctor()).warnings).not.toContain("FIREBASE");
+  });
+});
+
+describe("doctor en un proyecto firebase con frontend", () => {
+  const project = () => join(cwd, "shop");
+
+  function setEnv(folder: "backend" | "frontend", values: Record<string, string>) {
+    const path = join(project(), folder, ".env");
+    let text = readFileSync(path, "utf8");
+    for (const [name, value] of Object.entries(values)) {
+      text = text.replace(new RegExp(`^${name}=.*$`, "m"), `${name}=${value}`);
+    }
+    writeFileSync(path, text);
+  }
+
+  async function doctor() {
+    const ui = new FakeUi();
+    const code = await main(["doctor"], dependencies({ cwd: project(), ui }));
+    return {
+      code,
+      ui,
+      warnings: ui.lines.filter((line) => line.startsWith("warn:")),
+      errors: ui.lines.filter((line) => line.startsWith("error:")),
+    };
+  }
+
+  /** Todo relleno, con los proyectos que se digan. */
+  function fill(backend: string, web: string) {
+    setEnv("backend", {
+      FIREBASE_PROJECT_ID: backend,
+      FIREBASE_CLIENT_EMAIL: "c@p.iam",
+      FIREBASE_PRIVATE_KEY: "k",
+    });
+    setEnv("frontend", {
+      VITE_FIREBASE_API_KEY: "clave-reservada",
+      VITE_FIREBASE_AUTH_DOMAIN: "p.firebaseapp.com",
+      VITE_FIREBASE_PROJECT_ID: web,
+    });
+  }
+
+  beforeEach(async () => {
+    await create("--auth", "firebase", "--frontend", "react-vite");
+  });
+
+  it("recién creado avisa de las variables vacías de las dos carpetas, sin error", async () => {
+    const { code, warnings } = await doctor();
+
+    expect(code).toBe(0);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain("backend/.env");
+    expect(warnings[1]).toContain("frontend/.env");
+    for (const name of WEB_VARIABLES) expect(warnings[1]).toContain(name);
+  });
+
+  it("nombra solo las que faltan en la web; un espacio cuenta como vacía", async () => {
+    fill("uno", "uno");
+    setEnv("frontend", { VITE_FIREBASE_API_KEY: '" "' });
+
+    const { warnings } = await doctor();
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("VITE_FIREBASE_API_KEY");
+    expect(warnings[0]).not.toContain("VITE_FIREBASE_AUTH_DOMAIN");
+  });
+
+  it("con todo relleno y el mismo proyecto no avisa", async () => {
+    fill("uno", "uno");
+
+    expect((await doctor()).ui.has("Everything is in place.")).toBe(true);
+  });
+
+  it("avisa si la web y la API apuntan a proyectos distintos, sin imprimir valores", async () => {
+    fill("proyecto-api", "proyecto-web");
+
+    const { code, ui, warnings } = await doctor();
+
+    expect(code).toBe(0);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("VITE_FIREBASE_PROJECT_ID");
+    expect(warnings[0]).toContain("FIREBASE_PROJECT_ID in backend/.env");
+    for (const value of ["proyecto-api", "proyecto-web", "clave-reservada"]) {
+      expect(ui.has(value)).toBe(false);
+    }
+  });
+
+  it("con las credenciales del entorno compara el proyecto solo si la API lo declara", async () => {
+    fill("", "proyecto-web");
+    setEnv("backend", { FIREBASE_USE_DEFAULT_CREDENTIALS: "true" });
+    expect((await doctor()).warnings).toEqual([]);
+
+    setEnv("backend", { FIREBASE_PROJECT_ID: "otro" });
+    expect((await doctor()).warnings).toHaveLength(1);
+  });
+
+  it("frontend/.env.local manda sobre .env, como en Vite", async () => {
+    fill("uno", "otro");
+    appendFileSync(join(project(), "frontend/.env.local"), "VITE_FIREBASE_PROJECT_ID=uno\n");
+
+    expect((await doctor()).warnings).toEqual([]);
+  });
+
+  it("sin frontend/.env lo dice, como aviso", async () => {
+    fill("uno", "uno");
+    rmSync(join(project(), "frontend/.env"));
+
+    const { code, warnings } = await doctor();
+
+    expect(code).toBe(0);
+    expect(warnings).toEqual([expect.stringContaining("there is no frontend/.env")]);
+  });
+
+  it("es un error que la web no use el adaptador de Firebase", async () => {
+    fill("uno", "uno");
+    const path = join(project(), "frontend/src/features/auth/create-auth-provider.ts");
+    writeFileSync(path, readFileSync(path, "utf8").replaceAll("createFirebaseAuthProvider", "otro"));
+
+    const { code, errors } = await doctor();
+
+    expect(code).toBe(1);
+    expect(errors).toEqual([expect.stringContaining("frontend/src/features/auth")]);
+  });
+
+  it("un proyecto jwt con frontend no recibe nada de esto", async () => {
+    rmSync(project(), { recursive: true, force: true });
+    await create("--frontend", "react-vite");
+
+    expect((await doctor()).ui.lines.join("\n")).not.toMatch(/firebase/i);
   });
 });
