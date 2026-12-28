@@ -113,6 +113,29 @@ describe("next-mockup en el repositorio", () => {
     }
   });
 
+  it("PATCH /auth/me solo admite los datos propios: ni correo, ni estado, ni roles, en las cuatro arquitecturas", () => {
+    for (const [mockup, variant, path] of [
+      ["hex", "hexagonal", "modules/auth/presentation/schemas"],
+      ["ddd", "ddd", "contexts/identity/presentation/schemas"],
+      ["clean", "clean", "interface-adapters/schemas"],
+      ["mvc", "mvc", "schemas"],
+    ] as const) {
+      for (const base of [`${mockup}-mockup`, `cli/variants/firebase/${variant}/files`]) {
+        const file = `${base}/src/${path}/auth.schemas.ts`;
+        const text = read(file);
+        const start = text.indexOf("export const updateMeSchema = z\n  .object({\n");
+        expect(start, file).toBeGreaterThan(-1);
+        const code = text.slice(start, text.indexOf(";\n", start));
+        expect(
+          [...code.matchAll(/^ {4}(\S+?):/gm)].map(([, field]) => field),
+          file,
+        ).toEqual(["firstName", "lastName", "countryDefault", "mobilePhone", "locale"]);
+        // Estricto: un campo que no esté en la lista se rechaza.
+        expect(code, file).toContain("\n  })\n  .strict()\n");
+      }
+    }
+  });
+
   it("los ajustes que admite son los que la API puede declarar, en las cuatro arquitecturas", () => {
     const routes = read("next-mockup/src/server/api-routes.ts");
     const body = read("next-mockup/src/server/api-bodies.ts");
