@@ -210,17 +210,80 @@ describe("main", () => {
       false,
       false,
       false,
+      true,
     ]);
 
     const code = await main(["create"], dependencies({ cwd, prompter, runner: new FakeRunner() }));
 
     expect(code).toBe(0);
+    expect(prompter.asked.at(-1)).toBe("Generate this project?");
     expect(prompter.remaining).toBe(0);
     expect(
       JSON.parse(readFileSync(join(cwd, "shop-api", ".scaffold.json"), "utf8")).apps[0]
         .architecture,
     ).toBe("ddd");
     expect(existsSync(join(cwd, "shop-api", "Dockerfile"))).toBe(false);
+  });
+
+  describe("resumen antes de generar", () => {
+    const wizard = (last: boolean[]) =>
+      new ScriptedPrompter([
+        ...["shop", "monolith", "mvc", "node", "firebase", "react-vite", "npm"],
+        ...[["outbox"], false, false, false, ...last],
+      ]);
+
+    it("en el asistente enseña la combinación y pregunta; si se dice que no, no escribe nada", async () => {
+      const prompter = wizard([false]);
+      const ui = new FakeUi();
+      const runner = new FakeRunner();
+
+      const code = await main(["create"], dependencies({ cwd, prompter, ui, runner }));
+
+      expect(code).toBe(130);
+      expect(ui.lines.find((line) => line.startsWith("note:Your project:"))).toBe(
+        [
+          "note:Your project:Project         shop",
+          "Architecture    Simple layers (MVC)",
+          "Authentication  Firebase",
+          "Frontend        React + Vite (Firebase)",
+          "Patterns        Outbox",
+        ].join("\n"),
+      );
+      expect(prompter.asked.at(-1)).toBe("Generate this project?");
+      expect(readdirSync(cwd)).toEqual([]);
+      expect(runner.commands().filter((command) => !command.startsWith("docker"))).toEqual([]);
+    });
+
+    it.each([
+      ["none", "None (API only)"],
+      ["react-vite", "React + Vite (JWT)"],
+    ])("con -y y --frontend %s lo enseña sin preguntar", async (frontend, label) => {
+      const prompter = new ScriptedPrompter([]);
+      const ui = new FakeUi();
+      const flags = ["--frontend", frontend, "--no-install", "--no-git"];
+
+      const code = await main(
+        ["create", "shop", "-y", ...flags],
+        dependencies({ cwd, prompter, ui }),
+      );
+
+      expect(code).toBe(0);
+      expect(ui.has(`Frontend        ${label}`)).toBe(true);
+      expect(ui.has("Patterns  ")).toBe(false);
+      const summary = ui.lines.findIndex((line) => line.startsWith("note:Your project:"));
+      expect(summary).toBeLessThan(ui.lines.findIndex((line) => line.startsWith("task:")));
+      expect(prompter.asked).toEqual([]);
+    });
+
+    it("--dry-run en el asistente no pide confirmar: no va a escribir nada", async () => {
+      const prompter = wizard([]);
+
+      const code = await main(["create", "--dry-run"], dependencies({ cwd, prompter }));
+
+      expect(code).toBe(0);
+      expect(prompter.asked).not.toContain("Generate this project?");
+      expect(readdirSync(cwd)).toEqual([]);
+    });
   });
 
   it.each([

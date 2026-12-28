@@ -9,7 +9,7 @@ export interface SelectOption {
   hint?: string;
   /** Texto largo bajo el título; en la terminal sustituye a la pista que va al lado. */
   description?: string;
-  /** Se muestra, pero no se puede elegir (p. ej. un patrón que no encaja con la arquitectura). */
+  /** Se muestra, pero no se puede elegir (p. ej. algo que aún no existe o que no encaja con lo ya elegido). */
   disabled?: boolean;
 }
 
@@ -56,6 +56,10 @@ async function selectWithDescriptions(
       }
       const lines = options.flatMap((option, index) => {
         const active = index === this.cursor;
+        // El cursor se salta las deshabilitadas: se ven, pero atenuadas.
+        if (option.disabled === true) {
+          return [`${bar}  ${styleText("dim", `○ ${title(option)}`)}`, bar];
+        }
         const mark = active ? styleText("green", "●") : styleText("dim", "○");
         const body = (option.description ?? "")
           .split("\n")
@@ -143,6 +147,7 @@ export const clackPrompter: Prompter = {
           value: option.value,
           label: option.label,
           ...(option.hint === undefined ? {} : { hint: option.hint }),
+          ...(option.disabled === true ? { disabled: true } : {}),
         })),
         initialValue: initial,
       }),

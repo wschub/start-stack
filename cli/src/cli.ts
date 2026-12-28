@@ -24,6 +24,7 @@ import { applyFrontendVariant, applyVariant } from "./variants/layer.ts";
 import { ARCHITECTURE_INFO, ARCHITECTURES, STEPS } from "./registry.ts";
 import { isDockerAvailable, type Runner } from "./runner.ts";
 import { readTemplate, type Tree } from "./template.ts";
+import { projectSummary } from "./summary.ts";
 import type { Prompter, Ui } from "./ui.ts";
 import { collectOptions, type Flags } from "./wizard.ts";
 
@@ -61,7 +62,8 @@ Usage
 Options
   --architecture <hexagonal|ddd|clean|mvc>   architecture of the project (default: hexagonal)
   --auth <jwt|firebase>                  authentication (default: jwt)
-  --frontend <none|react-vite>           add a React + Vite app next to the API (backend/ + frontend/)
+  --frontend <none|react-vite>           add a React + Vite app next to the API (backend/ + frontend/),
+                                         ready for the --auth you choose
   --type, --language, --package-manager  other choices; only the default is supported for now
   --pattern <name>                       add a pattern (repeatable):
 ${PATTERN_HELP}
@@ -69,7 +71,8 @@ ${PATTERN_HELP}
   --no-git                               do not initialise a git repository
   --no-install                           do not install dependencies
   --no-database                          do not start Postgres or create the super administrator
-  -y, --yes                              no questions: use the defaults for what is not given
+  -y, --yes                              no questions: show the summary and use the defaults for
+                                         what is not given
   --dry-run                              list what would be created and write nothing
   -h, --help                             show this help
   -v, --version                          show the version
@@ -214,6 +217,16 @@ async function create(
   });
 
   const dir = targetDirectory(deps.cwd, options.name);
+  deps.ui.note(projectSummary(options), "Your project");
+  // Solo en el asistente: con --yes no se pregunta nada, y --dry-run no escribe.
+  if (!yes && !dryRun) {
+    const proceed = await deps.prompter.confirm({
+      message: "Generate this project?",
+      initial: true,
+    });
+    if (!proceed) throw new CancelError();
+  }
+
   const info = ARCHITECTURE_INFO[options.architecture];
   let template: Tree = (deps.readTemplate ?? readTemplate)(options.architecture);
   // La variante de autenticación va antes que los patrones: estos se insertan sobre sus archivos.

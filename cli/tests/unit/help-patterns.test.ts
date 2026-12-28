@@ -16,6 +16,8 @@ describe("la ayuda describe --auth y --frontend", () => {
     expect(options).toContain("--auth <jwt|firebase>");
     expect(options).toContain("--frontend <none|react-vite>");
     expect(options).not.toMatch(/backend only|not available/);
+    expect(options).toContain("ready for the --auth you choose");
+    expect(options).not.toMatch(/next\.?js/i);
   });
 });
 
