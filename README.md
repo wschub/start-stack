@@ -64,6 +64,7 @@ The full reference is in [`cli/README.md`](cli/README.md).
 | `clean-mockup/`       | reference project, Clean Architecture                      |
 | `mvc-mockup/`         | reference project, simple layers (MVC)                     |
 | `front-mockup/`       | reference frontend, React + Vite (`--frontend react-vite`) |
+| `next-mockup/`        | frontend with Next.js and Firebase, in development         |
 
 The reference projects are complete, tested applications. The CLI generates from them, and a "golden"
 test checks that what it generates matches them.

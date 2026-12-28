@@ -14,6 +14,7 @@ genera y el frontend de referencia. English: [CONTRIBUTING.md](CONTRIBUTING.md).
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `hex-mockup/`, `ddd-mockup/`, `clean-mockup/`, `mvc-mockup/` | Backends de referencia, uno por arquitectura. **Son las plantillas que copia el CLI.**                                  |
 | `front-mockup/`                                              | Frontend de referencia (React + Vite)                                                                                   |
+| `next-mockup/`                                               | Frontend de referencia (Next.js + Firebase). En desarrollo: el CLI todavía no lo genera                                 |
 | `cli/`                                                       | El comando `start-stack`. `cli/variants/firebase/<arq>/` guarda la variante Firebase como una _capa_ sobre cada backend |
 | `create-start-stack/`                                        | Envoltorio de `npm create start-stack`                                                                                  |
 
@@ -25,7 +26,7 @@ de comportamiento suele tener que hacerse en **las cuatro arquitecturas** (y en 
 Cada carpeta es un proyecto npm propio:
 
 ```bash
-cd hex-mockup            # o ddd-mockup, clean-mockup, mvc-mockup, front-mockup, cli
+cd hex-mockup            # o ddd-mockup, clean-mockup, mvc-mockup, front-mockup, next-mockup, cli
 npm ci
 npm run verify           # lint + formato + tipos + pruebas (+ compilación en el frontend)
 ```
@@ -56,7 +57,10 @@ de `cli/` (su `prepack` copia las plantillas). La guía de uso está en [docs/es
 - **Las pruebas e2e** (`cd cli && npx vitest run --project e2e --no-file-parallelism`) tardan mucho y ocupan
   mucho disco. En un pull request solo corren si lleva la etiqueta `e2e`.
   `tests/e2e/browser.test.ts` abre la web y la API en el Chrome instalado, siempre en puertos libres, y corre en su
-  propio trabajo (`e2e · navegador`), que no forma parte de `e2e-result`.
+  propio trabajo (`e2e · navegador`), que no forma parte de `e2e-result`. Lo mismo hace `browser-next.test.ts` con
+  `next-mockup` (`e2e · navegador Next.js`).
+- **Lo común de los dos frontends se copia.** Cambia el original en `front-mockup/` y ejecuta
+  `node tools/shared-front.mjs`; la lista está en `tools/shared-front.json`.
 
 ## Ejecución semanal
 
@@ -65,11 +69,11 @@ Sirve para ver lo que se rompe sin que nadie cambie el código: pruebas que cadu
 dependencias, versiones nuevas fuera del repositorio. Añade la integración con el reloj +1 año y un informe de
 dependencias de desarrollo en el resumen de la ejecución (informa, no falla).
 
-Los lockfiles de las variantes del CLI (`cli/variants/*/*/files`, que llevan `firebase-admin` y lo que trae) los
-audita su propio trabajo de `verify` con `node tools/audit-variants.mjs` (producción, falla con una alta; no
-instala nada). Lo dispara cualquier cambio en `cli/variants/` y también la ejecución semanal. El CI de un proyecto
-generado repite esa auditoría: un lock vulnerable en una variante pone en rojo todos los proyectos nuevos en su
-primer push.
+Los lockfiles de las variantes del CLI (`cli/variants/*/*/files`, que llevan `firebase-admin` y lo que trae) y
+el de `next-mockup` los audita su propio trabajo de `verify` con `node tools/audit-variants.mjs` (producción,
+falla con una alta; no instala nada). Lo dispara cualquier cambio en `cli/variants/` o `next-mockup/` y también
+la ejecución semanal. El CI de un proyecto generado repite esa auditoría: un lock vulnerable en una variante
+pone en rojo todos los proyectos nuevos en su primer push.
 
 Si algo falla en `main`, se abre una incidencia por workflow; mientras siga abierta, los fallos siguientes se
 añaden como comentarios. Ciérrala al arreglarlo.

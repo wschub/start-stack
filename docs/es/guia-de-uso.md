@@ -270,6 +270,16 @@ cifras serán otras: mídelas ahí.
 >
 > Para probarla con tu proyecto: [prueba manual, sección 6](prueba-firebase.md#6-cookie-de-sesión).
 
+**Con Next.js** (`next-mockup/`, todavía en desarrollo: el CLI no lo genera) ten en cuenta:
+
+- **Latencia y cuotas:** cada petición con cookie es una consulta a Firebase. Una página que pide varios datos hace varias: la
+  de inicio, hasta cinco, y tarda unos 300 ms con las cifras de arriba. Con mucho tráfico, revisa las
+  [cuotas de Firebase Authentication](https://firebase.google.com/docs/auth/limits).
+- **Varios proyectos en `localhost`:** las cookies no distinguen puertos y todas se llaman `__session`, así que entrar en un
+  proyecto cierra la sesión del otro. Usa una ventana privada o un nombre distinto para cada uno, como `a.localhost`.
+- **Firmas falsificadas:** el emulador de Firebase emite cookies sin firmar. Que una firma falsa se rechace solo se comprueba
+  contra un Firebase real, con la prueba manual.
+
 El `README.md` del proyecto generado trae las rutas, los errores y el detalle.
 
 #### `FIREBASE_CHECK_REVOKED`: qué cubre cada valor
