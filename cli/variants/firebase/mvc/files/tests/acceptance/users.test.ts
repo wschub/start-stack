@@ -1,3 +1,4 @@
+import pino, { type Logger } from "pino";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.ts";
@@ -9,7 +10,7 @@ import { User } from "../../src/data/models/user.entity.ts";
 
 const MISSING = "00000000-0000-4000-8000-00000000dead";
 
-async function build() {
+async function build(logger?: Logger) {
   const w = wire();
   const users = w.users;
   const roles = w.roles;
@@ -34,7 +35,7 @@ async function build() {
 
   const root = await userWith("root@example.com", "SUPER_ADMIN");
   return {
-    app: createApp({ routers: [w.usersRouter()] }),
+    app: createApp({ logger, routers: [w.usersRouter()] }),
     users,
     roles,
     identity: w.identity as FakeIdentityProvider,
@@ -191,6 +192,21 @@ describe("POST /users", () => {
     });
     const listed = await request(app).get("/users?q=nuevo").set("Authorization", root.auth);
     expect(listed.body.data[0].roles).toEqual(["Soporte"]);
+  });
+
+  it("el enlace de reseteo no llega al log de peticiones", async () => {
+    const lines: string[] = [];
+    const logger = pino({ level: "trace" }, { write: (line: string) => void lines.push(line) });
+    const { app, root } = await build(logger);
+
+    const res = await request(app).post("/users").set("Authorization", root.auth).send(body);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(res.body.passwordResetLink).toBeTruthy();
+    const log = lines.join("");
+    expect(log).toContain('"url":"/users"');
+    expect(log).not.toContain(res.body.passwordResetLink);
+    expect(log).not.toMatch(/passwordResetLink|oobCode/);
   });
 
   it("quien no es superadministrador crea el usuario pero no recibe el enlace", async () => {

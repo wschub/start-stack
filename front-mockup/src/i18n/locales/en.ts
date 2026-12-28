@@ -164,7 +164,7 @@ export const en = {
     created: {
       title: "User created",
       withLink:
-        "Send this link to {{email}} through a private channel: whoever opens it can choose the account's password. It will not be shown again.",
+        'Send this link to {{email}} through a private channel: whoever opens it can choose the account\'s password. It will not be shown again and it expires: if it stops working, they can request another with "{{forgot}}".',
       withoutLink:
         'To sign in for the first time, {{email}} must choose a password with "{{forgot}}" on the sign-in screen.',
       link: "Link to choose the password",
