@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { IssueSession } from "../../../../src/modules/auth/application/use-cases/issue-session.use-case.ts";
 import { RequestPasswordReset } from "../../../../src/modules/auth/application/use-cases/request-password-reset.use-case.ts";
 import { ResetPassword } from "../../../../src/modules/auth/application/use-cases/reset-password.use-case.ts";
+import { hashResetCode } from "../../../../src/modules/auth/domain/services/password-reset-secret.ts";
 import { User } from "../../../../src/modules/users/domain/entities/user.entity.ts";
 import { AppError } from "../../../../src/shared/errors/app-error.ts";
 import { FakePasswordHasher, InMemoryUserRepository } from "../../../helpers/fakes.ts";
@@ -95,7 +96,9 @@ describe("recuperación de contraseña", () => {
       expect(message.method).toBe("code");
       expect(message.secret).toMatch(/^\d{6}$/);
       expect(message.expiresAt).toEqual(new Date("2026-11-15T10:10:00Z"));
-      expect(JSON.stringify(resets.all())).not.toContain(message.secret);
+      const stored = resets.all()[0];
+      expect(stored?.secretHash).toBe(hashResetCode(stored!.id, message.secret));
+      expect(Object.values(stored!)).not.toContain(message.secret);
     });
 
     it("no hace nada si el correo no existe, sin lanzar error", async () => {
