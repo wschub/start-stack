@@ -10,8 +10,8 @@ import {
 
 class SdkError extends Error {
   readonly code: string;
-  constructor(code: string) {
-    super(code);
+  constructor(code: string, message = code) {
+    super(message);
     this.code = code;
   }
 }
@@ -53,6 +53,9 @@ const provider = (auth: object, options: { checkRevoked?: boolean } = {}) =>
     checkRevoked: options.checkRevoked ?? false,
   });
 
+/** Un token bien formado: su cabecera y su contenido son `{}`. */
+const READABLE = "e30.e30.firma";
+
 describe("FirebaseIdentityProvider", () => {
   describe("verifyIdToken", () => {
     it("devuelve uid, email, proveedor y nombre del token", async () => {
@@ -90,10 +93,10 @@ describe("FirebaseIdentityProvider", () => {
 
     it.each([
       ["auth/id-token-expired", "token-expired"],
-      ["auth/argument-error", "token-malformed"],
       ["auth/invalid-id-token", "token-invalid"],
       ["auth/id-token-revoked", "token-invalid"],
       ["auth/user-disabled", "token-invalid"],
+      ["auth/user-not-found", "token-invalid"],
     ])("traduce %s a %s", async (code, reason) => {
       const { auth } = fakeAuth({
         verifyIdToken: async () => {
@@ -107,6 +110,26 @@ describe("FirebaseIdentityProvider", () => {
 
       expect(error).toBeInstanceOf(IdentityProviderError);
       expect((error as IdentityProviderError).reason).toBe(reason);
+    });
+
+    // El SDK usa este código para un token mal formado y para un fallo al pedir los certificados de Google.
+    it.each([
+      ["Decoding Firebase ID token failed.", true],
+      ["Firebase ID token has invalid signature.", true],
+      ["Error while making request: connect ECONNREFUSED", false],
+      ["Error fetching public keys for Google certs: 503", false],
+    ])("auth/argument-error con «%s»: ¿culpa del token? %s", async (message, malformed) => {
+      const { auth } = fakeAuth({
+        verifyIdToken: async () => {
+          throw new SdkError("auth/argument-error", message);
+        },
+      });
+
+      const error = await provider(auth)
+        .verifyIdToken("t")
+        .catch((caught: unknown) => caught);
+
+      expect(error instanceof IdentityProviderError).toBe(malformed);
     });
 
     it.each(["auth/internal-error", "app/network-error"])(
@@ -134,7 +157,7 @@ describe("FirebaseIdentityProvider", () => {
         },
       });
 
-      await expect(provider(auth).verifyIdToken("t")).rejects.not.toBeInstanceOf(
+      await expect(provider(auth).verifyIdToken(READABLE)).rejects.not.toBeInstanceOf(
         IdentityProviderError,
       );
     });

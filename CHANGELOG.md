@@ -28,6 +28,14 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 
 ### Fixed
 
+- In projects generated with Firebase, in the four architectures:
+  - A token shaped like a JWT but cut short gets a `401` instead of a `500`, both as a Bearer token and as a session cookie.
+  - If Google's public keys cannot be downloaded, a Bearer request gets a `500` instead of a `401` that blamed the token.
+  - With `FIREBASE_CHECK_REVOKED=true`, the token of an account deleted in Firebase gets a `401` instead of a `500`.
+
+  Projects already generated keep the old code: copy `translateTokenError`, its helpers and its callers in
+  `firebase-identity-provider.ts` from a new project.
+
 - Without an interactive terminal (CI, a pipe, a script) a command that needs an answer ends with exit code 1 and tells
   you to add `-y`. It used to wait forever or stop with a Node.js trace.
 - In generated projects, the tests that start the API can no longer reach another program that uses the same port. The

@@ -155,7 +155,7 @@ export class FirebaseIdentityProvider implements IdentityProvider {
     try {
       return toIdentity(await this.auth().verifyIdToken(token, this.checkRevoked));
     } catch (error) {
-      throw translateTokenError(error);
+      throw translateTokenError(error, token);
     }
   }
 
@@ -164,7 +164,7 @@ export class FirebaseIdentityProvider implements IdentityProvider {
       const decoded = await this.auth().verifyIdToken(idToken, true);
       return { ...toIdentity(decoded), signedInAt: new Date(decoded.auth_time * 1000) };
     } catch (error) {
-      throw translateSessionError(error);
+      throw translateTokenError(error, idToken);
     }
   }
 
@@ -172,7 +172,7 @@ export class FirebaseIdentityProvider implements IdentityProvider {
     try {
       return await this.auth().createSessionCookie(idToken, { expiresIn: ttlSeconds * 1000 });
     } catch (error) {
-      throw translateSessionError(error);
+      throw translateTokenError(error, idToken);
     }
   }
 
@@ -180,7 +180,7 @@ export class FirebaseIdentityProvider implements IdentityProvider {
     try {
       return toIdentity(await this.auth().verifySessionCookie(cookie, true));
     } catch (error) {
-      throw translateSessionError(error);
+      throw translateTokenError(error, cookie);
     }
   }
 
@@ -246,43 +246,52 @@ function toIdentity(decoded: DecodedIdToken): VerifiedIdentity {
   };
 }
 
-/** Códigos del SDK que significan "el token no sirve"; el resto es un fallo de infraestructura. */
-function translateTokenError(error: unknown): unknown {
+/**
+ * Los fallos del SDK que significan "este token (o cookie) no sirve"; una cuenta borrada es uno de ellos. Cualquier otro
+ * es un fallo de infraestructura y sale tal cual: tomarlo por un token inválido cerraría sesiones buenas.
+ */
+function translateTokenError(error: unknown, token: string): unknown {
   switch (codeOf(error)) {
     case "auth/id-token-expired":
+    case "auth/session-cookie-expired":
       return new IdentityProviderError("token-expired", { cause: error });
-    case "auth/argument-error":
-      return new IdentityProviderError("token-malformed", { cause: error });
     case "auth/invalid-id-token":
     case "auth/id-token-revoked":
+    case "auth/session-cookie-revoked":
     case "auth/user-disabled":
+    case "auth/user-not-found":
       return new IdentityProviderError("token-invalid", { cause: error });
+    case "auth/argument-error":
+      return isAboutTheToken(error)
+        ? new IdentityProviderError("token-malformed", { cause: error })
+        : error;
+    case undefined:
+      // Con un token cortado, el SDK deja escapar el error de JSON.parse, sin código propio.
+      // No se guarda como causa: su mensaje cita un trozo del contenido del token.
+      return isReadable(token) ? error : new IdentityProviderError("token-malformed");
     default:
       return error;
   }
 }
 
-/**
- * Lo mismo para la cookie de sesión y su creación, con sus propios códigos. Una cuenta borrada es una sesión que ya
- * no sirve. El SDK usa `argument-error` también cuando no logra descargar los certificados de Google: eso es un
- * fallo de infraestructura, y tratarlo como una cookie inválida cerraría sesiones buenas. Los distingue el mensaje.
- */
-function translateSessionError(error: unknown): unknown {
-  switch (codeOf(error)) {
-    case "auth/session-cookie-expired":
-      return new IdentityProviderError("token-expired", { cause: error });
-    case "auth/session-cookie-revoked":
-    case "auth/user-not-found":
-      return new IdentityProviderError("token-invalid", { cause: error });
-    case "auth/argument-error":
-      return isAboutTheToken(error) ? translateTokenError(error) : error;
-    default:
-      return translateTokenError(error);
-  }
-}
-
+/** El SDK usa `argument-error` también cuando no logra descargar los certificados de Google: solo cambia el mensaje. */
 function isAboutTheToken(error: unknown): boolean {
   return (
     error instanceof Error && /Firebase (session cookie|ID token)|verify\w+\(\)/.test(error.message)
   );
+}
+
+/** Si la cabecera y el contenido de un JWT son objetos JSON. No dice nada de su firma. */
+function isReadable(token: string): boolean {
+  const parts = token.split(".");
+  return parts.length === 3 && parts.slice(0, 2).every(isJsonObject);
+}
+
+function isJsonObject(part: string): boolean {
+  try {
+    const value: unknown = JSON.parse(Buffer.from(part, "base64url").toString());
+    return typeof value === "object" && value !== null;
+  } catch {
+    return false;
+  }
 }
