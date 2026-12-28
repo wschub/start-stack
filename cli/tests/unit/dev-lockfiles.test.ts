@@ -16,6 +16,10 @@ const lockfiles = ARCHITECTURES.flatMap((architecture) => [
   `cli/variants/firebase/${architecture}/files/package-lock.json`,
 ]);
 
+interface Manifest {
+  overrides?: Record<string, string | Record<string, string>>;
+}
+
 const read = (path: string): Lock =>
   (JSON.parse(readFileSync(new URL(path, REPOSITORY), "utf8")) as { packages: Lock }).packages;
 
@@ -26,6 +30,12 @@ function vulnerable(version: string): boolean {
   const [major, minor, patch] = parts(version);
   if (major < 7) return false;
   return major < 11 || (major === 11 && minor === 0 && patch < 8);
+}
+
+/** GHSA-f763-mv98-7rv9: `mysql2` se corrige en la 3.25.0. Lo pide `prisma`, con la versión exacta. */
+function mysql2Fixed(version: string): boolean {
+  const [major, minor] = parts(version.replace(/^[\^~]/, ""));
+  return major > 3 || (major === 3 && minor >= 25);
 }
 
 /** La copia que Node resolvería desde `from`: la más cercana subiendo por node_modules. */
@@ -61,5 +71,27 @@ describe.each(lockfiles)("dependencias bloqueadas en %s", (path) => {
     });
 
     expect(mismatched).toEqual([]);
+  });
+
+  it("no instala ningún mysql2 con el aviso de seguridad", () => {
+    const found = named("mysql2").map(([, entry]) => entry.version);
+
+    expect(found.filter((version) => !mysql2Fixed(version))).toEqual([]);
+  });
+
+  // El override sobra en cuanto Prisma pida una versión corregida: esta prueba falla entonces para que se retire.
+  it("lleva el override de mysql2 solo mientras Prisma pida una versión vulnerable", () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL(path.replace("package-lock.json", "package.json"), REPOSITORY), "utf8"),
+    ) as Manifest;
+    const requested = lock["node_modules/prisma"]?.dependencies?.mysql2;
+    const needed = requested !== undefined && !mysql2Fixed(requested);
+
+    expect(
+      manifest.overrides?.prisma,
+      needed
+        ? `prisma pide mysql2 ${requested}: hace falta el override`
+        : "prisma ya no pide un mysql2 vulnerable: retira el override (docs/es/mantenimiento.md)",
+    ).toEqual(needed ? { mysql2: "^3.25.0" } : undefined);
   });
 });
