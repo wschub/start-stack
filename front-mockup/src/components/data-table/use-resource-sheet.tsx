@@ -131,7 +131,13 @@ export function useResourceSheet<Row, Values extends FieldValues>(
     ),
     children: (
       <Form {...form}>
-        <form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        <form
+          id={FORM_ID}
+          method="post"
+          onSubmit={submit}
+          className="flex flex-col gap-4"
+          noValidate
+        >
           {formError ? (
             <p role="alert" className="text-destructive text-sm">
               {formError}

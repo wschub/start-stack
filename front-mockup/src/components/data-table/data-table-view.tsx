@@ -7,7 +7,7 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronsUpDown, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,14 +31,23 @@ const SELECT = "__select__";
 const ACTIONS = "__actions__";
 const SKELETON_ROWS = 5;
 
-function readVisibility(key: string): VisibilityState {
+function readStored(key: string): string | null {
   try {
-    const raw = localStorage.getItem(key);
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function parseVisibility(raw: string | null): VisibilityState {
+  try {
     return raw ? (JSON.parse(raw) as VisibilityState) : {};
   } catch {
     return {};
   }
 }
+
+const noSubscription = () => () => {};
 
 function SortHeader({
   label,
@@ -121,15 +130,23 @@ export function DataTableView<Row>({
 }: DataTableViewProps<Row>) {
   const { t } = useTranslation();
   const visibilityKey = `table:${tableId}:columns`;
-  const [visibility, setVisibility] = useState<VisibilityState>(() => {
+  // Si la primera versión la pintó un servidor, que no conoce la elección, se parte de la suya y se corrige después.
+  const stored = useSyncExternalStore(
+    noSubscription,
+    () => readStored(visibilityKey),
+    () => null,
+  );
+  const [chosen, setChosen] = useState<VisibilityState | null>(null);
+  const visibility = useMemo<VisibilityState>(() => {
+    if (chosen) return chosen;
     // Las columnas «ocultas por defecto» parten ocultas; lo que la persona ya eligió manda.
     const defaults = Object.fromEntries(
       columns.flatMap((column) =>
         column.meta?.defaultHidden && column.id ? [[column.id, false] as const] : [],
       ),
     );
-    return { ...defaults, ...readVisibility(visibilityKey) };
-  });
+    return { ...defaults, ...parseVisibility(stored) };
+  }, [chosen, columns, stored]);
   const [selection, setSelection] = useState<RowSelectionState>({});
 
   // La selección vale para la página que se ve: cambiar de página, orden o filtro la vacía.
@@ -202,15 +219,13 @@ export function DataTableView<Row>({
     },
     onRowSelectionChange: setSelection,
     onColumnVisibilityChange: (updater) => {
-      setVisibility((current) => {
-        const next = typeof updater === "function" ? updater(current) : updater;
-        try {
-          localStorage.setItem(visibilityKey, JSON.stringify(next));
-        } catch {
-          // Sin almacenamiento (modo privado): la elección dura lo que dure la página.
-        }
-        return next;
-      });
+      const next = typeof updater === "function" ? updater(visibility) : updater;
+      try {
+        localStorage.setItem(visibilityKey, JSON.stringify(next));
+      } catch {
+        // Sin almacenamiento (modo privado): la elección dura lo que dure la página.
+      }
+      setChosen(next);
     },
   });
 

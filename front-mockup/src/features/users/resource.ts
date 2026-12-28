@@ -1,4 +1,4 @@
-import { defineResource } from "@/components/data-table";
+import { defineResource } from "@/components/data-table/resource";
 
 /** Lo que admite `GET /users` (docs/list-contract.md): orden, filtros y `q`. */
 export const usersResource = defineResource({
