@@ -1,8 +1,9 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import pino from "pino";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app.ts";
+import { httpLogger } from "../../src/shared/http/http-logger.ts";
 import { createRateLimiter } from "../../src/shared/http/rate-limit.ts";
 
 const SECRET = "secreto-de-prueba-0123456789-abcdefghijklmnop";
@@ -14,6 +15,12 @@ function build(options: { proxySecret?: string; trustProxy?: number } = {}) {
   const router = Router();
   router.get("/__test/ip", (req, res) => {
     res.json({ ip: req.ip });
+  });
+  router.get("/__test/error", () => {
+    throw new Error("fallo inesperado");
+  });
+  router.get("/__test/error-con-cabeceras", (req) => {
+    throw Object.assign(new Error("fallo inesperado"), { headers: req.headers });
   });
   router.post(
     "/__test/intento",
@@ -72,7 +79,14 @@ describe("la IP que reenvía el servidor del frontend", () => {
   it("con el secreto pero sin una IP válida, se queda con la del socket", async () => {
     const { ipSeen } = build({ proxySecret: SECRET });
 
-    for (const ip of ["", "no-es-una-ip", "203.0.113.7, 10.0.0.1", "203.0.113.7:80"]) {
+    for (const ip of [
+      "",
+      "no-es-una-ip",
+      "999.1.1.1",
+      "2001:db8::zz",
+      "203.0.113.7, 10.0.0.1",
+      "203.0.113.7:80",
+    ]) {
       expect(await ipSeen({ "X-Proxy-Secret": SECRET, "X-Client-IP": ip })).toMatch(LOCAL);
     }
   });
@@ -108,12 +122,34 @@ describe("la IP que reenvía el servidor del frontend", () => {
     ).toEqual([204, 204, 429]);
   });
 
-  it("el secreto no queda en el log", async () => {
-    const { ipSeen, lines } = build({ proxySecret: SECRET });
+  describe("el secreto no queda en el log", () => {
+    const headers = { "X-Proxy-Secret": SECRET, "X-Client-IP": "203.0.113.7" };
 
-    await ipSeen({ "X-Proxy-Secret": SECRET, "X-Client-IP": "203.0.113.7" });
-    await vi.waitFor(() => expect(lines.join("")).toContain("/__test/ip"));
+    it.each([
+      ["de una petición", "/__test/ip", 200, "request completed"],
+      ["de un error 500", "/__test/error", 500, "unhandled error"],
+      ["de un error que lleva las cabeceras", "/__test/error-con-cabeceras", 500, "x-client-ip"],
+    ])("%s, tenga o no la API un secreto", async (_name, path, status, expected) => {
+      for (const options of [{ proxySecret: SECRET }, {}]) {
+        const { app, lines } = build(options);
 
-    expect(lines.join("")).not.toContain(SECRET);
+        expect((await request(app).get(path).set(headers)).status).toBe(status);
+        await vi.waitFor(() => expect(lines.join("")).toMatch(/request (completed|errored)/));
+
+        expect(lines.join("")).toContain(expected);
+        expect(lines.join("")).not.toContain(SECRET);
+      }
+    });
+
+    it("aunque la cabecera llegara al log, sale tapada", async () => {
+      const lines: string[] = [];
+      const logger = pino({}, { write: (line: string) => void lines.push(line) });
+      const app = express().use(httpLogger(logger), (_req, res) => void res.status(204).end());
+
+      await request(app).get("/").set(headers);
+      await vi.waitFor(() => expect(lines.join("")).toContain("[redacted]"));
+
+      expect(lines.join("")).not.toContain(SECRET);
+    });
   });
 });

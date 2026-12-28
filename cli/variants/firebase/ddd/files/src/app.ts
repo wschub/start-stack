@@ -25,7 +25,8 @@ export function createApp(deps: AppDependencies = {}) {
   app.disable("x-powered-by");
   app.disable("etag");
   if (deps.trustProxy) app.set("trust proxy", deps.trustProxy);
-  if (deps.proxySecret) app.use(forwardedClientIp(deps.proxySecret));
+  // Antes que el log: borra el secreto de la petición.
+  app.use(forwardedClientIp(deps.proxySecret));
   app.use(httpLogger(deps.logger ?? pino({ level: "silent" })));
   app.use(
     helmet({
