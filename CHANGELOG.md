@@ -13,6 +13,9 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
   Signing out in one browser does not cancel a stolen copy: `/auth/logout-all` does. That check adds a call to Firebase to
   each request (about 150 ms from a local network). Tested once against a real Firebase, with the hexagonal architecture
   only ([what was tested and what was not](docs/en/usage-guide.md#session-cookie)).
+- The API can learn each person's real IP through a frontend that has its own server, with a shared secret (`PROXY_SECRET`,
+  empty by default). Without the right secret the forwarded IP is ignored. It prepares the Next.js frontend and changes nothing
+  for existing setups ([details](docs/en/usage-guide.md#proxy_secret)).
 - With a frontend, `doctor` warns when `VITE_API_URL` points to a port that is not the API's, or when `CORS_ORIGINS` does
   not allow the web app's origin. It compares the project's `.env` files and does not fail.
 
