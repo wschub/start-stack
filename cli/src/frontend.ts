@@ -15,6 +15,8 @@ export interface FrontendInfo {
   folder: string;
   /** Puerto del servidor de desarrollo; es también el origen que el backend admite por CORS. */
   port: number;
+  /** Tiene servidor propio (Next.js): con Firebase, la API nace admitiendo también la cookie de sesión. */
+  sessionCookie?: boolean;
 }
 
 export const FRONTEND_INFO: Record<Exclude<Frontend, "none">, FrontendInfo> = {
@@ -365,6 +367,23 @@ ${session}
 `;
 }
 
+/** El `.env` del backend, ajustado a su frontend: su origen de desarrollo y, si la usa, la cookie de sesión. */
+export function backendEnvFor(
+  text: string,
+  info: FrontendInfo,
+  auth: ProjectOptions["auth"],
+): string {
+  const values: Record<string, string> = {
+    CORS_ORIGINS: `http://localhost:${info.port}`,
+    ...(info.sessionCookie && auth === "firebase" ? { SESSION_COOKIE_ENABLED: "true" } : {}),
+  };
+  return Object.entries(values).reduce((env, [name, value]) => {
+    const line = new RegExp(`^${name}=.*$`, "m");
+    if (!line.test(env)) throw new UserError(`The template changed: .env has no ${name}.`);
+    return env.replace(line, `${name}=${value}`);
+  }, text);
+}
+
 /**
  * Junta el backend (ya renderizado como proyecto plano) y el frontend en un solo repositorio: cada uno en su
  * carpeta; en la raíz, el manifiesto, los hooks, la CI, Dependabot y el compose. Función pura sobre árboles.
@@ -397,12 +416,8 @@ export function composeMonorepo(
       text.replace(/"prepare": "[^"]*"/, '"prepare": "cd .. && husky || true"'),
     );
   }
-  // El CORS del backend admite el origen del servidor de desarrollo del frontend.
-  const origin = `http://localhost:${info.port}`;
   for (const file of [".env.example", ".env"]) {
-    edit(out, `${BACKEND_FOLDER}/${file}`, (text) =>
-      text.replace(/^CORS_ORIGINS=.*$/m, `CORS_ORIGINS=${origin}`),
-    );
+    edit(out, `${BACKEND_FOLDER}/${file}`, (text) => backendEnvFor(text, info, options.auth));
   }
 
   for (const hook of [".husky/pre-commit", ".husky/pre-push"]) {
