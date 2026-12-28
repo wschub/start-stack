@@ -27,6 +27,17 @@ export interface AuthServiceDeps {
   access: (userPublicId: string) => Promise<UserAccess>;
   /** Exige el correo verificado para registrarse. */
   requireEmailVerified?: boolean;
+  /** Cuánto dura la cookie de sesión. */
+  sessionTtlSeconds?: number;
+  now?: () => Date;
+}
+
+/** Más tarde, un ID token robado ya no sirve para abrir una sesión de días. */
+export const RECENT_SIGN_IN_MS = 5 * 60_000;
+
+export interface NewSession {
+  cookie: string;
+  expiresAt: Date;
 }
 
 export interface RegisterInput {
@@ -67,28 +78,40 @@ const TOKEN_CODES: Partial<Record<IdentityErrorReason, string>> = {
   "token-invalid": "INVALID_TOKEN",
 };
 
+const SESSION_CODES: typeof TOKEN_CODES = { "token-expired": "SESSION_EXPIRED" };
+
+/**
+ * Lo que el proveedor rechaza es un 401. Cualquier otro fallo (red, credenciales, base de datos) sube tal cual y
+ * responde 500: no es culpa de quien llama.
+ */
+function rejected(error: unknown, codes: typeof TOKEN_CODES, fallback: string): unknown {
+  if (!(error instanceof IdentityProviderError)) return error;
+  return new AppError("unauthenticated", { code: codes[error.reason] ?? fallback, cause: error });
+}
+
 /**
  * Identidad y arranque: quién es quien llama (el proveedor verifica el token; la base decide si existe y
  * está activo), el registro, el alta por un administrador y el primer superadministrador. Los permisos no
  * viajan en el token: se consultan en la base en cada petición.
  */
 export function createAuthService(deps: AuthServiceDeps) {
-  /**
-   * Un token que el proveedor rechaza es un 401. Cualquier otro fallo (red, credenciales, base de datos)
-   * sube tal cual y responde 500: no es culpa de quien llama.
-   */
+  const now = deps.now ?? (() => new Date());
+  const sessionTtlSeconds = deps.sessionTtlSeconds ?? 432_000;
+
   async function verifyToken(token: string): Promise<VerifiedIdentity> {
     try {
       return await deps.identity.verifyIdToken(token);
     } catch (error) {
-      if (error instanceof IdentityProviderError) {
-        throw new AppError("unauthenticated", {
-          code: TOKEN_CODES[error.reason] ?? "INVALID_TOKEN",
-          cause: error,
-        });
-      }
-      throw error;
+      throw rejected(error, TOKEN_CODES, "INVALID_TOKEN");
     }
+  }
+
+  /** El usuario local de una identidad ya verificada. Uno inactivo deja de entrar enseguida. */
+  async function activeUser(uid: string): Promise<User> {
+    const user = await deps.users.findByFirebaseUid(uid);
+    if (!user) throw new AppError("unauthenticated", { code: "USER_NOT_REGISTERED" });
+    if (!user.isActive()) throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
+    return user;
   }
 
   async function assertRolesGrantable(actorIsSuperAdmin: boolean, roleIds: readonly string[]) {
@@ -121,10 +144,48 @@ export function createAuthService(deps: AuthServiceDeps) {
     /** Identifica a quien presenta un ID token. Lo usa el middleware de autenticación. */
     async authenticateAccessToken(token: string): Promise<PublicUser> {
       const identity = await verifyToken(token);
-      const user = await deps.users.findByFirebaseUid(identity.uid);
-      if (!user) throw new AppError("unauthenticated", { code: "USER_NOT_REGISTERED" });
-      if (!user.isActive()) throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
-      return toPublicUser(user);
+      return toPublicUser(await activeUser(identity.uid));
+    },
+
+    /** Lo mismo a partir de la cookie de sesión. */
+    async authenticateSession(cookie: string): Promise<PublicUser> {
+      try {
+        const identity = await deps.identity.verifySessionCookie(cookie);
+        return toPublicUser(await activeUser(identity.uid));
+      } catch (error) {
+        throw rejected(error, SESSION_CODES, "INVALID_SESSION");
+      }
+    },
+
+    /**
+     * Cambia el ID token de quien acaba de iniciar sesión por una cookie de sesión del proveedor. Exige un usuario
+     * local activo: sin él, la cookie no serviría para nada.
+     */
+    async createSession(idToken: string): Promise<NewSession> {
+      try {
+        const signIn = await deps.identity.verifySignIn(idToken);
+        const startedAt = now().getTime();
+        if (startedAt - signIn.signedInAt.getTime() > RECENT_SIGN_IN_MS) {
+          throw new AppError("unauthenticated", { code: "RECENT_SIGN_IN_REQUIRED" });
+        }
+        await activeUser(signIn.uid);
+        return {
+          cookie: await deps.identity.createSessionCookie(idToken, sessionTtlSeconds),
+          expiresAt: new Date(startedAt + sessionTtlSeconds * 1000),
+        };
+      } catch (error) {
+        throw rejected(error, TOKEN_CODES, "INVALID_TOKEN");
+      }
+    },
+
+    /**
+     * Cierra la sesión de una persona en todos sus dispositivos. Es lo único que anula una cookie robada antes de que
+     * caduque: cerrar sesión en un navegador solo borra la suya.
+     */
+    async endAllSessions(userPublicId: string): Promise<void> {
+      const user = await deps.users.findByPublicId(userPublicId);
+      if (!user) throw new AppError("unauthenticated");
+      await deps.identity.revokeSessions(user.firebaseUid);
     },
 
     /**

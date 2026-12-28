@@ -1,5 +1,5 @@
 import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
-import { type Auth, getAuth } from "firebase-admin/auth";
+import { type Auth, type DecodedIdToken, getAuth } from "firebase-admin/auth";
 import type { Logger } from "pino";
 import {
   type CreatedIdentity,
@@ -7,6 +7,7 @@ import {
   IdentityProviderError,
   type RoleClaims,
   type VerifiedIdentity,
+  type VerifiedSignIn,
 } from "../../application/ports/identity-provider.ts";
 
 export interface FirebaseConfig {
@@ -152,16 +153,34 @@ export class FirebaseIdentityProvider implements IdentityProvider {
 
   async verifyIdToken(token: string): Promise<VerifiedIdentity> {
     try {
-      const decoded = await this.auth().verifyIdToken(token, this.checkRevoked);
-      return {
-        uid: decoded.uid,
-        email: decoded.email ?? null,
-        emailVerified: decoded.email_verified ?? false,
-        provider: decoded.firebase.sign_in_provider || "unknown",
-        name: typeof decoded.name === "string" ? decoded.name : null,
-      };
+      return toIdentity(await this.auth().verifyIdToken(token, this.checkRevoked));
     } catch (error) {
       throw translateTokenError(error);
+    }
+  }
+
+  async verifySignIn(idToken: string): Promise<VerifiedSignIn> {
+    try {
+      const decoded = await this.auth().verifyIdToken(idToken, true);
+      return { ...toIdentity(decoded), signedInAt: new Date(decoded.auth_time * 1000) };
+    } catch (error) {
+      throw translateSessionError(error);
+    }
+  }
+
+  async createSessionCookie(idToken: string, ttlSeconds: number): Promise<string> {
+    try {
+      return await this.auth().createSessionCookie(idToken, { expiresIn: ttlSeconds * 1000 });
+    } catch (error) {
+      throw translateSessionError(error);
+    }
+  }
+
+  async verifySessionCookie(cookie: string): Promise<VerifiedIdentity> {
+    try {
+      return toIdentity(await this.auth().verifySessionCookie(cookie, true));
+    } catch (error) {
+      throw translateSessionError(error);
     }
   }
 
@@ -217,6 +236,16 @@ export class FirebaseIdentityProvider implements IdentityProvider {
   }
 }
 
+function toIdentity(decoded: DecodedIdToken): VerifiedIdentity {
+  return {
+    uid: decoded.uid,
+    email: decoded.email ?? null,
+    emailVerified: decoded.email_verified ?? false,
+    provider: decoded.firebase.sign_in_provider || "unknown",
+    name: typeof decoded.name === "string" ? decoded.name : null,
+  };
+}
+
 /** Códigos del SDK que significan "el token no sirve"; el resto es un fallo de infraestructura. */
 function translateTokenError(error: unknown): unknown {
   switch (codeOf(error)) {
@@ -231,4 +260,29 @@ function translateTokenError(error: unknown): unknown {
     default:
       return error;
   }
+}
+
+/**
+ * Lo mismo para la cookie de sesión y su creación, con sus propios códigos. Una cuenta borrada es una sesión que ya
+ * no sirve. El SDK usa `argument-error` también cuando no logra descargar los certificados de Google: eso es un
+ * fallo de infraestructura, y tratarlo como una cookie inválida cerraría sesiones buenas. Los distingue el mensaje.
+ */
+function translateSessionError(error: unknown): unknown {
+  switch (codeOf(error)) {
+    case "auth/session-cookie-expired":
+      return new IdentityProviderError("token-expired", { cause: error });
+    case "auth/session-cookie-revoked":
+    case "auth/user-not-found":
+      return new IdentityProviderError("token-invalid", { cause: error });
+    case "auth/argument-error":
+      return isAboutTheToken(error) ? translateTokenError(error) : error;
+    default:
+      return translateTokenError(error);
+  }
+}
+
+function isAboutTheToken(error: unknown): boolean {
+  return (
+    error instanceof Error && /Firebase (session cookie|ID token)|verify\w+\(\)/.test(error.message)
+  );
 }

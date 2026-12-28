@@ -67,7 +67,7 @@ describe("capas firebase", () => {
       expect(leftovers).toEqual([]);
     });
 
-    it("la variante no lleva nada de JWT, cookies, refresh ni recuperación de contraseña", () => {
+    it("la variante no lleva nada de JWT, refresh ni recuperación de contraseña; la cookie de sesión nace apagada", () => {
       const tree = render(architecture, true);
       const pkg = JSON.parse(text(tree, "package.json")) as {
         dependencies: Record<string, string>;
@@ -78,12 +78,17 @@ describe("capas firebase", () => {
         expect(pkg.dependencies[dependency], dependency).toBeUndefined();
       }
       const leftovers = [...tree.keys()].filter((path) =>
-        /refresh-token|password-reset|argon2|jose|csrf|refresh-cookie/i.test(path),
+        /refresh-token|password-reset|argon2|jose|refresh-cookie/i.test(path),
       );
       expect(leftovers).toEqual([]);
       for (const name of ["JWT_", "COOKIE_SAME_SITE", "PASSWORD_RESET"]) {
         expect(text(tree, ".env.example")).not.toContain(name);
       }
+      expect(text(tree, ".env.example")).toMatch(/^SESSION_COOKIE_ENABLED=false$/m);
+      // La defensa CSRF de esa cookie es la misma de JWT, no una copia que pueda quedarse atrás.
+      const csrf = [...tree.keys()].filter((path) => path.endsWith("/csrf-protection.ts"));
+      expect(csrf).toHaveLength(1);
+      expect(text(tree, csrf[0]!)).toBe(text(readTemplate(architecture), csrf[0]!));
     });
 
     it("Fase 5: sin mustChangePassword, passwordChangedAt ni rutas de contraseña; con /auth/config y userCount", () => {

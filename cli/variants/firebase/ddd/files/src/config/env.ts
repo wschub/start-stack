@@ -81,6 +81,10 @@ const schema = z.object({
   FIREBASE_PRIVATE_KEY: optionalText,
   FIREBASE_CHECK_REVOKED: booleanFlag("false"),
   FIREBASE_REQUIRE_EMAIL_VERIFIED: booleanFlag("false"),
+  // Sesión en una cookie HttpOnly, además del Bearer. La usa un frontend con servidor propio (Next.js).
+  SESSION_COOKIE_ENABLED: booleanFlag("false"),
+  // Entre 5 minutos y 14 días, los límites de Firebase. No se renueva: al caducar hay que volver a entrar.
+  SESSION_COOKIE_TTL_SECONDS: z.coerce.number().int().min(300).max(1_209_600).default(432_000),
   // start-stack:env-schema
 });
 

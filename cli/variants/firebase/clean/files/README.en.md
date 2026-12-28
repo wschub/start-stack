@@ -104,22 +104,24 @@ curl http://localhost:3000/health/ready
 They are validated at startup (`src/config/env.ts`); if one is missing or invalid, the server refuses to
 start and names it. `.env.example` documents all of them and a test checks that it never drifts.
 
-| Variable                           | Values                                                                                          | Default                                       |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `NODE_ENV`                         | `development`, `test`, `production`                                                             | `development`                                 |
-| `PORT`                             | 1–65535                                                                                         | `3000`                                        |
-| `DATABASE_URL`                     | PostgreSQL URL                                                                                  | **required**                                  |
-| `LOG_LEVEL`                        | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                                    | `info`                                        |
-| `FIREBASE_PROJECT_ID`              | Firebase project ID                                                                             | **required** (unless environment credentials) |
-| `FIREBASE_CLIENT_EMAIL`            | Service account email                                                                           | **required** (unless environment credentials) |
-| `FIREBASE_PRIVATE_KEY`             | Service account private key (`\n` written as text)                                              | **required** (unless environment credentials) |
-| `FIREBASE_USE_DEFAULT_CREDENTIALS` | `true`, `false`: use the environment credentials (gcloud, Cloud Run) instead of the three above | `false`                                       |
-| `FIREBASE_CHECK_REVOKED`           | `true`, `false`: reject what Firebase revoked ([details](#firebase_check_revoked))              | `false`                                       |
-| `FIREBASE_REQUIRE_EMAIL_VERIFIED`  | `true`, `false`: require a verified email to register                                           | `false`                                       |
-| `PUBLIC_REGISTRATION`              | `true`, `false` (**initial** value of the setting)                                              | unset = closed                                |
-| `SETTINGS_CACHE_TTL_SECONDS`       | 0–300                                                                                           | `5`                                           |
-| `CORS_ORIGINS`                     | Exact origins separated by commas, no trailing `/` and no `*`                                   | empty (CORS disabled)                         |
-| `TRUST_PROXY`                      | 0–10: trusted proxies in front of the API                                                       | `0`                                           |
+| Variable                           | Values                                                                                            | Default                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `NODE_ENV`                         | `development`, `test`, `production`                                                               | `development`                                 |
+| `PORT`                             | 1–65535                                                                                           | `3000`                                        |
+| `DATABASE_URL`                     | PostgreSQL URL                                                                                    | **required**                                  |
+| `LOG_LEVEL`                        | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                                      | `info`                                        |
+| `FIREBASE_PROJECT_ID`              | Firebase project ID                                                                               | **required** (unless environment credentials) |
+| `FIREBASE_CLIENT_EMAIL`            | Service account email                                                                             | **required** (unless environment credentials) |
+| `FIREBASE_PRIVATE_KEY`             | Service account private key (`\n` written as text)                                                | **required** (unless environment credentials) |
+| `FIREBASE_USE_DEFAULT_CREDENTIALS` | `true`, `false`: use the environment credentials (gcloud, Cloud Run) instead of the three above   | `false`                                       |
+| `FIREBASE_CHECK_REVOKED`           | `true`, `false`: reject what Firebase revoked ([details](#firebase_check_revoked))                | `false`                                       |
+| `FIREBASE_REQUIRE_EMAIL_VERIFIED`  | `true`, `false`: require a verified email to register                                             | `false`                                       |
+| `SESSION_COOKIE_ENABLED`           | `true`, `false`: also accept a session cookie ([details](#session-cookie-session_cookie_enabled)) | `false`                                       |
+| `SESSION_COOKIE_TTL_SECONDS`       | 300–1209600 (14 days): how long that cookie lasts                                                 | `432000` (5 days)                             |
+| `PUBLIC_REGISTRATION`              | `true`, `false` (**initial** value of the setting)                                                | unset = closed                                |
+| `SETTINGS_CACHE_TTL_SECONDS`       | 0–300                                                                                             | `5`                                           |
+| `CORS_ORIGINS`                     | Exact origins separated by commas, no trailing `/` and no `*`                                     | empty (CORS disabled)                         |
+| `TRUST_PROXY`                      | 0–10: trusted proxies in front of the API                                                         | `0`                                           |
 
 ## Endpoints
 
@@ -140,12 +142,13 @@ start and names it. `.env.example` documents all of them and a test checks that 
 | `GET /auth/config`    | Public. What this backend supports: `{ authProvider, publicRegistration, passwordReset, passwordChange }`                                                  |
 
 Protected routes expect `Authorization: Bearer <Firebase ID token>`. Sign-in, token renewal and password
+recovery are done by the front end with the Firebase SDK: this API has no `login`, `refresh` or password
+recovery. `POST /auth/session`, `/auth/logout` and `/auth/logout-all` only exist with the
+[session cookie](#session-cookie-session_cookie_enabled) enabled.
 
 **Forced password change.** Not available with Firebase: the password is managed by Firebase Auth (`GET /auth/config` returns `passwordReset` and `passwordChange` as `false`).
 
 **Public registration.** It is **closed by default**: it is the `public_registration` setting (see [Application settings](#application-settings)). When open, anyone with a Firebase account can create their local user, which is born with **no roles and no permissions** (it can sign in and see its profile, nothing else) unless a read-only default role (`default_registration_role`) is configured. `GET /auth/config` reflects it and the frontend hides registration.
-recovery are done by the front end with the Firebase SDK: this API has no `login`, `refresh`, `logout` or
-password recovery endpoints.
 
 ### Roles and permissions
 
@@ -262,6 +265,43 @@ disabled or sessions revoked in Firebase stay valid for up to 1 h; deactivating 
 
 > ⚠️ **`FIREBASE_CHECK_REVOKED=true` has not been verified against a real Firebase yet.** What the table says about
 > `true` is the SDK behaviour, covered only by tests with doubles.
+
+### Session cookie (`SESSION_COOKIE_ENABLED`)
+
+Off by default: a browser-only front end (React + Vite) only needs the Bearer token. It is for a front end with its own
+server, such as Next.js, which needs to know who is signed in before the JavaScript loads. With `true`, the API accepts a
+[Firebase session cookie](https://firebase.google.com/docs/auth/admin/manage-cookies) **as well as** the Bearer token:
+
+| Method and path         | Identified by    | Description                                                                                                    |
+| ----------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/session`    | Bearer only      | Exchanges the ID token for the cookie. Answers `201 { expiresAt }`. Requires a sign-in less than 5 minutes old |
+| `POST /auth/logout`     | Nothing          | Deletes the cookie **of that browser**, even an expired one                                                    |
+| `POST /auth/logout-all` | Bearer or cookie | Ends the session on **every device**: Firebase revokes all of that person's cookies and refresh tokens         |
+
+- **The cookie** is called `__session` (the only name that
+  [Firebase Hosting](https://firebase.google.com/docs/hosting/manage-cache) lets through) and is `HttpOnly`,
+  `SameSite=Lax`, `Path=/`, without `Domain`, and `Secure` in production. It lasts `SESSION_COOKIE_TTL_SECONDS` (5 days)
+  and is not renewed: when it expires, the person signs in again.
+- **With `Authorization`, only the Bearer token counts**, even an invalid one. `POST /auth/register` does not accept the cookie.
+- **CSRF.** Every write with the cookie needs the header `X-CSRF-Protection: 1` and, if it carries `Origin`, one listed in
+  `CORS_ORIGINS`; otherwise `403`. Bearer requests do not need it. CORS still allows no credentials: the browser does not
+  send the cookie to the API from another origin, the front end's server does.
+- **No `GET` may change anything**: with `SameSite=Lax` the browser sends the cookie when following a link from another
+  site. `tests/integration/read-only-routes.test.ts` checks every route, including the ones you add.
+- **Revocation.** Every request with the cookie asks Firebase, also with `FIREBASE_CHECK_REVOKED=false`: a revoked session
+  or a disabled account stops working on the next request, at the cost of that call on each one. If Firebase does not
+  answer, it is a `500` and the cookie is kept.
+- **Errors:** `401 SESSION_EXPIRED` and `INVALID_SESSION` (the API deletes the cookie), `401 RECENT_SIGN_IN_REQUIRED` when
+  opening it, and `403 CSRF_HEADER_MISSING` or `ORIGIN_NOT_ALLOWED`.
+- **Permission.** The service account needs `firebaseauth.users.createSession`. The
+  [_Firebase Authentication Admin_](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth) role includes
+  it; add it to a custom role.
+
+> ⚠️ **A stolen cookie works until it expires.** `POST /auth/logout` only deletes the one in that browser: a copy still
+> gets in. To cancel it, use `POST /auth/logout-all` or deactivate the user. `logout-all` does not cancel ID tokens already
+> issued if `FIREBASE_CHECK_REVOKED=false`: they stay valid as Bearer for up to 1 h, though they cannot open another session.
+
+> ⚠️ **Not verified against a real Firebase yet**: only with test doubles and the Firebase Auth emulator.
 
 ### How it works
 

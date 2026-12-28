@@ -5,6 +5,7 @@ import {
   IdentityProviderError,
   type RoleClaims,
   type VerifiedIdentity,
+  type VerifiedSignIn,
 } from "../../src/modules/auth/application/ports/identity-provider.ts";
 
 export interface FakeAccount {
@@ -25,8 +26,15 @@ export class FakeIdentityProvider implements IdentityProvider {
   readonly accounts = new Map<string, FakeAccount>();
   readonly deleted: string[] = [];
   failNext: Partial<
-    Record<"createUser" | "setRoleClaims" | "setDisabled" | "revokeSessions", Error>
+    Record<
+      "createUser" | "setRoleClaims" | "setDisabled" | "revokeSessions" | "verifySessionCookie",
+      Error
+    >
   > = {};
+  /** Cuándo inició sesión quien presenta un token. */
+  signedInAt = new Date();
+  /** Cookies emitidas: de quién son y cuántas revocaciones llevaba la cuenta al crearlas. */
+  private readonly sessions = new Map<string, { uid: string; revocations: number }>();
   private sequence = 0;
 
   /** Registra una cuenta ya existente en el proveedor y devuelve su token. */
@@ -59,6 +67,30 @@ export class FakeIdentityProvider implements IdentityProvider {
       provider: account?.provider ?? "password",
       name: null,
     };
+  }
+
+  async verifySignIn(idToken: string): Promise<VerifiedSignIn> {
+    return { ...(await this.verifyIdToken(idToken)), signedInAt: this.signedInAt };
+  }
+
+  async createSessionCookie(idToken: string, ttlSeconds: number): Promise<string> {
+    const { uid } = await this.verifyIdToken(idToken);
+    this.sequence += 1;
+    const cookie = `session.${this.sequence}.${ttlSeconds}`;
+    this.sessions.set(cookie, { uid, revocations: this.account(uid).revocations });
+    return cookie;
+  }
+
+  /** Solo vale una cookie emitida aquí: un ID token no sirve como cookie. */
+  async verifySessionCookie(cookie: string): Promise<VerifiedIdentity> {
+    this.throwIfFailing("verifySessionCookie");
+    if (cookie === "expired") throw new IdentityProviderError("token-expired");
+    const session = this.sessions.get(cookie);
+    const account = session && this.accounts.get(session.uid);
+    if (!session || !account || account.disabled || account.revocations !== session.revocations) {
+      throw new IdentityProviderError("token-invalid");
+    }
+    return this.verifyIdToken(this.tokenFor(session.uid));
   }
 
   async createUser(input: { email: string; password?: string }): Promise<CreatedIdentity> {

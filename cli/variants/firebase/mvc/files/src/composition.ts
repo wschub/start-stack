@@ -22,7 +22,9 @@ import { authenticatedUser } from "./lib/http/locals.ts";
 import { createAuthRouter } from "./routes/auth.routes.ts";
 import { createRolesRouter } from "./routes/roles.routes.ts";
 import { createUsersRouter } from "./routes/users.routes.ts";
-import { requireAuth } from "./middlewares/require-auth.ts";
+import { requireAuth, type SessionAuth } from "./middlewares/require-auth.ts";
+import { createSessionRouter } from "./routes/session.routes.ts";
+import type { PublicUser } from "./services/public-user.ts";
 import { createPermissionGuard } from "./middlewares/require-permission.ts";
 import {
   checkDefaultCredentials,
@@ -125,10 +127,19 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     sync,
     access: rolesService.getUserAccess,
     requireEmailVerified: env.FIREBASE_REQUIRE_EMAIL_VERIFIED,
+    sessionTtlSeconds: env.SESSION_COOKIE_TTL_SECONDS,
     registration: registrationPolicy,
   });
 
-  const authenticate = requireAuth({ authenticate: auth.authenticateAccessToken });
+  // Con SESSION_COOKIE_ENABLED, además del Bearer se admite una cookie de sesión de Firebase.
+  const session: SessionAuth<PublicUser> | undefined = env.SESSION_COOKIE_ENABLED
+    ? {
+        authenticate: auth.authenticateSession,
+        cookie: { secure: env.NODE_ENV === "production" },
+        allowedOrigins: env.CORS_ORIGINS,
+      }
+    : undefined;
+  const authenticate = requireAuth({ authenticate: auth.authenticateAccessToken, session });
   const authorize = createPermissionGuard({ registry: permissions, roles: rolesService });
 
   const authRouter = createAuthRouter({
@@ -138,6 +149,17 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     authenticate,
     registrationPolicy,
   });
+  const sessionRouters = session
+    ? [
+        createSessionRouter({
+          authenticate,
+          cookie: session.cookie,
+          allowedOrigins: session.allowedOrigins,
+          auth,
+        }),
+      ]
+    : [];
+
   const rolesRouter = createRolesRouter({
     roles: rolesService,
     authenticate,
@@ -158,6 +180,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     readinessProbes: [new PrismaReadinessProbe(prisma)],
     routers: [
       authRouter,
+      ...sessionRouters,
       rolesRouter,
       settingsRouter,
       usersRouter,

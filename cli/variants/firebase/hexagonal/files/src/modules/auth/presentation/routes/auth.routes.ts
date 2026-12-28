@@ -4,12 +4,14 @@ import type { UserRepository } from "../../../users/domain/repositories/user.rep
 import type { AccessTokenVerifier } from "../../application/ports/identity-provider.ts";
 import { type AuthControllerDeps, createAuthController } from "../controllers/auth.controller.ts";
 import { requireRegistrationOpen } from "../middlewares/require-registration-open.ts";
-import { requireAuth, verifyIdentityOnly } from "../middlewares/require-auth.ts";
+import { requireAuth, type SessionAuth, verifyIdentityOnly } from "../middlewares/require-auth.ts";
 import { type AuthRateLimits, DEFAULT_AUTH_RATE_LIMITS } from "../rate-limits.ts";
 
 export interface AuthRouterDeps extends AuthControllerDeps {
   accessTokens: AccessTokenVerifier;
   users: UserRepository;
+  /** Con ella, el perfil admite también la cookie de sesión. El registro, solo el token. */
+  session?: SessionAuth | undefined;
   rateLimits?: AuthRateLimits;
 }
 

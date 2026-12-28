@@ -26,7 +26,11 @@ import { PrismaRoleRepository } from "./modules/auth/infrastructure/database/pri
 import {
   authenticatedUser,
   requireAuth,
+  type SessionAuth,
 } from "./modules/auth/presentation/middlewares/require-auth.ts";
+import { createSessionRouter } from "./modules/auth/presentation/routes/session.routes.ts";
+import { CreateSession } from "./modules/auth/application/use-cases/create-session.use-case.ts";
+import { EndAllSessions } from "./modules/auth/application/use-cases/end-all-sessions.use-case.ts";
 import { createPermissionGuard } from "./modules/auth/presentation/middlewares/require-permission.ts";
 import { createRolesRouter } from "./modules/auth/presentation/routes/roles.routes.ts";
 import { USERS_PERMISSIONS } from "./modules/users/application/permissions.ts";
@@ -115,7 +119,15 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const registrationPolicy = new RegistrationPolicy({ settings, roles, checkDefaultRole, logger });
   const settingViews = new SettingViewBuilder({ roles, checks: settingChecks });
   const getUserAccess = new GetUserAccess({ roles, registry: permissions });
-  const authenticate = requireAuth({ accessTokens: identity, users });
+  // Con SESSION_COOKIE_ENABLED, además del Bearer se admite una cookie de sesión de Firebase.
+  const session: SessionAuth | undefined = env.SESSION_COOKIE_ENABLED
+    ? {
+        sessions: identity,
+        cookie: { secure: env.NODE_ENV === "production" },
+        allowedOrigins: env.CORS_ORIGINS,
+      }
+    : undefined;
+  const authenticate = requireAuth({ accessTokens: identity, users, session });
   // Los claims son solo una pista para el front: si fallan se registra y no se revierte nada.
   const logSyncFailure = (error: unknown, userPublicId: string) =>
     logger.error({ err: error, userPublicId }, "could not sync the identity provider");
@@ -132,9 +144,26 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     getUserAccess,
     accessTokens: identity,
     users,
+    session,
     updateUserProfile,
     registrationPolicy,
   });
+
+  const sessionRouters = session
+    ? [
+        createSessionRouter({
+          authenticate,
+          cookie: session.cookie,
+          allowedOrigins: session.allowedOrigins,
+          createSession: new CreateSession({
+            sessions: identity,
+            users,
+            ttlSeconds: env.SESSION_COOKIE_TTL_SECONDS,
+          }),
+          endAllSessions: new EndAllSessions({ identity, users }),
+        }),
+      ]
+    : [];
 
   const rolesRouter = createRolesRouter({
     authenticate,
@@ -180,6 +209,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     readinessProbes: [new PrismaReadinessProbe(prisma)],
     routers: [
       authRouter,
+      ...sessionRouters,
       rolesRouter,
       settingsRouter,
       // start-stack:read-routes
