@@ -128,6 +128,10 @@ account in the console.
 The Next.js frontend will use it; the React one does not. A program does what that server would do and checks every answer.
 It never shows tokens, cookies or the password. It takes less than a minute.
 
+> Done once, on 28 December 2026, with the hexagonal architecture and a wider set of checks than this one: 22 cases, all
+> passed ([result and what is still untested](usage-guide.md#session-cookie)). What helps most now is repeating it with `ddd`,
+> `clean` or `mvc`, doing point 6 and measuring from a deployed server.
+
 1. In `backend/.env` set `SESSION_COOKIE_ENABLED=true` and `SESSION_COOKIE_TTL_SECONDS=300` (5 minutes, the minimum) and
    restart the API.
 2. Run it with the super administrator's account or the one from step 11:
@@ -142,8 +146,8 @@ node "$REPO/cli/scripts/check-session-cookie.ts"
 3. It must end with `All checks passed.`: the cookie is created and identifies the user, a tampered one is rejected, writes
    without CSRF or from another origin get 403, `logout` does not cancel a copy and `logout-all` ends every session.
 4. **Latency.** Note down the two lines it prints, `Bearer` and `cookie`: the difference is the cost of asking Firebase on
-   every request. They will decide whether a short cache is needed. It depends on your network: if you can, measure also
-   from where the API will run.
+   every request. From a local network the medians were about 10 ms and 160 ms. It depends on your network: if you can,
+   measure also from where the API will run.
 5. Run it again with `--slow` at the end (about 6 minutes): it also checks that an expired cookie is rejected
    (`SESSION_EXPIRED`) and that a sign-in more than 5 minutes old does not open another session.
 6. **Permission** (optional). With a service account that lacks `firebaseauth.users.createSession`, `POST /auth/session` must

@@ -125,6 +125,10 @@ con los mismos datos y la misma contraseña: debe volver a esa pantalla sin crea
 La usará el frontend de Next.js; la web de React no. Un programa hace lo que haría ese servidor y comprueba cada respuesta.
 Nunca muestra tokens, cookies ni la contraseña. Tarda menos de un minuto.
 
+> Hecha una vez, el 28 de diciembre de 2026, con la arquitectura hexagonal y un recorrido más amplio que este: 22 casos, todos
+> correctos ([resultado y lo que falta por probar](guia-de-uso.md#sesión-con-cookie)). Lo que más aporta ahora es repetirla con
+> `ddd`, `clean` o `mvc`, hacer el punto 6 y medir desde un servidor desplegado.
+
 1. En `backend/.env` pon `SESSION_COOKIE_ENABLED=true` y `SESSION_COOKIE_TTL_SECONDS=300` (5 minutos, el mínimo) y reinicia
    la API.
 2. Ejecútalo con la cuenta del superadministrador o la del paso 11:
@@ -139,8 +143,8 @@ node "$REPO/cli/scripts/check-session-cookie.ts"
 3. Debe terminar con `All checks passed.`: la cookie se crea e identifica, una manipulada se rechaza, las escrituras sin
    CSRF o desde otro origen dan 403, `logout` no anula una copia y `logout-all` cierra todas las sesiones.
 4. **Latencia.** Apunta las dos líneas que imprime, `Bearer` y `cookie`: la diferencia es lo que cuesta preguntar a Firebase
-   en cada petición. Con ellas se decidirá si hace falta una caché corta. Depende de tu red: mide también, si puedes, desde
-   donde vaya a correr la API.
+   en cada petición. Desde una red local salieron unos 10 ms y 160 ms de mediana. Depende de tu red: mide también, si puedes,
+   desde donde vaya a correr la API.
 5. Repítelo con `--slow` al final (unos 6 minutos): comprueba además que una cookie caducada se rechaza
    (`SESSION_EXPIRED`) y que un inicio de sesión de hace más de 5 minutos no abre otra.
 6. **Permiso** (opcional). Con una cuenta de servicio que no tenga `firebaseauth.users.createSession`, `POST /auth/session`
