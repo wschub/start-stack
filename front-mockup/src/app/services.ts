@@ -31,6 +31,7 @@ export function createServices(
     baseUrl,
     tokens: auth,
     fetch: options.fetch,
+    credentials: auth.usesCookies ? "include" : "omit",
     onSessionExpired: () => endSession(services),
     // Un 403 puede significar que los permisos cambiaron desde que se leyó /auth/me.
     onForbidden: () => void refreshSession(services),

@@ -18,6 +18,8 @@ export interface ApiClientOptions {
   /** Se llama ante cualquier 403: los permisos pudieron cambiar (la sesión los refresca). */
   onForbidden?: () => void;
   fetch?: typeof fetch;
+  /** `include` solo si la API usa cookies: exige que su CORS admita credenciales. Por defecto, sin ellas. */
+  credentials?: RequestCredentials;
 }
 
 export interface RequestOptions {
@@ -54,7 +56,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         headers,
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
         signal: init.signal,
-        credentials: "include",
+        credentials: options.credentials ?? "omit",
       });
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") throw cause;

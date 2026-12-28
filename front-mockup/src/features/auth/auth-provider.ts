@@ -38,6 +38,8 @@ export interface AuthCapabilities {
  */
 export interface AuthProvider extends TokenSource {
   readonly capabilities: AuthCapabilities;
+  /** La sesión con la API viaja en cookies: las peticiones deben llevarlas. */
+  readonly usesCookies: boolean;
   /** Abre la sesión. */
   login(credentials: Credentials): Promise<unknown>;
   /** Cierra la sesión (en el servidor y en este navegador). Nunca falla: la sesión local se descarta siempre. */
