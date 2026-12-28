@@ -4,6 +4,7 @@ import {
   PasswordResetRequest,
   type PasswordResetRequestProps,
 } from "../../../../src/contexts/identity/domain/aggregates/password-reset-request.ts";
+import { hashResetCode } from "../../../../src/contexts/identity/domain/services/password-reset-secret.ts";
 import { PrismaPasswordResetRepository } from "../../../../src/contexts/identity/infrastructure/database/prisma-password-reset.repository.ts";
 import { User } from "../../../../src/contexts/identity/domain/aggregates/user.ts";
 import { PrismaUserRepository } from "../../../../src/contexts/identity/infrastructure/database/prisma-user.repository.ts";
@@ -175,9 +176,10 @@ describe("PrismaPasswordResetRepository (Postgres real)", () => {
       const reset = issue();
       await repository.replaceForUser(reset);
 
-      const rows = await db.prisma.passwordReset.findMany();
+      const [row] = await db.prisma.passwordReset.findMany();
 
-      expect(JSON.stringify(rows)).not.toContain("123456");
+      expect(row?.secretHash).toBe(hashResetCode(reset.id, "123456"));
+      expect(Object.values(row!)).not.toContain("123456");
       expect((await repository.findForUser(ana.publicId))?.matchesCode("123456")).toBe(true);
     });
 
