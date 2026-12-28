@@ -1,5 +1,10 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { type App, deleteApp, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import pino, { type Logger } from "pino";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app.ts";
 import { GetUserAccess } from "../../src/modules/auth/application/use-cases/get-user-access.use-case.ts";
 import { CreateSession } from "../../src/modules/auth/application/use-cases/create-session.use-case.ts";
@@ -13,6 +18,7 @@ import { User } from "../../src/modules/users/domain/entities/user.entity.ts";
 import type { RateLimitRule } from "../../src/shared/http/rate-limit.ts";
 import { InMemoryUserRepository } from "../helpers/fakes.ts";
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
+import { FirebaseIdentityProvider } from "../../src/modules/auth/infrastructure/identity/firebase-identity-provider.ts";
 import { FakeIdentityProvider } from "../helpers/session-fakes.ts";
 import { registrationPolicy } from "../helpers/settings-fakes.ts";
 
@@ -27,6 +33,7 @@ interface Options {
   enabled?: boolean;
   secure?: boolean;
   rateLimit?: RateLimitRule;
+  logger?: Logger;
 }
 
 function build(options: Options = {}) {
@@ -64,7 +71,10 @@ function build(options: Options = {}) {
     ...(options.rateLimit ? { rateLimit: options.rateLimit } : {}),
   });
   return {
-    app: createApp({ routers: session ? [authRouter, sessionRouter] : [authRouter] }),
+    app: createApp({
+      routers: session ? [authRouter, sessionRouter] : [authRouter],
+      ...(options.logger ? { logger: options.logger } : {}),
+    }),
     users,
     identity,
   };
@@ -186,6 +196,62 @@ describe("POST /auth/session", () => {
     expect((await open("Bearer malo")).status).toBe(401);
     expect((await open("Bearer malo")).status).toBe(401);
     expect((await open("Bearer malo")).status).toBe(429);
+  });
+});
+
+describe("Firebase no deja crear la cookie", () => {
+  let google: Server;
+  let app: App;
+  let denial: object;
+
+  // El SDK de verdad contra un Google local que deniega: su error lleva dentro la petición entera, con el ID token.
+  beforeAll(async () => {
+    google = createServer((_req, res) => {
+      res.writeHead(403, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: denial }));
+    });
+    await new Promise<void>((resolve) => google.listen(0, "127.0.0.1", resolve));
+    const { port } = google.address() as AddressInfo;
+    vi.stubEnv("FIREBASE_AUTH_EMULATOR_HOST", `127.0.0.1:${port}`);
+    app = initializeApp({ projectId: "demo-secreto" }, "create-session-denied");
+  });
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await deleteApp(app);
+    await new Promise((resolve) => google.close(resolve));
+  });
+
+  it.each([
+    ["código del SDK", { code: 403, message: "PERMISSION_DENIED" }],
+    [
+      "mensaje de Google",
+      {
+        code: 403,
+        message: "Permission 'firebaseauth.users.createSession' denied on project demo-secreto",
+        status: "PERMISSION_DENIED",
+      },
+    ],
+  ])("es un 500 genérico y sin cookie; el motivo solo va al log (%s)", async (_name, error) => {
+    denial = error;
+    const lines: string[] = [];
+    const ctx = build({ logger: pino({}, { write: (line: string) => void lines.push(line) }) });
+    const { auth } = await seedUser(ctx);
+    const real = new FirebaseIdentityProvider({ auth: () => getAuth(app) });
+    ctx.identity.createSessionCookie = (token, ttl) => real.createSessionCookie(token, ttl);
+
+    const res = await request(ctx.app).post("/auth/session").set("Authorization", auth);
+    await vi.waitFor(() => expect(lines.join("")).toContain("unhandled error"));
+
+    expect([res.status, res.body.code]).toEqual([500, "INTERNAL_ERROR"]);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    expect(JSON.stringify([res.body, res.headers])).not.toMatch(
+      /permission|firebase|demo-secreto/i,
+    );
+    const log = lines.join("");
+    expect(log).toMatch(/insufficient-permission|createSession' denied/);
+    expect(log).not.toContain(auth.replace("Bearer ", ""));
+    expect(log).not.toMatch(/Bearer /);
   });
 });
 
