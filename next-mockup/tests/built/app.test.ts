@@ -35,6 +35,9 @@ const person = (name: string) => ({
 const sessionOf = ({ headers }: Received) => /__session=([^;]+)/.exec(headers.cookie ?? "")?.[1];
 const total = (name: string) => 1000 + [...name].reduce((sum, c) => sum + c.charCodeAt(0), 0);
 
+/** Si el registro público está abierto. */
+let open = true;
+
 /** Cada cookie es el nombre de una persona. Tarda un rato distinto cada vez, para que las respuestas se crucen. */
 function api(request: Received): Reply {
   const name = sessionOf(request);
@@ -47,6 +50,10 @@ function api(request: Received): Reply {
     };
   }
   if (request.url === "/auth/logout") return { status: 204 };
+  if (request.url === "/auth/register") return { status: 201, body: { user: {} } };
+  if (request.url === "/auth/config") {
+    return { status: 200, body: { authProvider: "firebase", publicRegistration: open } };
+  }
   if (name === "cookie-canary") return api({ ...request, headers: { cookie: "__session=ana" } });
   if (name === "caducada") return { status: 401, body: { code: "INVALID_SESSION" } };
   if (name === "inactiva") return { status: 403, body: { code: "ACCOUNT_INACTIVE" } };
@@ -94,10 +101,16 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  open = true;
   backend.received.length = 0;
 });
 
-const post = (server: Web, path: string, headers: Record<string, string> = {}) =>
+const post = (
+  server: Web,
+  path: string,
+  headers: Record<string, string> = {},
+  body: string = BODY,
+) =>
   send(server.url, path, {
     method: "POST",
     headers: {
@@ -106,8 +119,17 @@ const post = (server: Web, path: string, headers: Record<string, string> = {}) =
       authorization: `Bearer ${ID_TOKEN}`,
       ...headers,
     },
-    body: BODY,
+    body,
   });
+
+const PROFILE = { firstName: "Nombre-canary", lastName: "Prueba", locale: "es" };
+const register = (server: Web, headers: Record<string, string> = {}, body?: string) =>
+  post(
+    server,
+    "/api/auth/register",
+    { "content-type": "application/json", ...headers },
+    body ?? JSON.stringify(PROFILE),
+  );
 
 describe("páginas protegidas", () => {
   it.each(["/", "/profile", "/no-existe"])("sin sesión, %s lleva a la entrada", async (path) => {
@@ -167,6 +189,77 @@ describe("páginas protegidas", () => {
   it("una cookie que no es un token ni se envía a la API", async () => {
     const page = await send(web.url, "/", { headers: { cookie: "__session=%0d%0aX: 1" } });
     expect(page.headers.location).toBe("/login");
+    expect(backend.received).toEqual([]);
+  });
+});
+
+describe("registrarse y recuperar la contraseña", () => {
+  it("se ven sin sesión; con ella llevan al inicio", async () => {
+    for (const [path, text] of [
+      ["/register", "Crea tu cuenta"],
+      ["/forgot-password", "Recupera tu contraseña"],
+    ] as const) {
+      const language = { cookie: "language=es" };
+      const page = await send(web.url, path, { headers: language });
+      expect(page.status).toBe(200);
+      expect(page.body).toContain(text);
+      expect(noStore(page)).toContain("no-store");
+
+      const signedIn = await send(web.url, path, { headers: as("ana") });
+      expect([signedIn.status, signedIn.headers.location]).toEqual([307, "/"]);
+      // Con una cookie que ya no vale, se puede usar.
+      expect((await send(web.url, path, { headers: as("caducada") })).status).toBe(200);
+    }
+  });
+
+  it("con el registro cerrado, o sin poder saberlo, ni enlace ni formulario", async () => {
+    const language = { cookie: "language=es" };
+    expect((await send(web.url, "/login", { headers: language })).body).toContain("Crea una");
+    open = false;
+    for (const server of [web, orphan]) {
+      const login = await send(server.url, "/login", { headers: language });
+      expect(login.status).toBe(200);
+      expect(login.body).not.toContain("Crea una");
+      const page = await send(server.url, "/register");
+      expect([page.status, page.headers.location]).toEqual([307, "/login"]);
+    }
+  });
+
+  it("a la API llega solo el perfil validado, con el Bearer y sin la cookie", async () => {
+    const answer = await register(web, { cookie: "__session=cookie-canary" });
+
+    expect(answer.status).toBe(201);
+    expect(noStore(answer)).toContain("no-store");
+    expect(answer.headers["set-cookie"]).toBeUndefined();
+    expect(backend.received).toHaveLength(1);
+    const [{ url, body, headers }] = backend.received as [Received];
+    expect([url, body]).toEqual(["/auth/register", JSON.stringify(PROFILE)]);
+    expect(headers["content-type"]).toBe("application/json");
+    expect(headers.authorization).toBe(`Bearer ${ID_TOKEN}`);
+    expect(headers.cookie).toBeUndefined();
+  });
+
+  it("lo que no cumple no llega a la API", async () => {
+    const big = JSON.stringify({ ...PROFILE, firstName: "x".repeat(5000) });
+    const answers = await Promise.all([
+      register(web, { "content-type": "text/plain" }),
+      register(web, { "content-type": "application/x-www-form-urlencoded" }, "firstName=Ana"),
+      register(web, { "content-encoding": "gzip" }),
+      register(web, {}, big),
+      // Por trozos, sin decir cuánto mide.
+      register(web, { "transfer-encoding": "chunked" }, big),
+      register(web, {}, "{"),
+      register(web, {}, JSON.stringify({ ...PROFILE, status: "ACTIVE" })),
+      register(web, { origin: "https://evil.com" }),
+      register(web, { authorization: "" }),
+    ]);
+    expect(answers.map(({ status }) => status)).toEqual([
+      415, 415, 415, 413, 413, 400, 400, 403, 401,
+    ]);
+    for (const answer of answers) {
+      expect(noStore(answer)).toContain("no-store");
+      expect(answer.body).not.toContain("canary");
+    }
     expect(backend.received).toEqual([]);
   });
 });
@@ -302,6 +395,8 @@ describe("secretos", () => {
     for (const server of [web, orphan]) {
       await post(server, "/api/auth/session", { cookie: "__session=cookie-canary" });
       await post(server, "/api/auth/logout", { cookie: "__session=cookie-canary" });
+      await register(server);
+      await register(server, {}, `{"firstName": "${BODY}"`);
     }
     await send(orphan.url, "/profile", { headers: { cookie: "__session=cookie-canary" } });
     await expect.poll(() => orphan.output()).toContain('"path":"/auth/me"');
@@ -310,7 +405,15 @@ describe("secretos", () => {
       '"path":"/auth/session","reason":"network","code":"ECONNREFUSED"',
     );
     for (const server of [web, proxied, orphan]) {
-      for (const canary of [ID_TOKEN, "Bearer", "cookie-canary", "__session", BODY, SECRET]) {
+      for (const canary of [
+        ID_TOKEN,
+        "Bearer",
+        "cookie-canary",
+        "__session",
+        BODY,
+        SECRET,
+        PROFILE.firstName,
+      ]) {
         expect(server.output()).not.toContain(canary);
       }
     }
@@ -323,9 +426,10 @@ describe("secretos", () => {
     );
     try {
       await post(dev, "/api/auth/session", { cookie: "__session=cookie-canary" });
+      await register(dev);
       await send(dev.url, "/profile", { headers: { cookie: "__session=cookie-canary" } });
       await expect.poll(() => dev.output()).toContain("/api/auth/session");
-      for (const canary of [ID_TOKEN, "Bearer", "cookie-canary", BODY, SECRET]) {
+      for (const canary of [ID_TOKEN, "Bearer", "cookie-canary", BODY, SECRET, PROFILE.firstName]) {
         expect(dev.output()).not.toContain(canary);
       }
     } finally {

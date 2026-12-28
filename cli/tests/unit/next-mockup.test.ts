@@ -46,6 +46,29 @@ describe("next-mockup en el repositorio", () => {
     expect(stdout + stderr).toContain("src/components/ui/button.tsx");
   });
 
+  it("los cuerpos que valida son los de la API, en las cuatro arquitecturas", () => {
+    const schema = (path: string, name: string) => {
+      const text = read(path);
+      const start = text.indexOf(`const ${name} = `);
+      expect(start, `${path}: ${name}`).toBeGreaterThan(-1);
+      return text.slice(start, text.indexOf("\n\n", start));
+    };
+    const fields = (text: string) => text.match(/^ +\w+: z\..+,$/gm)?.map((line) => line.trim());
+    const own = schema("next-mockup/src/server/api-bodies.ts", "registerBody");
+    expect(fields(own)).toHaveLength(3);
+    expect(own).toContain(".strict()");
+
+    for (const path of [
+      "hexagonal/files/src/modules/auth/presentation/schemas/auth.schemas.ts",
+      "ddd/files/src/contexts/identity/presentation/schemas/auth.schemas.ts",
+      "clean/files/src/interface-adapters/schemas/auth.schemas.ts",
+      "mvc/files/src/schemas/auth.schemas.ts",
+    ]) {
+      const api = schema(`cli/variants/firebase/${path}`, "profileFields");
+      expect(fields(api), path).toEqual(expect.arrayContaining(fields(own) ?? []));
+    }
+  });
+
   it("Dependabot la mira, con los mismos límites que front-mockup", () => {
     const entry = (directory: string) =>
       read(".github/dependabot.yml")

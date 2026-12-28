@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { env } from "@/server/env";
 
 /** Las únicas páginas que se ven sin sesión. Una página nueva nace privada. */
-const PUBLIC_PAGES: readonly string[] = ["/login"];
+const PUBLIC_PAGES: readonly string[] = ["/login", "/register", "/forgot-password"];
 
 /**
  * Un atajo, no la autorización: sin cookie, a la página de entrada. Si la cookie vale lo decide la API, desde

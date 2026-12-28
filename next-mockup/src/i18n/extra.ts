@@ -7,6 +7,9 @@ export const extraEn = {
     retry: "Try again",
     logoutFailed: "We could not sign you out. Check your connection and try again.",
   },
+  verify: {
+    password: "Type your password again: we did not keep it while you verified your email.",
+  },
 };
 
 export const extraEs: typeof extraEn = {
@@ -16,5 +19,8 @@ export const extraEs: typeof extraEn = {
     unavailable: "El servidor no responde. Tu sesión sigue abierta: inténtalo de nuevo.",
     retry: "Reintentar",
     logoutFailed: "No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo.",
+  },
+  verify: {
+    password: "Escribe otra vez tu contraseña: no la guardamos mientras verificas el correo.",
   },
 };

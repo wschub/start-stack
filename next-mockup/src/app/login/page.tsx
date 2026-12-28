@@ -1,11 +1,9 @@
 import { redirect } from "next/navigation";
 import { LoginPage } from "@/features/auth/components/login-page";
+import { registrationOpen } from "@/server/auth-config";
 import { firebaseWebConfig } from "@/server/env";
 import { safeRedirect } from "@/server/safe-redirect";
-import { readSession, type Session } from "@/server/session";
-
-/** La cookie puede haber caducado: solo la API lo sabe. Si no contesta, se puede entrar igualmente. */
-const currentSession = (): Promise<Session> => readSession().catch(() => ({ status: "none" }));
+import { readSessionIfPossible } from "@/server/session";
 
 export default async function Page({
   searchParams,
@@ -13,12 +11,13 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const destination = safeRedirect((await searchParams).from);
-  const session = await currentSession();
+  const [session, open] = await Promise.all([readSessionIfPossible(), registrationOpen()]);
   if (session.status === "open") redirect(destination);
   return (
     <LoginPage
       firebase={firebaseWebConfig()}
       destination={destination}
+      registrationOpen={open}
       notice={session.status === "rejected" ? session.why : undefined}
     />
   );

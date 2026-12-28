@@ -28,6 +28,7 @@ export interface Received {
   method: string;
   url: string;
   headers: IncomingHttpHeaders;
+  body: string;
 }
 
 export interface Reply {
@@ -41,13 +42,18 @@ export interface Reply {
 export async function fakeApi(answer: (request: Received) => Reply) {
   const received: Received[] = [];
   const server = createServer((req, res) => {
-    const request = { method: req.method ?? "", url: req.url ?? "", headers: req.headers };
-    received.push(request);
-    const { status, body, headers = {}, delay = 0 } = answer(request);
-    setTimeout(() => {
-      res.writeHead(status, { "Content-Type": "application/json", ...headers });
-      res.end(body === undefined ? undefined : JSON.stringify(body));
-    }, delay);
+    let sent = "";
+    req.on("data", (chunk: Buffer) => (sent += chunk.toString()));
+    req.on("end", () => {
+      const { method = "", url = "", headers: incoming } = req;
+      const request = { method, url, headers: incoming, body: sent };
+      received.push(request);
+      const { status, body, headers = {}, delay = 0 } = answer(request);
+      setTimeout(() => {
+        res.writeHead(status, { "Content-Type": "application/json", ...headers });
+        res.end(body === undefined ? undefined : JSON.stringify(body));
+      }, delay);
+    });
   });
   const port = await listen(server);
   return {

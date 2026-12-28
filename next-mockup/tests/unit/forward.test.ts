@@ -37,6 +37,8 @@ beforeEach(() => {
 
 const SESSION = "/api/auth/session";
 const LOGOUT = "/api/auth/logout";
+const REGISTER = "/api/auth/register";
+const PROFILE = { firstName: "Ana", lastName: "Prueba", locale: "es" };
 const good = { origin: APP, "x-csrf-protection": "1" };
 
 const post = (path: string, headers: Record<string, string> = {}, method = "POST") =>
@@ -56,6 +58,12 @@ describe("lista cerrada de /api", () => {
     expect(API_ROUTES.map(({ method, public: path, target }) => [method, path, target])).toEqual([
       ["POST", SESSION, "/auth/session"],
       ["POST", LOGOUT, "/auth/logout"],
+      ["POST", REGISTER, "/auth/register"],
+    ]);
+    expect(API_ROUTES.map(({ credential, body }) => [credential, body?.maxBytes])).toEqual([
+      ["bearer", undefined],
+      ["session", undefined],
+      ["bearer", 4096],
     ]);
   });
 
@@ -67,6 +75,10 @@ describe("lista cerrada de /api", () => {
     "/api/auth/logout-all",
     "/api/auth/session/",
     "/api/auth/session/x",
+    "/api/auth/session?a=1",
+    "/api/auth/register?firstName=Ana",
+    "/api/auth/register/",
+    "/api/auth/password/forgot",
     "/api//auth/session",
     "/api/auth%2Fsession",
     "/api/AUTH/session",
@@ -82,11 +94,14 @@ describe("lista cerrada de /api", () => {
   });
 
   it.each(["GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"])("405 con %s", async (method) => {
-    const response = await (await load())(post(SESSION, {}, method));
+    const handle = await load();
+    for (const { public: path } of API_ROUTES) {
+      const response = await handle(post(path, {}, method));
 
-    expect(response.status).toBe(405);
-    expect(response.headers.get("allow")).toBe("POST");
-    expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.status, path).toBe(405);
+      expect(response.headers.get("allow")).toBe("POST");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
     expect(sent).toEqual([]);
   });
 });
@@ -106,7 +121,7 @@ describe("CSRF", () => {
     ],
   ])("403 si el origen es %s", async (_name, headers) => {
     const handle = await load();
-    for (const path of [SESSION, LOGOUT]) {
+    for (const path of [SESSION, LOGOUT, REGISTER]) {
       const response = await handle(post(path, headers));
       expect(response.status).toBe(403);
       expect(await response.json()).toMatchObject({ code: "ORIGIN_NOT_ALLOWED" });
@@ -199,6 +214,187 @@ describe("lo que llega a la API", () => {
       expect(sent).toEqual([]);
     },
   );
+});
+
+describe("cuerpos", () => {
+  const register = (
+    body: BodyInit | null | undefined,
+    headers: Record<string, string> = { "content-type": "application/json" },
+  ) =>
+    new Request(`https://da-igual.example${REGISTER}`, {
+      method: "POST",
+      headers: {
+        ...good,
+        authorization: `Bearer ${ID_TOKEN}`,
+        cookie: `__session=${COOKIE}`,
+        ...headers,
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+  const problemOf = async (response: Response) => {
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    return { status: response.status, ...((await response.json()) as { code: string }) };
+  };
+
+  it.each([
+    "application/json",
+    "application/json; charset=utf-8",
+    "Application/JSON;charset=UTF-8",
+  ])("el registro llega validado, con el Bearer y sin la cookie (%s)", async (type) => {
+    const spaced = JSON.stringify(PROFILE, null, 4);
+    const response = await (await load())(register(spaced, { "content-type": type }));
+
+    expect(response.status).toBe(201);
+    expect(sent).toHaveLength(1);
+    const [{ url, headers, body }] = sent as [(typeof sent)[0]];
+    expect(url).toBe("http://api.internal:3000/auth/register");
+    // Vuelto a escribir: no son los bytes recibidos.
+    expect(body).toBe(JSON.stringify(PROFILE));
+    expect(headers.get("content-type")).toBe("application/json");
+    expect(headers.get("authorization")).toBe(`Bearer ${ID_TOKEN}`);
+    expect(headers.has("cookie")).toBe(false);
+  });
+
+  it.each([
+    ["sin tipo", {}],
+    ["formulario", { "content-type": "application/x-www-form-urlencoded" }],
+    ["texto", { "content-type": "text/plain" }],
+    ["multipart", { "content-type": "multipart/form-data; boundary=x" }],
+    ["otro juego de caracteres", { "content-type": "application/json; charset=latin1" }],
+    ["un tipo parecido", { "content-type": "application/json-patch+json" }],
+    ["dos tipos", { "content-type": "application/json, text/plain" }],
+    ["comprimido", { "content-type": "application/json", "content-encoding": "gzip" }],
+  ])("415 y ninguna llamada a la API: %s", async (_name, headers) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(PROFILE));
+    const response = await (await load())(register(bytes, headers));
+
+    expect(await problemOf(response)).toMatchObject({
+      status: 415,
+      code: "UNSUPPORTED_MEDIA_TYPE",
+    });
+    expect(sent).toEqual([]);
+  });
+
+  /** Un cuerpo por trozos, sin `Content-Length`. Cuenta cuánto se llegó a pedir. */
+  function endless(chunk: string) {
+    const state = { pulled: 0, cancelled: false };
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          state.pulled += 1;
+          controller.enqueue(new TextEncoder().encode(chunk));
+        },
+        cancel() {
+          state.cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { state, stream };
+  }
+
+  it("413 si se pasa del tamaño: lo cuenta al leer, y deja de leer", async () => {
+    const handle = await load();
+    const { state, stream } = endless("x".repeat(1024));
+    expect(await problemOf(await handle(register(stream)))).toMatchObject({
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+    });
+    expect(state).toEqual({ pulled: 5, cancelled: true });
+
+    // Mentir en `Content-Length` no sirve; si ya dice que se pasa, no se lee nada.
+    const lying = endless("x".repeat(1024));
+    const json = { "content-type": "application/json" };
+    const small = await handle(register(lying.stream, { ...json, "content-length": "10" }));
+    expect(small.status).toBe(413);
+    const honest = endless("x");
+    const big = await handle(register(honest.stream, { ...json, "content-length": "4097" }));
+    expect(big.status).toBe(413);
+    expect(honest.state.pulled).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
+  it("el límite es exacto, en bytes y no en letras", async () => {
+    const handle = await load();
+    const padded = (size: number, text = JSON.stringify(PROFILE)) =>
+      text + " ".repeat(size - Buffer.byteLength(text));
+    expect((await handle(register(padded(4096)))).status).toBe(201);
+    expect((await handle(register(padded(4097)))).status).toBe(413);
+    expect((await handle(register("ñ".repeat(2049)))).status).toBe(413);
+  });
+
+  it("408 si el cuerpo no acaba de llegar", async () => {
+    vi.useFakeTimers();
+    try {
+      const handle = await load();
+      const stuck = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => {}) });
+      const response = handle(register(stuck));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await problemOf(await response)).toMatchObject({ status: 408 });
+      expect(sent).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["vacío", null],
+    ["a medias", '{"firstName":"Ana"'],
+    ["no es JSON", BODY],
+    ["UTF-8 roto", new Uint8Array([0x22, 0xff, 0x22])],
+  ])("400 si el JSON está %s, sin citarlo", async (_name, body) => {
+    const response = await (await load())(register(body));
+    const text = await response.clone().text();
+
+    expect(await problemOf(response)).toMatchObject({ status: 400, code: "INVALID_JSON" });
+    expect(text).not.toContain("canary");
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ["un campo de más", { ...PROFILE, status: BODY }, "status", "unrecognized_key"],
+    ["un correo, que sale del token", { ...PROFILE, email: BODY }, "email", "unrecognized_key"],
+    ["un campo que falta", { firstName: "Ana" }, "lastName", "invalid_type"],
+    ["otro tipo", { ...PROFILE, firstName: { a: BODY } }, "firstName", "invalid_type"],
+    ["un texto largo", { ...PROFILE, lastName: "x".repeat(201) }, "lastName", "too_big"],
+    ["una lista", [PROFILE], "body", "invalid_type"],
+    ["null", null, "body", "invalid_type"],
+  ])("400 con el formato de la API: %s", async (_name, body, field, code) => {
+    const response = await (await load())(register(JSON.stringify(body)));
+    const text = await response.clone().text();
+
+    expect(await problemOf(response)).toMatchObject({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      errors: [{ field, code }],
+    });
+    expect(text).not.toContain("canary");
+    expect(sent).toEqual([]);
+  });
+
+  it("`__proto__` y las claves repetidas no pasan", async () => {
+    const handle = await load();
+    const proto = '{"firstName":"Ana","lastName":"P","__proto__":{"status":"x"}}';
+    expect((await handle(register(proto))).status).toBe(400);
+    expect(sent).toEqual([]);
+    await handle(register('{"firstName":"Uno","firstName":"Dos","lastName":"P"}'));
+    expect(sent[0]?.body).toBe('{"firstName":"Dos","lastName":"P"}');
+  });
+
+  it("sin credencial ni origen válidos, el cuerpo ni se lee", async () => {
+    const handle = await load();
+    const json = { "content-type": "application/json" };
+    for (const [headers, status] of [
+      [{ ...json, authorization: "" }, 401],
+      [{ ...json, origin: "https://evil.com" }, 403],
+    ] as const) {
+      const { state, stream } = endless("x");
+      expect((await handle(register(stream, headers))).status).toBe(status);
+      expect(state.pulled).toBe(0);
+    }
+    expect(sent).toEqual([]);
+  });
 });
 
 describe("lo que vuelve al navegador", () => {

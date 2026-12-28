@@ -4,6 +4,7 @@ import { ApiUnavailable, callApi, type Credential, isToken } from "./api";
 import { API_ROUTES, type ApiRoute } from "./api-routes";
 import { env } from "./env";
 import { checkOrigin } from "./origin";
+import { type FieldIssue, readBody } from "./read-body";
 import { SESSION_COOKIE } from "./session";
 
 /** De la respuesta de la API solo vuelven estas cabeceras, el estado, el JSON y la cookie de sesión. */
@@ -21,8 +22,12 @@ function reply(status: number, body: string | null, headers: [string, string][] 
   return response;
 }
 
-const problem = (status: number, code: string, headers?: [string, string][]) =>
-  reply(status, JSON.stringify({ type: "about:blank", status, code }), headers);
+const problem = (
+  status: number,
+  code: string,
+  headers?: [string, string][],
+  errors?: FieldIssue[],
+) => reply(status, JSON.stringify({ type: "about:blank", status, code, errors }), headers);
 
 function cookieOf(headers: Headers, name: string): string | undefined {
   for (const pair of (headers.get("cookie") ?? "").split(";")) {
@@ -72,11 +77,12 @@ async function toBrowser(response: Response): Promise<Response> {
 
 /**
  * Atiende `/api/…`. No es un proxy: solo existen las rutas de `API_ROUTES`, y de la petición del navegador solo pasan la
- * credencial que pide la ruta y la IP. El cuerpo ni se lee: ninguna de esas rutas lo usa.
+ * credencial que pide la ruta, la IP y, en las rutas que lo declaran, el cuerpo ya validado.
  */
 export async function handleApi(request: Request): Promise<Response> {
-  const { pathname } = new URL(request.url);
-  const matches = API_ROUTES.filter((route) => route.public === pathname);
+  const { pathname, search } = new URL(request.url);
+  // Ninguna ruta admite parámetros de búsqueda.
+  const matches = search === "" ? API_ROUTES.filter((route) => route.public === pathname) : [];
   if (matches.length === 0) return problem(404, "NOT_FOUND");
   const route = matches.find(({ method }) => method === request.method);
   if (!route) {
@@ -90,11 +96,18 @@ export async function handleApi(request: Request): Promise<Response> {
   if (!credential) {
     return route.alwaysEndsSession ? endedSession() : problem(401, "UNAUTHENTICATED");
   }
+  let body: string | undefined;
+  if (route.body) {
+    const read = await readBody(request, route.body);
+    if (!read.ok) return problem(read.status, read.code, [], read.errors);
+    body = read.json;
+  }
   try {
     const response = await callApi({
       method: route.method,
       path: route.target,
       credential,
+      body,
       language: pickLanguage(
         cookieOf(request.headers, LANGUAGE_COOKIE),
         request.headers.get("accept-language"),

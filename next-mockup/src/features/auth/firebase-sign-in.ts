@@ -1,5 +1,10 @@
 import { deleteApp, initializeApp } from "firebase/app";
-import { inMemoryPersistence, initializeAuth, signInWithEmailAndPassword } from "firebase/auth";
+import {
+  type Auth,
+  inMemoryPersistence,
+  initializeAuth,
+  signInWithEmailAndPassword,
+} from "firebase/auth";
 import { toAuthError } from "./firebase-errors";
 
 export interface FirebaseWebConfig {
@@ -14,24 +19,36 @@ export interface Credentials {
 }
 
 /**
- * Entra en Firebase y entrega el ID token a `consume`. El SDK guarda la sesión solo en memoria y se descarta al terminar, también
- * si algo falla: en el navegador no queda ninguna credencial al alcance de JavaScript.
+ * Usa Firebase para un solo paso. El SDK guarda la sesión solo en memoria y se descarta al terminar, también si algo falla: en
+ * el navegador no queda ninguna credencial al alcance de JavaScript.
  */
-export async function withFirebaseSignIn(
+export async function withFirebase<T>(
   config: FirebaseWebConfig,
-  { email, password }: Credentials,
-  consume: (idToken: string) => Promise<void>,
-): Promise<void> {
+  action: (auth: Auth) => Promise<T>,
+): Promise<T> {
   // Nombre fijo: el SDK guarda estadísticas de uso por nombre, y uno distinto cada vez las acumularía.
   const app = initializeApp(config, "sign-in");
   try {
     const auth = initializeAuth(app, { persistence: inMemoryPersistence });
-    const { user } = await signInWithEmailAndPassword(auth, email, password);
-    await consume(await user.getIdToken());
-    await auth.signOut();
+    try {
+      return await action(auth);
+    } finally {
+      await auth.signOut().catch(() => undefined);
+    }
   } catch (error) {
     throw toAuthError(error);
   } finally {
     await deleteApp(app).catch(() => undefined);
   }
 }
+
+/** Entra en Firebase y entrega el ID token a `consume`. */
+export const withFirebaseSignIn = (
+  config: FirebaseWebConfig,
+  { email, password }: Credentials,
+  consume: (idToken: string) => Promise<void>,
+): Promise<void> =>
+  withFirebase(config, async (auth) => {
+    const { user } = await signInWithEmailAndPassword(auth, email, password);
+    await consume(await user.getIdToken());
+  });

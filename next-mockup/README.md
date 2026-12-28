@@ -1,7 +1,7 @@
 # next-mockup
 
 Frontend de referencia con **Next.js 16** (App Router) y Firebase Authentication, para la API de start-stack. Por ahora trae
-inicio y cierre de sesión, rutas protegidas, la página de inicio y un perfil de solo lectura. El CLI **todavía no lo genera**.
+inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio y un perfil de solo lectura. El CLI **todavía no lo genera**.
 
 [English](README.en.md)
 
@@ -46,15 +46,28 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
 2. Next.js lo cambia en la API por la cookie `__session` (`HttpOnly`), y el navegador olvida la sesión de Firebase.
 3. Cada página protegida pregunta a la API quién es (`requireSession`), también al navegar entre páginas.
 
-- **`/api` no es un proxy abierto.** Son dos rutas (`src/server/api-routes.ts`) hacia una dirección fija. Las cabeceras se
+- **`/api` no es un proxy abierto.** Son tres rutas (`src/server/api-routes.ts`) hacia una dirección fija. Las cabeceras se
   hacen desde cero: no se reenvían `Host`, `X-Forwarded-*` ni otras cookies.
+- **Cuerpos:** solo los admite la ruta que lo declara, y se comprueban antes de llamar a la API: JSON sin comprimir, un tamaño
+  máximo y los campos exactos de `src/server/api-bodies.ts`. Si tu API admite un campo más, añádelo también ahí.
 - **CSRF:** toda escritura exige `Origin` igual a `APP_ORIGIN` y la cabecera `X-CSRF-Protection`. No se usan Server Actions.
 - **Caché:** nada se guarda (`no-store`) en las páginas, la entrada ni `/api`. El lint impide `"use cache"`, `next/cache` y
   llamar a `fetch` fuera de `src/server/api.ts`.
 - **Registros:** un fallo de la API deja una línea con el método, la ruta, el estado y el `requestId`. Nunca `Authorization`,
   cookies ni cuerpos.
 - **Una página nueva** va en `src/app/(app)/` y empieza con `await requireSession("/su-ruta")`. No basta con el layout:
-  Next.js no lo vuelve a ejecutar al navegar.
+  Next.js no lo vuelve a ejecutar al navegar. Para que se vea sin sesión, añádela a `PUBLIC_PAGES` en `src/proxy.ts`.
+
+## Registro y contraseña
+
+- **Registro:** el navegador crea la cuenta en Firebase y manda el ID token a `POST /api/auth/register`, con el nombre y el
+  idioma. No abre sesión. Solo se ofrece si el ajuste `public_registration` de la API está activo.
+- **Verificar el correo** (`FIREBASE_REQUIRE_EMAIL_VERIFIED=true` en la API): mientras la persona abre el enlace no se guarda ni
+  la contraseña ni la sesión de Firebase, así que después se le pide otra vez la contraseña.
+- **Recuperar la contraseña:** el correo y la página para elegir la nueva son de Firebase. La respuesta es la misma exista o no
+  la cuenta.
+- **Registro a medias:** quien no lo termina deja una cuenta en Firebase sin usuario en la API. Registrarse otra vez con la misma
+  contraseña lo retoma.
 
 ## Lo que conviene saber
 

@@ -53,6 +53,13 @@ export const readSession = cache(async (): Promise<Session> => {
 });
 
 /**
+ * Para las páginas de quien aún no ha entrado. La cookie puede haber caducado: solo la API lo sabe. Si no contesta, se puede
+ * entrar igualmente.
+ */
+export const readSessionIfPossible = (): Promise<Session> =>
+  readSession().catch(() => ({ status: "none" }));
+
+/**
  * Exige sesión, o lleva a la página de entrada. Va en CADA página protegida, no en el layout: Next.js no vuelve a ejecutar
  * los layouts al navegar entre páginas.
  */

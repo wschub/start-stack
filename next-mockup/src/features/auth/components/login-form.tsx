@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -41,9 +42,11 @@ function messageKey(error: unknown): string {
 /** Formulario de acceso con la maquetación del bloque `login-01` de shadcn/ui. */
 export function LoginForm({
   firebase,
+  registrationOpen = false,
   onSuccess,
 }: {
   firebase: FirebaseWebConfig;
+  registrationOpen?: boolean;
   onSuccess: () => void;
 }) {
   const { t } = useTranslation();
@@ -129,6 +132,21 @@ export function LoginForm({
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? t("common.loading") : t("auth.login.submit")}
             </Button>
+            <Link
+              prefetch={false}
+              href="/forgot-password"
+              className="text-center text-sm underline"
+            >
+              {t("account.login.forgot")}
+            </Link>
+            {registrationOpen ? (
+              <p className="text-muted-foreground text-center text-sm">
+                {t("account.login.noAccount")}{" "}
+                <Link prefetch={false} href="/register" className="text-foreground underline">
+                  {t("account.login.register")}
+                </Link>
+              </p>
+            ) : null}
           </form>
         </Form>
       </CardContent>
