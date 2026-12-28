@@ -31,9 +31,9 @@ describe("recuperación de contraseña en el log (API real y Postgres real)", ()
       PUBLIC_REGISTRATION: "true",
       ...variables,
     });
-    await api.waitFor(/API listening/);
+    const url = await api.url();
     const post = (path: string, body: object) =>
-      fetch(`http://127.0.0.1:${api?.port}${path}`, {
+      fetch(`${url}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
