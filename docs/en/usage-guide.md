@@ -42,7 +42,8 @@ With JWT the option is `React + Vite (JWT)`. To switch variants, start again and
 
 Before writing anything it shows a summary, "Your project", with the architecture, authentication, frontend and
 patterns, and asks `Generate this project?`. If you say no, nothing is created. With `-y` the summary is shown too,
-without asking.
+without asking. In CI or in a script, with no interactive terminal, always use `-y`: without it the command ends with an
+error.
 
 | Option                                        | Effect                                                                      |
 | --------------------------------------------- | --------------------------------------------------------------------------- |

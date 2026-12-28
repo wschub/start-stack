@@ -11,6 +11,11 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 - `create` shows a summary (architecture, authentication, frontend and patterns) before writing anything. Without `-y` it
   then asks `Generate this project?`, also when every option was given as a flag; with `-y` it does not ask.
 
+### Fixed
+
+- Without an interactive terminal (CI, a pipe, a script) a command that needs an answer ends with exit code 1 and tells
+  you to add `-y`. It used to wait forever or stop with a Node.js trace.
+
 ## 0.2.0 — 2026-12-28
 
 The React + Vite frontend now works with Firebase. API-only projects are generated as in 0.1.3; with Firebase, only their
