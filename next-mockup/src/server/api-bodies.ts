@@ -34,3 +34,20 @@ export const userStatusBody = z.object({ status: z.enum(["ACTIVE", "INACTIVE"]) 
 
 /** Reemplaza todos los roles de la persona. */
 export const userRolesBody = z.object({ roleIds: z.array(z.string().max(64)).max(100) }).strict();
+
+// Roles, con los mismos nombres que en la API: una prueba del CLI compara los textos.
+const name = z.string().max(200);
+const description = z.string().max(1000).nullable();
+const permissions = z.array(z.string().max(100)).max(500);
+
+export const createRoleBody = z
+  .object({ name, description: description.optional(), permissions: permissions.optional() })
+  .strict();
+
+export const updateRoleBody = z
+  .object({
+    name: name.optional(),
+    description: description.optional(),
+    permissions: permissions.optional(),
+  })
+  .strict();

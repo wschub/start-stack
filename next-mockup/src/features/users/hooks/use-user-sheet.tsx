@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { type FieldFailure, type ResourceMode, useResourceSheet } from "@/components/data-table";
+import { type FieldFailure, type ResourceMode } from "@/components/data-table";
 import {
   FormControl,
   FormDescription,
@@ -15,6 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { apiErrorText } from "@/lib/api/error-messages";
 import { ApiError } from "@/lib/api/errors";
 import { notify } from "@/lib/notify";
+import { sameSet } from "@/lib/same-set";
+import { useServerSheet } from "@/lib/use-server-sheet";
 import type { RoleOption } from "@/server/lists";
 import { RoleCheckboxes } from "../components/role-checkboxes";
 import { usersApi, type UserRow } from "../users-api";
@@ -40,15 +42,10 @@ interface Options {
   refresh: () => Promise<void>;
 }
 
-const sameSet = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((item) => b.includes(item));
-
 /** El único panel de la página: crear y editar. La API decide; aquí solo se evita lo evidente. */
 export function useUserSheet(options: Options) {
   const { t } = useTranslation();
   const { roles, canAssignRoles, isSelf, isLocked, refresh } = options;
-  /** Un guardado que falló puede haber cambiado algo: un paso de varios, o una respuesta que no llegó. */
-  const unsure = useRef(false);
   const schema = useMemo(() => {
     const name = z
       .string()
@@ -89,131 +86,119 @@ export function useUserSheet(options: Options) {
     }
     if (roleIds) await usersApi.setRoles(row.publicId, roleIds);
     // Antes de cerrar: el panel dice «Guardando…» hasta que la tabla ya enseña lo guardado.
-    await options.refresh();
+    await refresh();
     notify.success(t("users.toast.updated"));
   }
 
-  const sheet = useResourceSheet<UserRow, Values>({
-    name: t("users.sheet.name"),
-    schema,
-    defaultValues: (row) =>
-      row
-        ? {
-            email: row.email,
-            firstName: row.firstName,
-            lastName: row.lastName,
-            roles: row.roles,
-            active: row.status === "ACTIVE",
-          }
-        : EMPTY,
-    onSubmit: async (values, { row }) => {
-      unsure.current = true;
-      if (row) {
-        await update(row, values);
-        unsure.current = false;
-        return;
-      }
-      const { email, firstName, lastName } = values;
-      const passwordResetLink = await usersApi.create({
-        email,
-        firstName,
-        lastName,
-        roleIds: idsOf(values.roles),
-      });
-      unsure.current = false;
-      // La tabla se refresca al cerrar el diálogo: si refrescar fallase ahora, se perdería el enlace.
-      options.onCreated({ email, passwordResetLink });
-    },
-    describeError: (error): FieldFailure<Values>[] | null =>
-      error instanceof ApiError &&
-      ["EMAIL_ALREADY_EXISTS", "IDENTITY_EMAIL_ALREADY_EXISTS"].includes(error.code)
-        ? [{ field: "email", message: apiErrorText(error.code) }]
-        : null,
-    fields: (form, { row }) => (
-      <>
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t("users.sheet.email")}</FormLabel>
-              <FormControl>
-                <Input type="email" autoComplete="off" disabled={row !== null} {...field} />
-              </FormControl>
-              {row ? <FormDescription>{t("users.sheet.emailReadonly")}</FormDescription> : null}
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        {(["firstName", "lastName"] as const).map((name) => (
+  return useServerSheet<UserRow, Values>(
+    {
+      name: t("users.sheet.name"),
+      schema,
+      defaultValues: (row) =>
+        row
+          ? {
+              email: row.email,
+              firstName: row.firstName,
+              lastName: row.lastName,
+              roles: row.roles,
+              active: row.status === "ACTIVE",
+            }
+          : EMPTY,
+      onSubmit: async (values, { row }) => {
+        if (row) return update(row, values);
+        const { email, firstName, lastName } = values;
+        const passwordResetLink = await usersApi.create({
+          email,
+          firstName,
+          lastName,
+          roleIds: idsOf(values.roles),
+        });
+        // La tabla se refresca al cerrar el diálogo: si refrescar fallase ahora, se perdería el enlace.
+        options.onCreated({ email, passwordResetLink });
+      },
+      describeError: (error): FieldFailure<Values>[] | null =>
+        error instanceof ApiError &&
+        ["EMAIL_ALREADY_EXISTS", "IDENTITY_EMAIL_ALREADY_EXISTS"].includes(error.code)
+          ? [{ field: "email", message: apiErrorText(error.code) }]
+          : null,
+      fields: (form, { row }) => (
+        <>
           <FormField
-            key={name}
             control={form.control}
-            name={name}
+            name="email"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t(`users.sheet.${name}`)}</FormLabel>
+                <FormLabel>{t("users.sheet.email")}</FormLabel>
                 <FormControl>
-                  <Input autoComplete="off" {...field} />
+                  <Input type="email" autoComplete="off" disabled={row !== null} {...field} />
                 </FormControl>
+                {row ? <FormDescription>{t("users.sheet.emailReadonly")}</FormDescription> : null}
                 <FormMessage />
               </FormItem>
             )}
           />
-        ))}
-        {roles && (row === null || canAssignRoles) ? (
-          <FormField
-            control={form.control}
-            name="roles"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t("users.sheet.roles")}</FormLabel>
-                <RoleCheckboxes roles={roles} value={field.value} onChange={field.onChange} />
-                {row ? <FormDescription>{t("users.sheet.rolesHint")}</FormDescription> : null}
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        ) : null}
-        {row === null ? (
-          <p role="note" className="text-muted-foreground text-sm">
-            {t("users.sheet.ownPasswordNote")}
-          </p>
-        ) : (
-          <FormField
-            control={form.control}
-            name="active"
-            render={({ field }) => (
-              <FormItem>
-                <div className="flex items-center justify-between gap-4">
-                  <FormLabel>{t("users.sheet.active")}</FormLabel>
+          {(["firstName", "lastName"] as const).map((name) => (
+            <FormField
+              key={name}
+              control={form.control}
+              name={name}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t(`users.sheet.${name}`)}</FormLabel>
                   <FormControl>
-                    <Switch
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                      disabled={isLocked(row)}
-                    />
+                    <Input autoComplete="off" {...field} />
                   </FormControl>
-                </div>
-                {isLocked(row) ? (
-                  <FormDescription>
-                    {t(isSelf(row) ? "users.sheet.activeSelf" : "users.sheet.activeProtected")}
-                  </FormDescription>
-                ) : null}
-              </FormItem>
-            )}
-          />
-        )}
-      </>
-    ),
-  });
-
-  // Al cerrar el panel, y no antes, para no perder lo escrito.
-  useEffect(() => {
-    if (sheet.isOpen || !unsure.current) return;
-    unsure.current = false;
-    void refresh();
-  }, [sheet.isOpen, refresh]);
-
-  return sheet;
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          ))}
+          {roles && (row === null || canAssignRoles) ? (
+            <FormField
+              control={form.control}
+              name="roles"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t("users.sheet.roles")}</FormLabel>
+                  <RoleCheckboxes roles={roles} value={field.value} onChange={field.onChange} />
+                  {row ? <FormDescription>{t("users.sheet.rolesHint")}</FormDescription> : null}
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          ) : null}
+          {row === null ? (
+            <p role="note" className="text-muted-foreground text-sm">
+              {t("users.sheet.ownPasswordNote")}
+            </p>
+          ) : (
+            <FormField
+              control={form.control}
+              name="active"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center justify-between gap-4">
+                    <FormLabel>{t("users.sheet.active")}</FormLabel>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        disabled={isLocked(row)}
+                      />
+                    </FormControl>
+                  </div>
+                  {isLocked(row) ? (
+                    <FormDescription>
+                      {t(isSelf(row) ? "users.sheet.activeSelf" : "users.sheet.activeProtected")}
+                    </FormDescription>
+                  ) : null}
+                </FormItem>
+              )}
+            />
+          )}
+        </>
+      ),
+    },
+    refresh,
+  );
 }
