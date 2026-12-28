@@ -1,7 +1,7 @@
 # next-mockup
 
 Reference frontend with **Next.js 16** (App Router) and Firebase Authentication, for the start-stack API. For now it has
-sign-in and sign-out, registration, password recovery, protected routes, the home page, a read-only profile, and user, role and settings management. The CLI **does not generate it yet**.
+sign-in and sign-out, registration, password recovery, protected routes, the home page, the profile, and user, role and settings management. The CLI **does not generate it yet**.
 
 [Español](README.md)
 
@@ -83,6 +83,12 @@ They are read on the server at startup, not at build time. None of them uses `NE
   Saving a role sends only what changed.
 - **Settings:** a switch or a list saves when you choose; a field, with its button. Keys longer than 64 characters cannot be changed
   from here.
+
+## Profile
+
+Each person changes their own name, last name and language, with no special permission: the API knows who they are from the cookie.
+Only what changed is sent. The saved language becomes the interface language in that browser; the others keep the one they had. The
+email cannot be changed, and the country and the phone are only shown.
 
 ## Good to know
 

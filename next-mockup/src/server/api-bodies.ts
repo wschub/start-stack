@@ -30,6 +30,16 @@ export const updateUserBody = z
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "no_changes" });
 
+/** Lo que cada persona cambia de su propio perfil. */
+export const updateMeBody = z
+  .object({
+    firstName: z.string().max(200).optional(),
+    lastName: z.string().max(200).optional(),
+    locale: z.string().max(10).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: "no_changes" });
+
 export const userStatusBody = z.object({ status: z.enum(["ACTIVE", "INACTIVE"]) }).strict();
 
 /** Reemplaza todos los roles de la persona. */

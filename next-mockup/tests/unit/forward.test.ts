@@ -67,6 +67,7 @@ describe("lista cerrada de /api", () => {
       ["POST", LOGOUT, "/auth/logout", "session", undefined],
       ["POST", LOGOUT_ALL, "/auth/logout-all", "session", undefined],
       ["POST", REGISTER, "/auth/register", "bearer", 4096],
+      ["PATCH", "/api/auth/me", "/auth/me", "session", 4096],
       ["POST", "/api/users", "/users", "session", 8192],
       ["PATCH", "/api/users/{id}", "/users/{id}", "session", 4096],
       ["PATCH", "/api/users/{id}/status", "/users/{id}/status", "session", 1024],
@@ -82,7 +83,9 @@ describe("lista cerrada de /api", () => {
   it.each([
     "/api",
     "/api/",
-    "/api/auth/me",
+    "/api/auth/me/",
+    "/api/auth/me?a=1",
+    "/api/auth/me/password",
     "/api/roles/",
     "/api/roles?page=1",
     "/api/roles/1",
@@ -600,6 +603,46 @@ describe("roles", () => {
       permissions: Array.from({ length: 500 }, (_, i) => key(i)),
     };
     expect((await (await load())(write("POST", "/api/roles", body))).status).toBe(201);
+  });
+});
+
+describe("perfil propio", () => {
+  const write = (body: string, headers: Record<string, string> = {}) =>
+    new Request("https://da-igual.example/api/auth/me", {
+      method: "PATCH",
+      headers: {
+        ...good,
+        "content-type": "application/json",
+        cookie: `__session=${COOKIE}`,
+        ...headers,
+      },
+      body,
+    });
+
+  it("llega tal cual a la API, con la cookie y nada más que identifique", async () => {
+    const body = '{"firstName":"Ana","locale":"en"}';
+    answer = () => Response.json({ user: {} });
+    const response = await (await load())(write(body, { authorization: "Bearer canary" }));
+    expect(response.status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      method: "PATCH",
+      url: "http://api.internal:3000/auth/me",
+      body,
+    });
+    expect(JSON.stringify(sent[0])).not.toContain("canary");
+  });
+
+  it.each([
+    "{}",
+    '{"email":"otra@example.com"}',
+    '{"firstName":"Ana","status":"ACTIVE"}',
+    '{"firstName":"Ana","roleIds":[]}',
+    '{"firstName":null}',
+    `{"firstName":"${"a".repeat(201)}"}`,
+  ])("400 sin molestar a la API: %s", async (body) => {
+    expect((await (await load())(write(body))).status).toBe(400);
+    expect(sent).toEqual([]);
   });
 });
 
