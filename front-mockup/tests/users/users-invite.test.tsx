@@ -77,6 +77,7 @@ describe("alta cuando cada persona elige su contraseña", () => {
 
     const dialog = await linkDialog();
     expect(within(dialog).getByLabelText("Enlace para elegir la contraseña")).toHaveValue(LINK);
+    expect(dialog).toHaveTextContent(/caduca.*¿Olvidaste tu contraseña\?/);
     await userEvent.click(within(dialog).getByRole("button", { name: "Copiar enlace" }));
 
     expect(await within(dialog).findByRole("status")).toHaveTextContent("Enlace copiado");

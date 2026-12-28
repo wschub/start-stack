@@ -205,7 +205,8 @@ El frontend lo refleja así:
   redirección a `/403` y la relectura es una sola (no hay bucle).
 - **Alta con Firebase:** el Sheet no pide contraseña; cada persona elige la suya. Si quien da el alta es superadministrador,
   la API devuelve un enlace para elegirla: se enseña una vez, con un botón para copiarlo, y se descarta al cerrar. No pasa por
-  la caché de consultas, la URL ni la consola. Envíalo por un canal privado: quien lo abra controla la cuenta. Los demás
+  la caché de consultas, la URL ni la consola. Envíalo por un canal privado: quien lo abra controla la cuenta. Caduca (el plazo lo
+  fija Firebase) y la aplicación no genera otro: si ya no sirve, la persona usa «¿Olvidaste tu contraseña?». Los demás
   administradores ven la indicación de usar «¿Olvidaste tu contraseña?».
 - **Administración:** el Sheet de alta avisa (solo con JWT) de que el usuario deberá cambiar su contraseña, y la
   tabla tiene la columna oculta por defecto «Cambio de clave pendiente», que solo se ofrece si el listado trae el campo. Las

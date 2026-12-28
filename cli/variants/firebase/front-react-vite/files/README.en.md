@@ -206,7 +206,8 @@ frontend reflects it like this:
 - **Creating users with Firebase:** the Sheet asks for no password; each person chooses their own. If a super administrator
   creates the user, the API returns a link to choose it: it is shown once, with a copy button, and discarded on close. It
   never goes through the query cache, the URL or the console. Send it through a private channel: whoever opens it controls
-  the account. Other administrators are told to point the person to "Forgot your password?".
+  the account. It expires (Firebase sets the time limit) and the application does not generate another: if it no longer works,
+  the person uses "Forgot your password?". Other administrators are told to point the person to "Forgot your password?".
 - **Administration:** the create Sheet warns (only with JWT) that the user will have to change their password,
   and the table has the "Password change pending" column, hidden by default and offered only if the list carries the field.
   `DataTable` columns support `defaultHidden` and `availableWhen(rows)` in their `meta`.

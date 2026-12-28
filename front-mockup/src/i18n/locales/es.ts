@@ -169,7 +169,7 @@ export const es: Shape<typeof en> = {
     created: {
       title: "Usuario creado",
       withLink:
-        "Haz llegar este enlace a {{email}} por un canal privado: quien lo abra podrá elegir la contraseña de la cuenta. No se volverá a mostrar.",
+        "Haz llegar este enlace a {{email}} por un canal privado: quien lo abra podrá elegir la contraseña de la cuenta. No se volverá a mostrar y caduca: si deja de funcionar, esa persona puede pedir otro con «{{forgot}}».",
       withoutLink:
         "Para entrar por primera vez, {{email}} debe elegir su contraseña con «{{forgot}}» en la pantalla de acceso.",
       link: "Enlace para elegir la contraseña",

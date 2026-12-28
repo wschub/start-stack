@@ -49,9 +49,10 @@ export function CreatedUserDialog({ created, onClose }: CreatedUserDialogProps) 
         <DialogHeader>
           <DialogTitle>{t("users.created.title")}</DialogTitle>
           <DialogDescription>
-            {link
-              ? t("users.created.withLink", { email })
-              : t("users.created.withoutLink", { email, forgot: t("account.login.forgot") })}
+            {t(link ? "users.created.withLink" : "users.created.withoutLink", {
+              email,
+              forgot: t("account.login.forgot"),
+            })}
           </DialogDescription>
         </DialogHeader>
         {link ? (
