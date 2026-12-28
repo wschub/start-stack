@@ -722,6 +722,73 @@ describe("cerrar sesión en todos los dispositivos", () => {
   });
 });
 
+describe("el idioma del perfil al entrar", () => {
+  const NEW_COOKIE = "eyJ-nueva.canary.firma";
+  /** La API abre la sesión, y esto es lo que contesta a `/auth/me`. */
+  const withProfile = (me: () => Response | Promise<Response>) => {
+    answer = () =>
+      sent.at(-1)?.url.endsWith("/auth/me")
+        ? me()
+        : Response.json(
+            { expiresAt: "2030-01-01T00:00:00.000Z" },
+            { status: 201, headers: { "set-cookie": `__session=${NEW_COOKIE}; Path=/; HttpOnly` } },
+          );
+  };
+  const locale = (value: unknown) => () => Response.json({ user: { locale: value } });
+  const session = `__session=${NEW_COOKIE}; Path=/; HttpOnly`;
+
+  it("sale en la misma respuesta, leído con la sesión nueva y no con la que hubiera", async () => {
+    withProfile(locale("en"));
+    const waits = vi.spyOn(AbortSignal, "timeout");
+    const response = await (await load())(post(SESSION));
+
+    expect(response.status).toBe(201);
+    expect(response.headers.getSetCookie()).toEqual([
+      session,
+      "language=en; Path=/; Max-Age=31536000; SameSite=Lax",
+    ]);
+    expect(await response.json()).toEqual({ expiresAt: "2030-01-01T00:00:00.000Z" });
+    const me = sent[1];
+    expect([sent.length, me?.method, me?.url]).toEqual([
+      2,
+      "GET",
+      "http://api.internal:3000/auth/me",
+    ]);
+    expect(me?.headers.get("cookie")).toBe(`__session=${NEW_COOKIE}`);
+    expect(me?.headers.has("authorization")).toBe(false);
+    expect(waits.mock.calls.at(-1)).toEqual([3000]);
+  });
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ["la interfaz no lo tiene", locale("fr")],
+    ["trae algo más", locale("en; Domain=evil.com")],
+    ["no es un texto", locale(["en"])],
+    ["la respuesta no es JSON", () => new Response("<html>")],
+    ["no viene la persona", () => Response.json({})],
+    ["la API falla", () => Response.json({}, { status: 500 })],
+    ["la sesión no vale", () => Response.json({}, { status: 401 })],
+    ["no hay conexión", () => Promise.reject(new TypeError("fetch failed"))],
+    ["tarda demasiado", () => Promise.reject(new DOMException("canary", "TimeoutError"))],
+  ])("si %s, se entra igual y el idioma no cambia", async (_name, me) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    withProfile(me);
+    const response = await (await load())(post(SESSION));
+    expect(response.status).toBe(201);
+    expect(response.headers.getSetCookie()).toEqual([session]);
+    expect(error.mock.calls.flat().join("\n")).not.toContain("canary");
+  });
+
+  it("si no se pudo entrar, no se pregunta", async () => {
+    // Ni aunque el error traiga una cookie.
+    const headers = { "set-cookie": session };
+    answer = () => Response.json({ code: "INVALID_TOKEN" }, { status: 401, headers });
+    const response = await (await load())(post(SESSION));
+    expect(response.status).toBe(401);
+    expect(response.headers.getSetCookie()).toEqual([session]);
+    expect(sent).toHaveLength(1);
+  });
+});
+
 describe("lo que vuelve al navegador", () => {
   it("el estado, el JSON y la cookie de sesión; nada más", async () => {
     answer = () => {

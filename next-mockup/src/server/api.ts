@@ -26,6 +26,8 @@ export interface ApiCall {
   /** JSON ya validado (`readBody`). */
   body?: string | undefined;
   language: Language;
+  /** Cuánto se espera, si no es lo normal. */
+  timeoutMs?: number;
   /** Las cabeceras de quien nos llama. Solo se mira de ellas la IP; ninguna se reenvía. */
   incoming: Headers;
 }
@@ -87,7 +89,7 @@ export async function callApi(call: ApiCall): Promise<Response> {
       body: call.body,
       cache: "no-store",
       redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(call.timeoutMs ?? TIMEOUT_MS),
     });
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "TimeoutError";

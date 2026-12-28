@@ -86,7 +86,7 @@ const person = (name: string) => ({
     lastName: "Prueba",
     countryDefault: null,
     mobilePhone: null,
-    locale: "es",
+    locale: name.startsWith("english") ? "en" : "es",
     status: "ACTIVE",
     createdAt: "2026-01-02T03:04:05.000Z",
   },
@@ -108,7 +108,12 @@ function api(request: Received): Reply {
     return {
       status: 201,
       body: { expiresAt: "2030-01-01T00:00:00.000Z" },
-      headers: { "Set-Cookie": ["__session=ana; Path=/; HttpOnly; SameSite=Lax"] },
+      headers: {
+        "Set-Cookie": [
+          // El ID token `entra-X` es de la persona X.
+          `__session=${/^Bearer entra-(\w+)$/.exec(request.headers.authorization ?? "")?.[1] ?? "ana"}; Path=/; HttpOnly; SameSite=Lax`,
+        ],
+      },
     };
   }
   if (request.url === "/auth/logout") return { status: 204 };
@@ -283,6 +288,29 @@ describe("páginas protegidas", () => {
     const page = await send(web.url, "/", { headers: { cookie: "__session=%0d%0aX: 1" } });
     expect(page.headers.location).toBe("/login");
     expect(backend.received).toEqual([]);
+  });
+});
+
+describe("el idioma del perfil al entrar", () => {
+  it("varias personas entran a la vez y cada una recibe el suyo, también en la primera página", async () => {
+    const names = Array.from({ length: 24 }, (_, i) => `${i % 2 ? "english" : "spanish"}${i}`);
+    await Promise.all(
+      names.map(async (name) => {
+        const [language, other] = name.startsWith("english") ? ["en", "es"] : ["es", "en"];
+        const opened = await post(web, "/api/auth/session", {
+          authorization: `Bearer entra-${name}`,
+          cookie: `language=${other}`,
+          "accept-language": other as string,
+        });
+        const cookies = [opened.headers["set-cookie"] ?? []].flat().map((c) => c.split(";", 1)[0]);
+        expect(cookies).toEqual([`__session=${name}`, `language=${language}`]);
+        const home = await send(web.url, "/", {
+          headers: { cookie: cookies.join("; "), "accept-language": other as string },
+        });
+        expect(home.body).toContain(`<html lang="${language}"`);
+        expect(home.body).toContain(`${name}@example.com`);
+      }),
+    );
   });
 });
 
@@ -708,11 +736,12 @@ describe("caché", () => {
 describe("IP real", () => {
   const forwarded = { "x-forwarded-for": "6.6.6.6, 203.0.113.5", "x-client-ip": "6.6.6.6" };
 
+  // Tres peticiones: la página, abrir la sesión y leer el idioma de quien entra.
   it("con 0 saltos no se envía ninguna, ni el secreto", async () => {
     await send(web.url, "/profile", { headers: as("ana", forwarded) });
     await post(web, "/api/auth/session", forwarded);
 
-    expect(backend.received).toHaveLength(2);
+    expect(backend.received).toHaveLength(3);
     for (const { headers } of backend.received) {
       expect(headers["x-client-ip"]).toBeUndefined();
       expect(headers["x-proxy-secret"]).toBeUndefined();
@@ -724,7 +753,7 @@ describe("IP real", () => {
     await send(proxied.url, "/profile", { headers: as("ana", forwarded) });
     await post(proxied, "/api/auth/session", forwarded);
 
-    expect(backend.received).toHaveLength(2);
+    expect(backend.received).toHaveLength(3);
     for (const { headers } of backend.received) {
       expect(headers["x-client-ip"]).toBe("203.0.113.5");
       expect(headers["x-proxy-secret"]).toBe(SECRET);
