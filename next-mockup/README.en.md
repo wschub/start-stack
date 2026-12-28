@@ -1,0 +1,78 @@
+# next-mockup
+
+Reference frontend with **Next.js 16** (App Router) and Firebase Authentication, for the start-stack API. For now it has
+sign-in and sign-out, protected routes, the home page and a read-only profile. The CLI **does not generate it yet**.
+
+[Español](README.md)
+
+## Start it
+
+You need Node 24 and a start-stack API with Firebase. In the API's `.env`:
+
+```bash
+SESSION_COOKIE_ENABLED=true
+CORS_ORIGINS=http://localhost:3001
+```
+
+And in this folder:
+
+```bash
+npm ci
+cp .env.example .env.local     # fill in FIREBASE_WEB_*, from the same project as the API
+npm run dev                    # http://localhost:3001
+npm run verify                 # lint, format, types, tests, build and tests of the built app
+```
+
+With a wrong configuration the server exits on startup and names the variable, without showing its value.
+
+## Variables
+
+They are read on the server at startup, not at build time. None of them uses `NEXT_PUBLIC_`.
+
+| Variable         | What it is                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `API_URL`        | The API's address. The browser never sees it                                                       |
+| `APP_ORIGIN`     | This app's public address, without a trailing slash. Every write requires this exact origin        |
+| `CLIENT_IP_HOPS` | Trusted proxies in front of this app. `0`: nobody's IP is sent                                     |
+| `PROXY_SECRET`   | The same as in the API. Required if `CLIENT_IP_HOPS` is not `0`. It goes in `.env.local`           |
+| `FIREBASE_WEB_*` | Firebase web configuration. Not a secret: restrict the API key to your domains in Google's console |
+
+> ⚠️ **`CLIENT_IP_HOPS` is the exact number of proxies.** Too low, and everyone shares the attempt limits. Too high, and
+> anyone can make up their IP and get around them.
+
+## How the session works
+
+1. The browser signs in to Firebase, in memory only, and sends the ID token to `POST /api/auth/session`.
+2. Next.js exchanges it at the API for the `__session` cookie (`HttpOnly`), and the browser forgets the Firebase session.
+3. Every protected page asks the API who this is (`requireSession`), also when navigating between pages.
+
+- **`/api` is not an open proxy.** It is two routes (`src/server/api-routes.ts`) to a fixed address. Headers are built from
+  scratch: `Host`, `X-Forwarded-*` and other cookies are not forwarded.
+- **CSRF:** every write requires an `Origin` equal to `APP_ORIGIN` and the `X-CSRF-Protection` header. There are no Server
+  Actions.
+- **Cache:** nothing is stored (`no-store`) for pages, sign-in or `/api`. Lint forbids `"use cache"`, `next/cache` and
+  calling `fetch` outside `src/server/api.ts`.
+- **Logs:** an API failure leaves one line with the method, path, status and `requestId`. Never `Authorization`, cookies or
+  bodies.
+- **A new page** goes in `src/app/(app)/` and starts with `await requireSession("/its-path")`. The layout is not enough:
+  Next.js does not run it again when navigating.
+
+## Good to know
+
+- **Latency and quotas.** The API asks Firebase on every request with a cookie, to reject a revoked session right away: about
+  150 ms measured from a local network. The home page makes one request and then up to four at once: about 300 ms and five
+  checks per visit. With heavy traffic, review the
+  [Firebase Authentication quotas](https://firebase.google.com/docs/auth/limits).
+- **Two projects on `localhost` overwrite each other's cookie.** Cookies ignore ports: signing in to one signs you out of the
+  other. Use a private window, or a different name for each (`a.localhost`, `b.localhost`) in `APP_ORIGIN`
+  and in its API's `CORS_ORIGINS`.
+- **Forged signatures are only tested with a real Firebase.** The emulator issues unsigned cookies, so the automated tests do
+  not prove that a cookie with a forged signature is rejected.
+- **Signing out** deletes this browser's cookie. A stolen copy works until it expires or `POST /auth/logout-all` is used in the
+  API.
+- **Missing:** a full content security policy (CSP). Today it only prevents other sites from embedding the app.
+
+## Files shared with front-mockup
+
+The base components, texts and styles are identical copies. Change the original in `front-mockup/` and run
+`node tools/shared-front.mjs` from the root: a test fails if they differ.
