@@ -19,6 +19,7 @@
     "src/lib/utils.ts",
     "src/lib/api/errors.ts",
     "src/lib/api/types.ts",
+    "src/lib/api/form-errors.ts",
     "src/i18n/locales/en.ts",
     "src/i18n/locales/es.ts",
     "src/index.css",

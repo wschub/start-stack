@@ -1,4 +1,6 @@
 import "server-only";
+import { registerBody } from "./api-bodies";
+import type { BodySpec } from "./read-body";
 
 export interface ApiRoute {
   method: "GET" | "POST";
@@ -8,6 +10,8 @@ export interface ApiRoute {
   target: `/${string}`;
   /** La única credencial que se reenvía. */
   credential: "bearer" | "session";
+  /** El cuerpo que admite. Si falta, la ruta no usa ninguno y no se lee. */
+  body?: BodySpec;
   /** Aunque la API falle, la cookie de este navegador se borra. */
   alwaysEndsSession?: boolean;
 }
@@ -21,5 +25,13 @@ export const API_ROUTES: readonly ApiRoute[] = [
     target: "/auth/logout",
     credential: "session",
     alwaysEndsSession: true,
+  },
+  {
+    method: "POST",
+    public: "/api/auth/register",
+    target: "/auth/register",
+    // La persona aún no existe en la API: su ID token es lo único que la identifica.
+    credential: "bearer",
+    body: { schema: registerBody, maxBytes: 4 * 1024 },
   },
 ];

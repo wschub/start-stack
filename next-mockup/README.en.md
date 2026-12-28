@@ -1,7 +1,7 @@
 # next-mockup
 
 Reference frontend with **Next.js 16** (App Router) and Firebase Authentication, for the start-stack API. For now it has
-sign-in and sign-out, protected routes, the home page and a read-only profile. The CLI **does not generate it yet**.
+sign-in and sign-out, registration, password recovery, protected routes, the home page and a read-only profile. The CLI **does not generate it yet**.
 
 [Español](README.md)
 
@@ -46,8 +46,10 @@ They are read on the server at startup, not at build time. None of them uses `NE
 2. Next.js exchanges it at the API for the `__session` cookie (`HttpOnly`), and the browser forgets the Firebase session.
 3. Every protected page asks the API who this is (`requireSession`), also when navigating between pages.
 
-- **`/api` is not an open proxy.** It is two routes (`src/server/api-routes.ts`) to a fixed address. Headers are built from
+- **`/api` is not an open proxy.** It is three routes (`src/server/api-routes.ts`) to a fixed address. Headers are built from
   scratch: `Host`, `X-Forwarded-*` and other cookies are not forwarded.
+- **Bodies:** only the route that declares one accepts it, and they are checked before calling the API: uncompressed JSON, a
+  maximum size and the exact fields in `src/server/api-bodies.ts`. If your API accepts one more field, add it there too.
 - **CSRF:** every write requires an `Origin` equal to `APP_ORIGIN` and the `X-CSRF-Protection` header. There are no Server
   Actions.
 - **Cache:** nothing is stored (`no-store`) for pages, sign-in or `/api`. Lint forbids `"use cache"`, `next/cache` and
@@ -55,7 +57,18 @@ They are read on the server at startup, not at build time. None of them uses `NE
 - **Logs:** an API failure leaves one line with the method, path, status and `requestId`. Never `Authorization`, cookies or
   bodies.
 - **A new page** goes in `src/app/(app)/` and starts with `await requireSession("/its-path")`. The layout is not enough:
-  Next.js does not run it again when navigating.
+  Next.js does not run it again when navigating. To show it without a session, add it to `PUBLIC_PAGES` in `src/proxy.ts`.
+
+## Registration and password
+
+- **Registration:** the browser creates the account in Firebase and sends the ID token to `POST /api/auth/register`, with the name
+  and language. It does not sign the person in. It is only offered if the API's `public_registration` setting is on.
+- **Email verification** (`FIREBASE_REQUIRE_EMAIL_VERIFIED=true` in the API): while the person opens the link, neither the
+  password nor the Firebase session is kept, so the password is asked for again afterwards.
+- **Password recovery:** the email and the page to choose a new one belong to Firebase. The answer is the same whether the account
+  exists or not.
+- **Unfinished registration:** it leaves an account in Firebase without a user in the API. Registering again with the same password
+  picks it up.
 
 ## Good to know
 

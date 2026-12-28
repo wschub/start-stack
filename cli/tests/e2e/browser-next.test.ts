@@ -30,6 +30,9 @@ import { HOST, ownPort, type Service, startService } from "./stack.ts";
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const ANA = { email: "ana@example.com", password: "Clave-de-ana-0001", name: "Ana Prueba" };
 const BOB = { email: "bob@example.com", password: "Clave-de-bob-0001", name: "Bob Prueba" };
+/** Se registra ella misma; después cambia de contraseña. */
+const EVA = { email: "eva@example.com", password: "Clave-de-eva-0001", name: "Evangelina" };
+const EVA_NEW = { ...EVA, password: "Clave-nueva-de-eva-0002" };
 const PROXY_SECRET = randomBytes(48).toString("base64url");
 
 const workspace = mkdtempSync(join(tmpdir(), "start-stack-e2e-next-"));
@@ -123,6 +126,8 @@ beforeAll(async () => {
     PORT: String(apiPort),
     CORS_ORIGINS: web,
     SESSION_COOKIE_ENABLED: "true",
+    PUBLIC_REGISTRATION: "true",
+    FIREBASE_REQUIRE_EMAIL_VERIFIED: "true",
     PROXY_SECRET,
   });
   // Después de compilar: la misma compilación sirve para cualquier entorno.
@@ -220,6 +225,49 @@ async function signOut(on = page) {
 const sessionCookie = async (from = context) =>
   (await from.cookies(web)).find(({ name }) => name === "__session");
 
+/** Todo lo que JavaScript puede leer de lo guardado en el navegador. */
+const storedData = (on = page) =>
+  on.evaluate(async () => ({
+    cookie: document.cookie,
+    local: JSON.stringify(localStorage),
+    session: JSON.stringify(sessionStorage),
+    databases: JSON.stringify(
+      await Promise.all(
+        (await indexedDB.databases()).map(
+          ({ name = "" }) =>
+            new Promise((resolve, reject) => {
+              const opening = indexedDB.open(name);
+              opening.onerror = () => reject(new Error(name));
+              opening.onsuccess = () => {
+                const db = opening.result;
+                const stores = [...db.objectStoreNames];
+                const all = stores.map(
+                  (store) =>
+                    new Promise((done) => {
+                      const query = db.transaction(store).objectStore(store).getAll();
+                      query.onsuccess = () => done(query.result);
+                    }),
+                );
+                void Promise.all(all).then((rows) => {
+                  db.close();
+                  resolve({ name, rows });
+                });
+              };
+            }),
+        ),
+      ),
+    ),
+  }));
+
+/** El último enlace que Firebase habría mandado a ese correo: el emulador lo guarda. */
+async function sentLink(email: string, type: "VERIFY_EMAIL" | "PASSWORD_RESET") {
+  const response = await fetch(`${emulator}/emulator/v1/projects/${FIREBASE_PROJECT}/oobCodes`);
+  const { oobCodes } = (await response.json()) as {
+    oobCodes: { email: string; requestType: string; oobLink: string }[];
+  };
+  return oobCodes.findLast((sent) => sent.email === email && sent.requestType === type)?.oobLink;
+}
+
 async function replaceCookie(value: string) {
   await context.clearCookies({ name: "__session" });
   await context.addCookies([
@@ -248,37 +296,7 @@ describe("next-mockup en el navegador, con Firebase", () => {
 
     expect(page.url()).toBe(`${web}/profile`);
     expect(await sessionCookie()).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/" });
-    const stored = await page.evaluate(async () => ({
-      cookie: document.cookie,
-      local: JSON.stringify(localStorage),
-      session: JSON.stringify(sessionStorage),
-      databases: JSON.stringify(
-        await Promise.all(
-          (await indexedDB.databases()).map(
-            ({ name = "" }) =>
-              new Promise((resolve, reject) => {
-                const opening = indexedDB.open(name);
-                opening.onerror = () => reject(new Error(name));
-                opening.onsuccess = () => {
-                  const db = opening.result;
-                  const stores = [...db.objectStoreNames];
-                  const all = stores.map(
-                    (store) =>
-                      new Promise((done) => {
-                        const query = db.transaction(store).objectStore(store).getAll();
-                        query.onsuccess = () => done(query.result);
-                      }),
-                  );
-                  void Promise.all(all).then((rows) => {
-                    db.close();
-                    resolve({ name, rows });
-                  });
-                };
-              }),
-          ),
-        ),
-      ),
-    }));
+    const stored = await storedData();
     expect(stored.cookie).not.toContain("__session");
     expect(stored.local + stored.session).not.toMatch(/eyJ|firebase/i);
     // El SDK deja una base con estadísticas de uso (fechas y versión); la de las sesiones no existe.
@@ -467,6 +485,122 @@ describe("next-mockup en el navegador, con Firebase", () => {
     expect(await attempt("203.0.113.2", 0)).toBe(401);
   });
 
+  it("una persona se registra: verifica el correo, y mientras espera no queda ninguna credencial", async () => {
+    const theirs = await newContext();
+    const tab = await theirs.newPage();
+    const password = () => tab.getByLabel("Contraseña", { exact: true });
+    await tab.goto(`${web}/login`);
+    await tab.getByRole("link", { name: "Crea una" }).click();
+    await tab.getByLabel("Nombre", { exact: true }).fill(EVA.name);
+    await tab.getByLabel("Apellido", { exact: true }).fill("Prueba");
+    await tab.getByLabel("Correo electrónico", { exact: true }).fill(EVA.email);
+    await password().fill(EVA.password);
+    await button("Crear cuenta", tab).click();
+    await tab.getByText("Verifica tu correo").waitFor();
+
+    expect(await password().inputValue()).toBe("");
+    const stored = JSON.stringify(await storedData(tab));
+    expect(stored).not.toMatch(/eyJ|firebaseLocalStorage|eva@example/);
+    expect(stored).not.toContain(EVA.password);
+
+    // Todavía no lo ha verificado.
+    await password().fill(EVA.password);
+    await button("Ya lo verifiqué", tab).click();
+    await tab.getByText("El correo aún no está verificado").waitFor();
+    await password().fill(EVA.password);
+    await button("Reenviar correo", tab).click();
+    await tab.getByText("Correo enviado de nuevo.").waitFor();
+
+    const link = await sentLink(EVA.email, "VERIFY_EMAIL");
+    expect((await fetch(link ?? "")).status).toBe(200);
+    await password().fill(EVA.password);
+    await button("Ya lo verifiqué", tab).click();
+    await tab.getByText("Cuenta creada. Inicia sesión para continuar.").waitFor();
+    // Registrarse no abre sesión.
+    expect(await sessionCookie(theirs)).toBeUndefined();
+
+    await tab.getByRole("link", { name: "Inicia sesión" }).click();
+    await fill(EVA, tab);
+    await tab.getByText("Tu cuenta aún no tiene permisos").waitFor();
+    expect(await sessionCookie(theirs)).toMatchObject({ httpOnly: true });
+    await signOut(tab);
+    await theirs.close();
+  });
+
+  it("recupera la contraseña, y la respuesta no dice si la cuenta existe", async () => {
+    const theirs = await newContext();
+    const tab = await theirs.newPage();
+    for (const email of ["nadie@example.com", EVA.email]) {
+      await tab.goto(`${web}/login`);
+      await tab.getByRole("link", { name: "¿Olvidaste tu contraseña?" }).click();
+      // La entrada tiene un campo con el mismo nombre.
+      await tab.getByText("Recupera tu contraseña").waitFor();
+      await tab.getByLabel("Correo electrónico", { exact: true }).fill(email);
+      await button("Enviar instrucciones", tab).click();
+      await tab.getByText("Si existe una cuenta con ese correo").waitFor();
+    }
+    expect(await sentLink("nadie@example.com", "PASSWORD_RESET")).toBeUndefined();
+
+    // La página para elegirla es de Firebase; en el emulador basta con este parámetro.
+    const link = await sentLink(EVA.email, "PASSWORD_RESET");
+    const chosen = await fetch(`${link}&newPassword=${encodeURIComponent(EVA_NEW.password)}`);
+    expect(chosen.status).toBe(200);
+
+    await tab.goto(`${web}/login`);
+    await fill(EVA, tab);
+    await tab.getByText("Correo o contraseña incorrectos.").waitFor();
+    await fill(EVA_NEW, tab);
+    await tab.getByText("Tu cuenta aún no tiene permisos").waitFor();
+    await theirs.close();
+  });
+
+  it("con el registro cerrado no se ofrece, y la API lo rechaza aunque se llame a mano", async () => {
+    const theirs = await newContext();
+    const tab = await theirs.newPage();
+    const person = { email: "tarde@example.com", password: "Clave-de-tarde-001" };
+    const google = `${emulator}/identitytoolkit.googleapis.com/v1/accounts`;
+    const token = async (action: string, body: object) => {
+      const response = await fetch(`${google}:${action}?key=e2e`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...body, returnSecureToken: true }),
+      });
+      return ((await response.json()) as { idToken: string }).idToken;
+    };
+    const setting = async (method: string, body?: object) => {
+      const response = await fetch(`${api}/settings/public_registration`, {
+        method,
+        headers: {
+          authorization: `Bearer ${await token("signInWithPassword", ANA)}`,
+          "content-type": "application/json",
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      expect(response.status).toBe(200);
+    };
+    await setting("PATCH", { value: false });
+
+    await tab.goto(`${web}/register`);
+    await button("Entrar", tab).waitFor();
+    expect(tab.url()).toBe(`${web}/login`);
+    expect(await tab.getByRole("link", { name: "Crea una" }).count()).toBe(0);
+    const answer = await fetch(`${web}/api/auth/register`, {
+      method: "POST",
+      headers: {
+        origin: web,
+        "x-csrf-protection": "1",
+        "content-type": "application/json",
+        authorization: `Bearer ${await token("signUp", person)}`,
+      },
+      body: JSON.stringify({ firstName: "Tarde", lastName: "Prueba" }),
+    });
+    expect(answer.status).toBe(404);
+    expect(await answer.json()).toMatchObject({ code: "REGISTRATION_DISABLED" });
+
+    await setting("DELETE");
+    await theirs.close();
+  });
+
   it("los secretos no llegan al navegador ni a los registros", async () => {
     await signOut();
     await Promise.all(reading);
@@ -482,7 +616,8 @@ describe("next-mockup en el navegador, con Firebase", () => {
       }
     }
     for (const service of [webService, apiService]) {
-      for (const secret of [PROXY_SECRET, ANA.password, ...credentials]) {
+      const passwords = [ANA, EVA, EVA_NEW].map(({ password }) => password);
+      for (const secret of [PROXY_SECRET, EVA.name, ...passwords, ...credentials]) {
         expect(service.output().includes(secret)).toBe(false);
       }
     }

@@ -20,6 +20,8 @@ export interface ApiCall {
   path: `/${string}`;
   query?: Record<string, string>;
   credential: Credential;
+  /** JSON ya validado (`readBody`). */
+  body?: string | undefined;
   language: Language;
   /** Las cabeceras de quien nos llama. Solo se mira de ellas la IP; ninguna se reenvía. */
   incoming: Headers;
@@ -47,6 +49,7 @@ function headersFor(call: ApiCall, requestId: string): Headers {
     headers.set("Origin", APP_ORIGIN);
     headers.set("X-CSRF-Protection", "1");
   }
+  if (call.body !== undefined) headers.set("Content-Type", "application/json");
   if (call.credential) {
     if ("session" in call.credential) headers.set("Cookie", `__session=${call.credential.session}`);
     else headers.set("Authorization", `Bearer ${call.credential.bearer}`);
@@ -78,6 +81,7 @@ export async function callApi(call: ApiCall): Promise<Response> {
     response = await fetch(`${env().API_URL}${call.path}${query}`, {
       method: call.method,
       headers: headersFor(call, requestId),
+      body: call.body,
       cache: "no-store",
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),

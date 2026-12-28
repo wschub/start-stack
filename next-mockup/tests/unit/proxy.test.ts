@@ -22,7 +22,7 @@ describe("proxy", () => {
   });
 
   it("una página que nadie declaró pública es privada", () => {
-    for (const path of ["/", "/lo-que-sea", "/login2", "/login/x"]) {
+    for (const path of ["/", "/lo-que-sea", "/login2", "/login/x", "/register/x", "/users"]) {
       expect(visit(path).headers.get("location")).toMatch(/^https:\/\/app\.example\.com\/login/);
     }
   });
@@ -31,6 +31,12 @@ describe("proxy", () => {
     expect(visit("/profile", { cookie: "__session=x" }).headers.has("location")).toBe(false);
     expect(visit("/login").headers.has("location")).toBe(false);
     expect(visit("/login", { cookie: "__session=x" }).headers.has("location")).toBe(false);
+  });
+
+  it("registrarse y recuperar la contraseña no piden sesión", () => {
+    for (const path of ["/register", "/forgot-password"]) {
+      expect(visit(path).headers.has("location")).toBe(false);
+    }
   });
 
   it("solo se salta /api, lo interno de Next.js y el icono", () => {

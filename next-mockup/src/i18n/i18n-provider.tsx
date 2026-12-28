@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { I18nextProvider } from "react-i18next";
+import { setBrowserI18n } from "@/i18n/browser";
 import { createI18n, LANGUAGE_COOKIE, type Language } from "@/i18n";
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
@@ -10,6 +11,8 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
 export function I18nProvider({ language, children }: { language: Language; children: ReactNode }) {
   const [instance] = useState(() => createI18n(language));
   const router = useRouter();
+
+  useEffect(() => setBrowserI18n(instance), [instance]);
 
   useEffect(() => {
     const onChange = (next: string) => {
