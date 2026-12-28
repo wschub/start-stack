@@ -15,10 +15,13 @@ export const isToken = (value: string | undefined): value is string =>
 export type Credential = { session: string } | { bearer: string } | undefined;
 
 export interface ApiCall {
-  method: "GET" | "POST";
-  /** Ruta de la API: siempre una constante del código, nunca un texto que llegue de fuera. */
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Ruta de la API: una constante del código, con el identificador ya comprobado si lleva uno (`targetFor`). */
   path: `/${string}`;
-  query?: Record<string, string>;
+  /** Lo que se registra en vez de `path`. */
+  logAs?: string;
+  /** Nunca se registra: puede llevar el correo que alguien busca. */
+  query?: Record<string, string> | URLSearchParams;
   credential: Credential;
   /** JSON ya validado (`readBody`). */
   body?: string | undefined;
@@ -74,7 +77,7 @@ const systemCode = (error: unknown): string | undefined => {
 export async function callApi(call: ApiCall): Promise<Response> {
   const requestId = randomUUID();
   const query = call.query ? `?${new URLSearchParams(call.query)}` : "";
-  const about = { method: call.method, path: call.path, requestId };
+  const about = { method: call.method, path: call.logAs ?? call.path, requestId };
 
   let response: Response;
   try {

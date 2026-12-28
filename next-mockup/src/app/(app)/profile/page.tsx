@@ -1,5 +1,5 @@
-import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
+import { PrivatePage } from "@/components/layout/private-page";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requestLanguage, translator } from "@/server/language";
@@ -25,7 +25,8 @@ function BadgeCard({ title, values }: { title: string; values: string[] }) {
 
 /** Perfil de solo lectura: los datos de `GET /auth/me`. */
 export default async function ProfilePage() {
-  const { user, roles, permissions } = await requireSession("/profile");
+  const me = await requireSession("/profile");
+  const { user, roles, permissions } = me;
   const t = await translator();
   const since = new Date(user.createdAt).toLocaleDateString(await requestLanguage(), {
     dateStyle: "long",
@@ -40,7 +41,7 @@ export default async function ProfilePage() {
     [t("profile.createdAt"), since],
   ];
   return (
-    <AppShell user={user}>
+    <PrivatePage me={me}>
       <PageHeader title={t("pages.profile.title")} description={t("pages.profile.description")} />
       <div className="grid max-w-3xl gap-4">
         <Card>
@@ -58,6 +59,6 @@ export default async function ProfilePage() {
         <BadgeCard title={t("profile.roles")} values={roles} />
         <BadgeCard title={t("profile.permissions")} values={permissions} />
       </div>
-    </AppShell>
+    </PrivatePage>
   );
 }

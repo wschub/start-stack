@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, User as UserIcon } from "lucide-react";
+import { ChevronsUpDown, LogOut, MonitorX, User as UserIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,9 +24,9 @@ export function UserMenu({ user }: { user: ShellUser }) {
   const initials = `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase();
 
   // JavaScript no puede borrar la cookie: si el servidor no contesta, la sesión sigue abierta y hay que decirlo.
-  const signOut = () => {
+  const signOut = (everywhere: boolean) => {
     setFailed(false);
-    closeSession().catch(() => setFailed(true));
+    closeSession(everywhere).catch(() => setFailed(true));
   };
 
   return (
@@ -60,8 +60,11 @@ export function UserMenu({ user }: { user: ShellUser }) {
                 <UserIcon /> {t("nav.profile")}
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={signOut}>
+            <DropdownMenuItem onSelect={() => signOut(false)}>
               <LogOut /> {t("auth.logout")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => signOut(true)}>
+              <MonitorX /> {t("session.logoutAll")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

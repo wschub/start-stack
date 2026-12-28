@@ -18,7 +18,10 @@
     "incremental": true,
     "allowJs": false,
     "plugins": [{ "name": "next" }],
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"],
+      "next-themes": ["./src/lib/theme/next-themes.tsx"]
+    }
   },
   "include": [
     "next-env.d.ts",

@@ -1,7 +1,7 @@
 import "server-only";
 import { LANGUAGE_COOKIE, pickLanguage } from "@/i18n";
 import { ApiUnavailable, callApi, type Credential, isToken } from "./api";
-import { API_ROUTES, type ApiRoute } from "./api-routes";
+import { API_ROUTES, type ApiRoute, targetFor } from "./api-routes";
 import { env } from "./env";
 import { checkOrigin } from "./origin";
 import { type FieldIssue, readBody } from "./read-body";
@@ -82,12 +82,18 @@ async function toBrowser(response: Response): Promise<Response> {
 export async function handleApi(request: Request): Promise<Response> {
   const { pathname, search } = new URL(request.url);
   // Ninguna ruta admite parámetros de búsqueda.
-  const matches = search === "" ? API_ROUTES.filter((route) => route.public === pathname) : [];
+  const matches = (search === "" ? API_ROUTES : []).flatMap((route) => {
+    const target = targetFor(route, pathname);
+    return target ? [{ route, target }] : [];
+  });
   if (matches.length === 0) return problem(404, "NOT_FOUND");
-  const route = matches.find(({ method }) => method === request.method);
-  if (!route) {
-    return problem(405, "METHOD_NOT_ALLOWED", [["Allow", matches.map((m) => m.method).join(", ")]]);
+  const match = matches.find(({ route }) => route.method === request.method);
+  if (!match) {
+    return problem(405, "METHOD_NOT_ALLOWED", [
+      ["Allow", matches.map((m) => m.route.method).join(", ")],
+    ]);
   }
+  const { route, target } = match;
   if (route.method !== "GET") {
     const rejected = checkOrigin(request.headers, env().APP_ORIGIN);
     if (rejected) return problem(403, rejected);
@@ -105,7 +111,8 @@ export async function handleApi(request: Request): Promise<Response> {
   try {
     const response = await callApi({
       method: route.method,
-      path: route.target,
+      path: target,
+      logAs: route.target,
       credential,
       body,
       language: pickLanguage(

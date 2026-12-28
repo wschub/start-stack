@@ -5,6 +5,8 @@ const config: NextConfig = {
   // `next dev` no debe escribir un AGENTS.md en el proyecto.
   agentRules: false,
   experimental: { agentUpgrade: false },
+  // `next dev` apunta cada petición. Una con parámetros puede llevar el correo que alguien busca: esas, no.
+  logging: { incomingRequests: { ignore: [/\?/] } },
   // Este proyecto es la raíz, aunque haya otros package-lock.json por encima.
   turbopack: { root: import.meta.dirname },
   // `cacheComponents` sigue apagado a propósito: conserva ocultas las páginas ya visitadas, con sus datos.

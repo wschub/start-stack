@@ -33,6 +33,8 @@ const BOB = { email: "bob@example.com", password: "Clave-de-bob-0001", name: "Bo
 /** Se registra ella misma; después cambia de contraseña. */
 const EVA = { email: "eva@example.com", password: "Clave-de-eva-0001", name: "Evangelina" };
 const EVA_NEW = { ...EVA, password: "Clave-nueva-de-eva-0002" };
+/** La crea Ana. */
+const NEW = { email: "nadia@example.com", password: "Clave-de-nadia-0001" };
 const PROXY_SECRET = randomBytes(48).toString("base64url");
 
 const workspace = mkdtempSync(join(tmpdir(), "start-stack-e2e-next-"));
@@ -216,9 +218,36 @@ async function belongsTo(person: { email: string }, on = page) {
   expect(await on.content()).not.toContain(other.email);
 }
 
+/** Una celda de la tabla con ese texto exacto. */
+const cell = (text: string) => page.getByRole("cell", { name: text, exact: true });
+
+async function edit(email: string) {
+  await page.getByRole("row").filter({ hasText: email }).getByRole("button").last().click();
+  await page.getByRole("menuitem", { name: "Editar" }).click();
+  await page.getByRole("dialog").waitFor();
+}
+
+/** El identificador de esa persona, preguntado a la API como Ana. */
+async function publicIdOf(email: string): Promise<string> {
+  const signIn = await fetch(
+    `${emulator}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=e2e`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...ANA, returnSecureToken: true }),
+    },
+  );
+  const { idToken } = (await signIn.json()) as { idToken: string };
+  const response = await fetch(`${api}/users?q=${encodeURIComponent(email)}`, {
+    headers: { authorization: `Bearer ${idToken}` },
+  });
+  const { data } = (await response.json()) as { data: { publicId: string }[] };
+  return data[0]?.publicId ?? "";
+}
+
 async function signOut(on = page) {
   await menu(on).click();
-  await on.getByRole("menuitem", { name: "Cerrar sesión" }).click();
+  await on.getByRole("menuitem", { name: "Cerrar sesión", exact: true }).click();
   await button("Entrar", on).waitFor();
 }
 
@@ -601,6 +630,200 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await theirs.close();
   });
 
+  it("la tabla de usuarios busca y ordena en el servidor, con todo en la dirección", async () => {
+    await page.goto(web);
+    await page.getByRole("link", { name: "Usuarios" }).click();
+    for (const { email } of [ANA, BOB, EVA]) await cell(email).waitFor();
+
+    await page.getByRole("searchbox").fill("eva");
+    await page.waitForURL(`${web}/users?q=eva`);
+    await cell(BOB.email).waitFor({ state: "detached" });
+    await button("Ordenar por Correo").click();
+    await page.waitForURL(`${web}/users?sort=email%3Aasc&q=eva`);
+    await page.reload();
+    await cell(EVA.email).waitFor();
+    expect(await cell(BOB.email).count()).toBe(0);
+  });
+
+  it("editar cambia el dato en la API, y la búsqueda sigue puesta", async () => {
+    await edit(EVA.email);
+    await page.getByLabel("Apellido", { exact: true }).fill("Editada");
+    await button("Guardar").click();
+    await page.getByText("Usuario actualizado.").waitFor();
+    await cell(`${EVA.name} Editada`).waitFor();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    expect(page.url()).toBe(`${web}/users?sort=email%3Aasc&q=eva`);
+  });
+
+  it("el enlace del alta se ve una sola vez, no queda en ningún sitio y sirve una vez", async () => {
+    await page.goto(`${web}/users`);
+    await button("Nuevo usuario").click();
+    await page.getByLabel("Correo electrónico").fill(NEW.email);
+    await page.getByLabel("Nombre", { exact: true }).fill("Nadia");
+    await page.getByLabel("Apellido", { exact: true }).fill("Prueba");
+    await button("Crear").click();
+    const field = page.getByLabel("Enlace para elegir la contraseña");
+    const link = await field.inputValue();
+    const code = new URL(link).searchParams.get("oobCode") ?? "";
+    expect(code.length).toBeGreaterThan(10);
+
+    // Con el diálogo abierto: ni en la dirección, ni guardado, ni al recargar, ni con «atrás» y «adelante».
+    const nowhere = async () => {
+      expect(page.url()).not.toContain(code);
+      expect(JSON.stringify(await storedData())).not.toContain(code);
+      expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(code);
+    };
+    await nowhere();
+    await page.reload();
+    await cell(NEW.email).waitFor();
+    expect(await field.count()).toBe(0);
+    await page.goto(`${web}/profile`);
+    await page.goBack();
+    await cell(NEW.email).waitFor();
+    expect(await field.count()).toBe(0);
+    expect(await page.content()).not.toContain(code);
+    await nowhere();
+
+    await Promise.all(reading);
+    const carriers = received.filter(({ url, headers, body }) =>
+      (url + headers + body).includes(code),
+    );
+    expect(carriers.map(({ url }) => url)).toEqual([`${web}/api/users`]);
+    expect(JSON.parse(carriers[0]?.headers ?? "{}")).toMatchObject({ "cache-control": "no-store" });
+    for (const service of [webService, apiService]) {
+      expect(service.output().includes(code)).toBe(false);
+    }
+
+    const choose = () => fetch(`${link}&newPassword=${encodeURIComponent(NEW.password)}`);
+    expect((await choose()).status).toBe(200);
+    expect((await choose()).status).not.toBe(200);
+  });
+
+  it("un correo repetido se explica en su campo", async () => {
+    await button("Nuevo usuario").click();
+    await page.getByLabel("Correo electrónico").fill(NEW.email);
+    await page.getByLabel("Nombre", { exact: true }).fill("Nadia");
+    await page.getByLabel("Apellido", { exact: true }).fill("Prueba");
+    await button("Crear").click();
+    await page.locator('[aria-invalid="true"]').waitFor();
+    expect(await page.getByLabel("Enlace para elegir la contraseña").count()).toBe(0);
+    await button("Cancelar").click();
+  });
+
+  it("acciones masivas: cambian las cuentas elegidas, y la propia no se puede desactivar", async () => {
+    const pick = (email: string) =>
+      page.getByRole("row").filter({ hasText: email }).getByRole("checkbox").click();
+    await pick(ANA.email);
+    expect(await button("Desactivar seleccionados").isDisabled()).toBe(true);
+    await pick(ANA.email);
+    await pick(EVA.email);
+    await pick(NEW.email);
+    await button("Desactivar seleccionados").click();
+    await page.getByText("2 usuarios actualizados.").waitFor();
+    await page.goto(`${web}/users?filter[status]=INACTIVE`);
+    for (const { email } of [BOB, EVA, NEW]) await cell(email).waitFor();
+    await pick(EVA.email);
+    await button("Activar seleccionados").click();
+    await cell(EVA.email).waitFor({ state: "detached" });
+  });
+
+  it("sin permiso no hay menú ni datos, y llamar a mano a las rutas no cambia nada", async () => {
+    const theirs = await newContext();
+    const tab = await theirs.newPage();
+    await tab.goto(`${web}/login`);
+    await fill(EVA_NEW, tab);
+    await tab.getByText("Tu cuenta aún no tiene permisos").waitFor();
+    expect(await tab.getByRole("link", { name: "Usuarios" }).count()).toBe(0);
+    await tab.goto(`${web}/users`);
+    await tab.getByText("Acceso denegado").waitFor();
+    expect(await tab.content()).not.toContain(ANA.email);
+
+    const id = await publicIdOf(NEW.email);
+    const cookie = `__session=${(await sessionCookie(theirs))?.value}`;
+    for (const [method, path, body] of [
+      ["POST", "/api/users", { email: "x@example.com", firstName: "X", lastName: "Y" }],
+      ["PATCH", `/api/users/${id}`, { firstName: "Cambiada" }],
+      ["PATCH", `/api/users/${id}/status`, { status: "ACTIVE" }],
+      ["PUT", `/api/users/${id}/roles`, { roleIds: [] }],
+    ] as const) {
+      const response = await fetch(web + path, {
+        method,
+        headers: {
+          cookie,
+          origin: web,
+          "x-csrf-protection": "1",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      expect(response.status, `${method} ${path}`).toBe(403);
+    }
+    await page.goto(`${web}/users`);
+    await cell("Nadia Prueba").waitFor();
+    expect(await cell("x@example.com").count()).toBe(0);
+    const line = page.getByRole("row").filter({ hasText: NEW.email });
+    await line.getByText("Inactivo").waitFor();
+    await theirs.close();
+  });
+
+  it("si se le quita el permiso con la página abierta, se explica y deja de ver los datos", async () => {
+    const superAdmin = page.getByRole("checkbox", { name: "SUPER_ADMIN" });
+    const toggle = async () => {
+      await edit(EVA.email);
+      await superAdmin.click();
+      await button("Guardar").click();
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+    };
+    await toggle();
+    const theirs = await newContext();
+    const tab = await theirs.newPage();
+    await tab.goto(`${web}/login?from=/users`);
+    await fill(EVA_NEW, tab);
+    const line = tab.getByRole("row").filter({ hasText: NEW.email });
+    await line.waitFor();
+    await toggle();
+
+    await line.getByRole("button").last().click();
+    await tab.getByRole("menuitem", { name: "Activar" }).click();
+    await tab.getByText("Acceso denegado").waitFor();
+    // Quedan solo los datos con los que se cargó esta página, cuando aún tenía permiso; al recargar, ni eso.
+    const shown = () =>
+      tab.evaluate(() => {
+        const copy = document.documentElement.cloneNode(true) as HTMLElement;
+        for (const script of copy.querySelectorAll("script")) script.remove();
+        return copy.outerHTML;
+      });
+    expect(await shown()).not.toContain(NEW.email);
+    await tab.reload();
+    await tab.getByText("Acceso denegado").waitFor();
+    expect(await tab.content()).not.toContain(NEW.email);
+    await theirs.close();
+  });
+
+  it("cerrar sesión en todos los dispositivos cierra también los otros navegadores", async () => {
+    const [one, two] = [await newContext(), await newContext()];
+    const [here, there] = [await one.newPage(), await two.newPage()];
+    for (const tab of [here, there]) {
+      await tab.goto(`${web}/login`);
+      await fill(EVA_NEW, tab);
+      await tab.getByText("Tu cuenta aún no tiene permisos").waitFor();
+    }
+    // Firebase anota la revocación en segundos: una sesión abierta en el mismo segundo seguiría valiendo.
+    await here.waitForTimeout(1100);
+    await menu(here).click();
+    await here.getByRole("menuitem", { name: "Cerrar sesión en todos los dispositivos" }).click();
+    await button("Entrar", here).waitFor();
+    expect(await sessionCookie(one)).toBeUndefined();
+
+    expect(await sessionCookie(two)).toBeDefined();
+    await there.goto(`${web}/profile`);
+    await there.getByText("Tu sesión ha terminado").waitFor();
+    await one.close();
+    await two.close();
+    await page.reload();
+    await menu().getByText(ANA.email).waitFor();
+  });
+
   it("los secretos no llegan al navegador ni a los registros", async () => {
     await signOut();
     await Promise.all(reading);
@@ -621,6 +844,8 @@ describe("next-mockup en el navegador, con Firebase", () => {
         expect(service.output().includes(secret)).toBe(false);
       }
     }
+    // Lo que se buscó tampoco.
+    expect(webService.output()).not.toMatch(/q=eva|@example\.com/);
   });
 
   it("el navegador no llamó fuera de esta máquina", () => {

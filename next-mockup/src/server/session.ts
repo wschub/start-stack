@@ -17,7 +17,7 @@ export type Session =
 /** Pide algo a la API con la sesión de quien hace esta petición. Solo para lo que pinta el servidor. */
 export async function apiGet(
   path: `/${string}`,
-  query?: Record<string, string>,
+  query?: Record<string, string> | URLSearchParams,
 ): Promise<Response> {
   const session = (await cookies()).get(SESSION_COOKIE)?.value;
   return callApi({
@@ -66,6 +66,10 @@ export const readSessionIfPossible = (): Promise<Session> =>
 export async function requireSession(from: `/${string}`): Promise<MeResponse> {
   const session = await readSession();
   if (session.status === "open") return session.me;
+  redirectToLogin(from);
+}
+
+export function redirectToLogin(from: `/${string}`): never {
   // El motivo no va en la dirección (cualquiera podría escribirlo): la página de entrada vuelve a mirar la sesión.
   redirect(from === "/" ? "/login" : `/login?${new URLSearchParams({ from })}`);
 }

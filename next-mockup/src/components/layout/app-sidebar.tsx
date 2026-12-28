@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, LayoutDashboard } from "lucide-react";
+import { Box } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -19,14 +19,15 @@ import {
 } from "@/components/ui/sidebar";
 import { APP_NAME } from "@/config";
 import type { ShellUser } from "./app-shell";
+import { NAV_ITEMS } from "./nav";
 import { UserMenu } from "./user-menu";
 
-/** El menú lateral. Cada página nueva añade aquí su entrada. */
-const NAV_ITEMS = [{ to: "/", labelKey: "nav.dashboard", icon: LayoutDashboard }] as const;
-
-export function AppSidebar({ user }: { user: ShellUser }) {
+export function AppSidebar({ user, permissions }: { user: ShellUser; permissions: string[] }) {
   const { t } = useTranslation();
   const pathname = usePathname();
+  const items = NAV_ITEMS.filter(
+    ({ permission }) => permission === undefined || permissions.includes(permission),
+  );
   return (
     <Sidebar>
       <SidebarHeader>
@@ -42,7 +43,7 @@ export function AppSidebar({ user }: { user: ShellUser }) {
           <SidebarGroupLabel>{t("nav.main")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV_ITEMS.map((item) => (
+              {items.map((item) => (
                 <SidebarMenuItem key={item.to}>
                   <SidebarMenuButton asChild isActive={pathname === item.to}>
                     <Link href={item.to} prefetch={false}>

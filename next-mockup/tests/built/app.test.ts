@@ -16,6 +16,19 @@ const SECRET = "secreto-compartido-0123456789-abcdefghijklmnop";
 const ID_TOKEN = "eyJ-id-token.canary.firma";
 const BODY = "cuerpo-canary-de-la-peticion";
 
+const SEARCH = "busqueda-canary";
+const PERMISSIONS: Record<string, string[]> = { nadie: [], sinroles: ["users:read"] };
+
+/** Una página de usuarios, con datos que la tabla no usa. */
+const usersOf = (name: string) => [
+  {
+    ...person(name).user,
+    email: `contacto-de-${name}@example.com`,
+    mobilePhone: "telefono-canary",
+    roles: [`rol-de-${name}`],
+  },
+];
+
 const person = (name: string) => ({
   user: {
     publicId: name,
@@ -29,7 +42,7 @@ const person = (name: string) => ({
     createdAt: "2026-01-02T03:04:05.000Z",
   },
   roles: [`rol-de-${name}`],
-  permissions: name === "nadie" ? [] : ["users:read", "roles:read"],
+  permissions: PERMISSIONS[name] ?? ["users:read", "roles:read"],
 });
 
 const sessionOf = ({ headers }: Received) => /__session=([^;]+)/.exec(headers.cookie ?? "")?.[1];
@@ -41,7 +54,7 @@ let open = true;
 /** Cada cookie es el nombre de una persona. Tarda un rato distinto cada vez, para que las respuestas se crucen. */
 function api(request: Received): Reply {
   const name = sessionOf(request);
-  const delay = Math.random() * 30;
+  const delay = name === "lenta" ? 400 : Math.random() * 30;
   if (request.url === "/auth/session") {
     return {
       status: 201,
@@ -61,6 +74,14 @@ function api(request: Received): Reply {
   if (failing) return { status: Number(failing), body: { code: "FALLO" } };
   if (!name) return { status: 401, body: { code: "UNAUTHENTICATED" } };
   if (request.url === "/auth/me") return { status: 200, body: person(name), delay };
+  if (request.url.startsWith("/users?page=") && !request.url.includes("pageSize=1&")) {
+    // El permiso se quitó entre `/auth/me` y esto; o la API falla solo aquí; o la sesión acaba de terminar.
+    const late = { revocada: 403, rota: 500, terminada: 401 }[name];
+    if (late) return { status: late, body: { code: "FALLO" } };
+    const page = Number(/page=(\d+)/.exec(request.url)?.[1]);
+    const meta = { page, pageSize: 20, total: 41, totalPages: 3 };
+    return { status: 200, body: { data: usersOf(name), meta }, delay };
+  }
   return { status: 200, body: { data: [], meta: { total: total(name) } }, delay };
 }
 
@@ -132,16 +153,19 @@ const register = (server: Web, headers: Record<string, string> = {}, body?: stri
   );
 
 describe("páginas protegidas", () => {
-  it.each(["/", "/profile", "/no-existe"])("sin sesión, %s lleva a la entrada", async (path) => {
-    // `Host` falsificado: la dirección a la que se va es la configurada.
-    const answer = await send(web.url, path, {
-      headers: { host: "evil.com", "x-forwarded-host": "evil.com" },
-    });
-    expect(answer.status).toBe(307);
-    expect(answer.headers.location).toMatch(/^(http:\/\/127\.0\.0\.1:\d+)?\/login/);
-    expect(answer.headers.location).not.toContain("evil");
-    expect(backend.received).toEqual([]);
-  });
+  it.each(["/", "/profile", "/users", "/no-existe"])(
+    "sin sesión, %s lleva a la entrada",
+    async (path) => {
+      // `Host` falsificado: la dirección a la que se va es la configurada.
+      const answer = await send(web.url, path, {
+        headers: { host: "evil.com", "x-forwarded-host": "evil.com" },
+      });
+      expect(answer.status).toBe(307);
+      expect(answer.headers.location).toMatch(/^(http:\/\/127\.0\.0\.1:\d+)?\/login/);
+      expect(answer.headers.location).not.toContain("evil");
+      expect(backend.received).toEqual([]);
+    },
+  );
 
   it("con sesión se ven, y la API se consulta una sola vez por página para saber quién es", async () => {
     const home = await send(web.url, "/", { headers: as("ana") });
@@ -190,6 +214,100 @@ describe("páginas protegidas", () => {
     const page = await send(web.url, "/", { headers: { cookie: "__session=%0d%0aX: 1" } });
     expect(page.headers.location).toBe("/login");
     expect(backend.received).toEqual([]);
+  });
+});
+
+describe("usuarios", () => {
+  const visit = (name: string, query = "", server = web) =>
+    send(server.url, `/users${query}`, { headers: as(name) });
+  const asked = () => backend.received.map(({ url }) => decodeURIComponent(url));
+
+  it("sin permiso: «acceso denegado», sin entrada en el menú y sin pedir ningún dato", async () => {
+    for (const get of [send, navigate]) {
+      backend.received.length = 0;
+      const page = await get(web.url, "/users", { headers: as("nadie") });
+      expect(page.body).toContain("403");
+      expect(page.body).toContain("Acceso denegado");
+      expect(asked()).toEqual(["/auth/me"]);
+    }
+    expect((await visit("nadie")).body).not.toContain('href="/users"');
+    expect((await visit("ana")).body).toContain('href="/users"');
+  });
+
+  it("con permiso: primero quién es, y luego usuarios y roles a la vez", async () => {
+    const page = await visit("ana");
+    expect(page.status).toBe(200);
+    expect(noStore(page)).toContain("no-store");
+    expect(page.body).toContain("contacto-de-ana@example.com");
+    // Lo que la tabla no usa no llega al navegador.
+    expect(page.body).not.toContain("telefono-canary");
+    expect(asked()[0]).toBe("/auth/me");
+    expect(asked().slice(1).sort()).toEqual([
+      "/roles?page=1&pageSize=100&sort=name",
+      "/users?page=1&pageSize=20",
+    ]);
+  });
+
+  it("usuarios y roles salen sin esperarse", async () => {
+    await visit("lenta");
+    const [me, first, second] = backend.received.map(({ at }) => at) as [number, number, number];
+    expect(first - me).toBeGreaterThanOrEqual(390);
+    expect(second - first).toBeLessThan(300);
+  });
+
+  it("sin permiso para leer roles, no se piden", async () => {
+    expect((await visit("sinroles")).status).toBe(200);
+    expect(asked()).toEqual(["/auth/me", "/users?page=1&pageSize=20"]);
+  });
+
+  it("si la API dice que no aunque `/auth/me` dijera que sí, también es «acceso denegado»", async () => {
+    const page = await visit("revocada");
+    expect(page.status).toBe(200);
+    expect(page.body).toContain("Acceso denegado");
+    expect((await visit("terminada", "?page=2")).headers.location).toBe(
+      "/login?from=%2Fusers%3Fpage%3D2",
+    );
+  });
+
+  it("a la API llegan solo parámetros conocidos, y de los repetidos el primero", async () => {
+    await visit(
+      "ana",
+      "?page=2&page=9&pageSize=7&sort=email:desc,password:asc&q=ana&filter[status]=ACTIVE&filter[x]=1&otro=1",
+    );
+    expect(asked()).toContain(
+      "/users?page=2&pageSize=20&sort=email:desc&q=ana&filter[status]=ACTIVE",
+    );
+  });
+
+  it("una página que ya no existe lleva a la última, con sus filtros", async () => {
+    const page = await visit("ana", "?page=9&q=ana");
+    expect(page.status).toBe(307);
+    expect(page.headers.location).toBe("/users?page=3&q=ana");
+  });
+
+  it("personas distintas a la vez no se mezclan", async () => {
+    const people = ["ana", "bob", "eva", "leo"];
+    const names = Array.from({ length: 40 }, (_, i) => people[i % 4] as string);
+    const pages = await Promise.all(
+      names.map((name, i) =>
+        (i % 8 < 4 ? navigate : send)(web.url, "/users", { headers: as(name) }),
+      ),
+    );
+    for (const [i, name] of names.entries()) {
+      expect(pages[i]?.body).toContain(`contacto-de-${name}@example.com`);
+      for (const other of people.filter((candidate) => candidate !== name)) {
+        expect(pages[i]?.body).not.toContain(`contacto-de-${other}`);
+      }
+    }
+  });
+
+  it("lo que se busca no se registra, tampoco si la API falla", async () => {
+    const query = `?q=${SEARCH}&filter[role]=${SEARCH}`;
+    expect((await visit("ana", query)).status).toBe(200);
+    expect((await visit("rota", query)).status).toBe(500);
+    expect((await visit("ana", query, orphan)).status).toBe(500);
+    await expect.poll(() => web.output()).toContain('"path":"/users"');
+    for (const server of [web, orphan]) expect(server.output()).not.toContain(SEARCH);
   });
 });
 
@@ -428,8 +546,19 @@ describe("secretos", () => {
       await post(dev, "/api/auth/session", { cookie: "__session=cookie-canary" });
       await register(dev);
       await send(dev.url, "/profile", { headers: { cookie: "__session=cookie-canary" } });
-      await expect.poll(() => dev.output()).toContain("/api/auth/session");
-      for (const canary of [ID_TOKEN, "Bearer", "cookie-canary", BODY, SECRET, PROFILE.firstName]) {
+      await send(dev.url, `/users?q=${SEARCH}`, { headers: { cookie: "__session=cookie-canary" } });
+      // Cada petición se apunta al terminar: cuando sale esta, las anteriores ya habrían salido.
+      await send(dev.url, "/forgot-password");
+      await expect.poll(() => dev.output()).toContain("GET /forgot-password");
+      for (const canary of [
+        SEARCH,
+        ID_TOKEN,
+        "Bearer",
+        "cookie-canary",
+        BODY,
+        SECRET,
+        PROFILE.firstName,
+      ]) {
         expect(dev.output()).not.toContain(canary);
       }
     } finally {

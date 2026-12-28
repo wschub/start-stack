@@ -23,6 +23,7 @@ it("todo lo de src/server se declara solo del servidor", () => {
 
 it("cada página protegida comprueba la sesión por sí misma", () => {
   const pages = sources.filter(({ file }) => /^app\/\(app\)\/.*page\.tsx$/.test(file));
-  expect(pages.length).toBeGreaterThanOrEqual(2);
-  for (const { file, text } of pages) expect(text, file).toMatch(/await requireSession\("/);
+  expect(pages.length).toBeGreaterThanOrEqual(3);
+  for (const { file, text } of pages)
+    expect(text, file).toMatch(/await requireSession\((withQuery\()?"\//);
 });

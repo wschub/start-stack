@@ -1,12 +1,18 @@
 import "server-only";
-import { registerBody } from "./api-bodies";
+import {
+  createUserBody,
+  registerBody,
+  updateUserBody,
+  userRolesBody,
+  userStatusBody,
+} from "./api-bodies";
 import type { BodySpec } from "./read-body";
 
 export interface ApiRoute {
-  method: "GET" | "POST";
-  /** Lo que pide el navegador, exacto. */
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Lo que pide el navegador, exacto. `{id}` es lo único variable, y solo admite un identificador (`PARAMS`). */
   public: `/api/${string}`;
-  /** A qué ruta de la API va: una constante, nunca lo que escribió el navegador. */
+  /** A qué ruta de la API va. Es también lo que sale en los registros, sin el identificador. */
   target: `/${string}`;
   /** La única credencial que se reenvía. */
   credential: "bearer" | "session";
@@ -15,6 +21,8 @@ export interface ApiRoute {
   /** Aunque la API falle, la cookie de este navegador se borra. */
   alwaysEndsSession?: boolean;
 }
+
+const KB = 1024;
 
 /** Todo lo que el navegador puede pedirle a la API a través de esta web. Lo que no está aquí no existe. */
 export const API_ROUTES: readonly ApiRoute[] = [
@@ -26,12 +34,67 @@ export const API_ROUTES: readonly ApiRoute[] = [
     credential: "session",
     alwaysEndsSession: true,
   },
+  // Si la API falla no se borra nada: decir que se cerró en todas partes sin saberlo sería peor.
+  {
+    method: "POST",
+    public: "/api/auth/logout-all",
+    target: "/auth/logout-all",
+    credential: "session",
+  },
   {
     method: "POST",
     public: "/api/auth/register",
     target: "/auth/register",
     // La persona aún no existe en la API: su ID token es lo único que la identifica.
     credential: "bearer",
-    body: { schema: registerBody, maxBytes: 4 * 1024 },
+    body: { schema: registerBody, maxBytes: 4 * KB },
+  },
+  {
+    method: "POST",
+    public: "/api/users",
+    target: "/users",
+    credential: "session",
+    body: { schema: createUserBody, maxBytes: 8 * KB },
+  },
+  {
+    method: "PATCH",
+    public: "/api/users/{id}",
+    target: "/users/{id}",
+    credential: "session",
+    body: { schema: updateUserBody, maxBytes: 4 * KB },
+  },
+  {
+    method: "PATCH",
+    public: "/api/users/{id}/status",
+    target: "/users/{id}/status",
+    credential: "session",
+    body: { schema: userStatusBody, maxBytes: 1 * KB },
+  },
+  {
+    method: "PUT",
+    public: "/api/users/{id}/roles",
+    target: "/users/{id}/roles",
+    credential: "session",
+    body: { schema: userRolesBody, maxBytes: 8 * KB },
   },
 ];
+
+/** Qué puede ir en cada hueco. Sin `%`, puntos ni barras: no hay forma de salirse de la ruta. */
+const PARAMS: Record<string, RegExp> = {
+  "{id}": /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/,
+};
+
+/** La ruta de la API para esa dirección, con los huecos ya rellenos, o `undefined` si no corresponde. */
+export function targetFor(route: ApiRoute, pathname: string): `/${string}` | undefined {
+  const expected = route.public.split("/");
+  const actual = pathname.split("/");
+  if (actual.length !== expected.length) return undefined;
+  let target: string = route.target;
+  for (const [i, part] of expected.entries()) {
+    const value = actual[i] as string;
+    const pattern = PARAMS[part];
+    if (!(pattern ? pattern.test(value) : part === value)) return undefined;
+    if (pattern) target = target.replace(part, value);
+  }
+  return target as `/${string}`;
+}

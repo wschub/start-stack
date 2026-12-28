@@ -1,7 +1,7 @@
 # next-mockup
 
 Reference frontend with **Next.js 16** (App Router) and Firebase Authentication, for the start-stack API. For now it has
-sign-in and sign-out, registration, password recovery, protected routes, the home page and a read-only profile. The CLI **does not generate it yet**.
+sign-in and sign-out, registration, password recovery, protected routes, the home page, a read-only profile and user management. The CLI **does not generate it yet**.
 
 [Español](README.md)
 
@@ -46,7 +46,7 @@ They are read on the server at startup, not at build time. None of them uses `NE
 2. Next.js exchanges it at the API for the `__session` cookie (`HttpOnly`), and the browser forgets the Firebase session.
 3. Every protected page asks the API who this is (`requireSession`), also when navigating between pages.
 
-- **`/api` is not an open proxy.** It is three routes (`src/server/api-routes.ts`) to a fixed address. Headers are built from
+- **`/api` is not an open proxy.** It is the routes in `src/server/api-routes.ts`, and no others, to a fixed address. The only variable part is the identifier. Headers are built from
   scratch: `Host`, `X-Forwarded-*` and other cookies are not forwarded.
 - **Bodies:** only the route that declares one accepts it, and they are checked before calling the API: uncompressed JSON, a
   maximum size and the exact fields in `src/server/api-bodies.ts`. If your API accepts one more field, add it there too.
@@ -54,8 +54,8 @@ They are read on the server at startup, not at build time. None of them uses `NE
   Actions.
 - **Cache:** nothing is stored (`no-store`) for pages, sign-in or `/api`. Lint forbids `"use cache"`, `next/cache` and
   calling `fetch` outside `src/server/api.ts`.
-- **Logs:** an API failure leaves one line with the method, path, status and `requestId`. Never `Authorization`, cookies or
-  bodies.
+- **Logs:** an API failure leaves one line with the method, path, status and `requestId`. Never `Authorization`, cookies,
+  bodies, identifiers or what someone searches for.
 - **A new page** goes in `src/app/(app)/` and starts with `await requireSession("/its-path")`. The layout is not enough:
   Next.js does not run it again when navigating. To show it without a session, add it to `PUBLIC_PAGES` in `src/proxy.ts`.
 
@@ -70,19 +70,30 @@ They are read on the server at startup, not at build time. None of them uses `NE
 - **Unfinished registration:** it leaves an account in Firebase without a user in the API. Registering again with the same password
   picks it up.
 
+## Users
+
+- **Permissions:** the page checks the ones in `/auth/me` before asking for data. Without `users:read` it says "Access denied" and asks
+  for nothing. Hiding things is only a convenience: the API authorizes every request.
+- **Reading** is always done by the server; the browser only calls `/api` to write. The search, filters and page are in the address, so
+  they also end up in the browser history and in the logs of any proxy in front of the app.
+- **Saving** changes nothing on screen until the API answers and the page is read again.
+- **New account link:** if a super admin creates the account, the API returns a link to choose the password. It is shown once, in the
+  dialog: it never goes through the address, storage, notifications or logs.
+
 ## Good to know
 
 - **Latency and quotas.** The API asks Firebase on every request with a cookie, to reject a revoked session right away: about
   150 ms measured from a local network. The home page makes one request and then up to four at once: about 300 ms and five
-  checks per visit. With heavy traffic, review the
+  checks per visit. The users page makes one request and then two at once: about 320 ms with
+  that same delay, and three checks. With heavy traffic, review the
   [Firebase Authentication quotas](https://firebase.google.com/docs/auth/limits).
 - **Two projects on `localhost` overwrite each other's cookie.** Cookies ignore ports: signing in to one signs you out of the
   other. Use a private window, or a different name for each (`a.localhost`, `b.localhost`) in `APP_ORIGIN`
   and in its API's `CORS_ORIGINS`.
 - **Forged signatures are only tested with a real Firebase.** The emulator issues unsigned cookies, so the automated tests do
   not prove that a cookie with a forged signature is rejected.
-- **Signing out** deletes this browser's cookie. A stolen copy works until it expires or `POST /auth/logout-all` is used in the
-  API.
+- **Signing out** deletes this browser's cookie. A stolen copy works until it expires or the person chooses "Sign out on all
+  devices" in the user menu.
 - **Missing:** a full content security policy (CSP). Today it only prevents other sites from embedding the app.
 
 ## Files shared with front-mockup
