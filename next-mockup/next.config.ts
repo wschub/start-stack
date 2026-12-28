@@ -1,0 +1,26 @@
+import type { NextConfig } from "next";
+
+const config: NextConfig = {
+  poweredByHeader: false,
+  // `next dev` no debe escribir un AGENTS.md en el proyecto.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+  // Este proyecto es la raíz, aunque haya otros package-lock.json por encima.
+  turbopack: { root: import.meta.dirname },
+  // `cacheComponents` sigue apagado a propósito: conserva ocultas las páginas ya visitadas, con sus datos.
+  headers: () =>
+    Promise.resolve([
+      {
+        source: "/:path*",
+        headers: [
+          // Nadie puede incrustar esta web en la suya.
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "same-origin" },
+        ],
+      },
+    ]),
+};
+
+export default config;

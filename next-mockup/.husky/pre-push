@@ -1,0 +1,2 @@
+cd next-mockup
+npm run build:check && npm run test:built
