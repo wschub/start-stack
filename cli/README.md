@@ -40,7 +40,7 @@ A Node.js + TypeScript API (Express, Prisma, PostgreSQL) with:
 - **Authentication**: e-mail and password with a short-lived access token and a rotating refresh token in an
   `HttpOnly` cookie, password recovery, forced password change for users created by an administrator, and a
   public `GET /auth/config` so a frontend knows what the backend supports. Or Firebase ([below](#authentication);
-  **the backend was tested only once against a real Firebase project and the frontend, never**, see [Set up Firebase](#set-up-firebase)).
+  **the backend and the frontend were each tested only once against a real Firebase project**, see [Set up Firebase](#set-up-firebase)).
 - **Roles and permissions** stored in the database and editable at runtime, a protected `SUPER_ADMIN` role, and
   users and roles administration endpoints with a shared list contract (pagination, sorting, filters).
 - **[Application settings](#application-settings)** that a super administrator changes without redeploying
@@ -215,9 +215,26 @@ created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
 > - The protection of the last super administrator (covered by the backend tests).
 > - Environment credentials (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), neither locally nor on Cloud Run.
 >
-> Everything else is covered only by tests with doubles. The frontend with Firebase has not been tested against a real
-> Firebase yet: [manual test](https://github.com/wschub/start-stack/blob/main/docs/en/firebase-manual-test.md). What `FIREBASE_CHECK_REVOKED` covers:
+> Everything else in the API is covered only by tests with doubles. What `FIREBASE_CHECK_REVOKED` covers:
 > [usage guide](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#authentication-with-firebase).
+>
+> **The frontend with Firebase**, tested by hand once on 28 December 2026 (UTC), before 0.2.0, against a test Firebase
+> project:
+>
+> - The administrator signing in.
+> - Registration and email verification: the email arrives and its link works.
+> - Password recovery, also for an account that never had a password.
+> - A user created by an administrator: the link, choosing the password and signing in.
+>
+> **Not verified in the frontend against a real Firebase:**
+>
+> - An expired password link.
+> - Firebase rejecting a weak password: that project's policy only required 12 characters, which the web app already checks.
+> - Password recovery with a restricted API key.
+> - The session shared between tabs, the identical answer for an unknown email and resuming a half-finished registration:
+>   checked only in a browser against the Firebase Auth emulator.
+>
+> To try it with your project: [manual test](https://github.com/wschub/start-stack/blob/main/docs/en/firebase-manual-test.md).
 
 1. Create the project in the [Firebase console](https://console.firebase.google.com) (_Add project_).
 2. Enable Authentication (_Build → Authentication → Get started_) and turn on your providers under _Sign-in method_

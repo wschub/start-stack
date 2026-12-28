@@ -27,8 +27,9 @@ npm create start-stack my-api -- -y --architecture clean --frontend react-vite
 | `-y`, `--yes` / `--dry-run`                       | no questions / only list what would be created |
 
 The `--auth firebase` backend **has been tested only once against a real, disposable Firebase project** (4 December
-2026, on `main` after the deployment PR): not a general guarantee. Its frontend has not been tested against a real one. [What
-was tested](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#authentication-with-firebase).
+2026, on `main` after the deployment PR): not a general guarantee. Its frontend was also tested once, by hand
+(28 December 2026), except an expired link and the rejection of weak passwords by Firebase. [What was tested and what was
+not](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#authentication-with-firebase).
 
 Requires **Node 24+**; Docker is needed for the database and the integration tests.
 

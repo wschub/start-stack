@@ -18,8 +18,11 @@ In the [Firebase console](https://console.firebase.google.com):
 2. _Authentication → Sign-in method_: enable **Email/Password**.
 3. _Authentication → Settings_:
    - **Email enumeration protection**: on.
-   - **Password policy**: enforcement required, minimum **12** characters and **an uppercase letter**. Step 1 depends on the
-     uppercase letter.
+   - **Password policy**, for step 1. Set all three and save:
+     - enforcement mode **Require enforcement**;
+     - minimum length **12**;
+     - **require an uppercase character**. The minimum of 12 alone proves nothing: the web app already asks for 12, and
+       Firebase would accept `onlylowercase1`, which has 14 characters and a number but no uppercase letter.
    - **Authorized domains**: add `localhost` if it is missing. Projects created after 28 April 2025 do not have it; email and
      password may not need it, but this rules it out as a cause.
 4. _Project settings → General → Your apps_: register a **web** app. The three frontend values come from there.
@@ -96,22 +99,22 @@ next to it, on _Authentication → Users_, and reload it after each step.
 
 The texts are those of the English interface (language button in the header).
 
-| #   | Action                                                                                                       | In the web app                                                                                                | In the Firebase console       |
-| --- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| 1   | On `/register`, try the password `short` and then `onlylowercase1`                                           | "Use between 12 and 128 characters."; then "The password does not meet the security requirements…"            | No new account                |
-| 2   | Register with a valid password                                                                               | "Verify your email", with your address                                                                        | The account appears           |
-| 3   | Press "I have verified it" without opening the link                                                          | "The email is not verified yet…"                                                                              | No changes, no duplicates     |
-| 4   | Press "Resend email"                                                                                         | "Email sent again." and another message arrives (check spam)                                                  | No changes                    |
-| 5   | Open the link in the most recent email, go back to the web app and press "I have verified it"                | It goes to sign-in: "Account created. Sign in to continue."                                                   | The same account              |
-| 6   | Sign in and reload the page                                                                                  | "Your account has no permissions yet" (expected: it has no role). After reloading, the session is still there | The last sign-in date changes |
-| 7   | Open the web app in another tab and sign out in one of them                                                  | Both go back to sign-in, and reloading does not bring the session back                                        | No changes                    |
-| 8   | "Forgot your password?" with your email                                                                      | "If there is an account with that email, we have sent instructions to it." and the message arrives            | No changes                    |
-| 9   | The same with an email that has no account                                                                   | Exactly the same text as in 8                                                                                 | No account appears            |
-| 10  | Open the link from step 8 and choose a new password                                                          | Firebase's page, with the console's password policy                                                           | The same account              |
-| 11  | Sign in with the old password and then with the new one                                                      | "Incorrect email or password." and then it signs in                                                           | The last sign-in date changes |
-| 12a | Sign in as super administrator → _Users → New user_, with another mailbox. Open the link in a private window | The link is shown only once, with a warning that it expires. The person chooses a password and signs in       | The account appears           |
-| 12b | Create another user with another mailbox, keep the link and open it about 2 hours later                      | Firebase should say that the link expired. If it still works, do **not** choose a password, and note it down  | The account is still there    |
-| 12c | With that same user, who never had a password: "Forgot your password?"                                       | The email arrives, they choose a password and sign in                                                         | The same account              |
+| #   | Action                                                                                                                                   | In the web app                                                                                                | In the Firebase console       |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| 1   | On `/register`, try the password `short` (rejected by the web app) and then `onlylowercase1` (rejected by Firebase: no uppercase letter) | "Use between 12 and 128 characters."; then "The password does not meet the security requirements…"            | No new account                |
+| 2   | Register with a valid password                                                                                                           | "Verify your email", with your address                                                                        | The account appears           |
+| 3   | Press "I have verified it" without opening the link                                                                                      | "The email is not verified yet…"                                                                              | No changes, no duplicates     |
+| 4   | Press "Resend email"                                                                                                                     | "Email sent again." and another message arrives (check spam)                                                  | No changes                    |
+| 5   | Open the link in the most recent email, go back to the web app and press "I have verified it"                                            | It goes to sign-in: "Account created. Sign in to continue."                                                   | The same account              |
+| 6   | Sign in and reload the page                                                                                                              | "Your account has no permissions yet" (expected: it has no role). After reloading, the session is still there | The last sign-in date changes |
+| 7   | Open the web app in another tab and sign out in one of them                                                                              | Both go back to sign-in, and reloading does not bring the session back                                        | No changes                    |
+| 8   | "Forgot your password?" with your email                                                                                                  | "If there is an account with that email, we have sent instructions to it." and the message arrives            | No changes                    |
+| 9   | The same with an email that has no account                                                                                               | Exactly the same text as in 8                                                                                 | No account appears            |
+| 10  | Open the link from step 8 and choose a new password                                                                                      | Firebase's page, with the console's password policy                                                           | The same account              |
+| 11  | Sign in with the old password and then with the new one                                                                                  | "Incorrect email or password." and then it signs in                                                           | The last sign-in date changes |
+| 12a | Sign in as super administrator → _Users → New user_, with another mailbox. Open the link in a private window                             | The link is shown only once, with a warning that it expires. The person chooses a password and signs in       | The account appears           |
+| 12b | Create another user with another mailbox, keep the link and open it about 2 hours later                                                  | Firebase should say that the link expired. If it still works, do **not** choose a password, and note it down  | The account is still there    |
+| 12c | With that same user, who never had a password: "Forgot your password?"                                                                   | The email arrives, they choose a password and sign in                                                         | The same account              |
 
 The most telling ones are **6** (the API accepts a real Firebase token) and **12c** (someone who lost their link can get
 in without help).

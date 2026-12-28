@@ -116,9 +116,25 @@ Frontend details: [front-mockup/README.en.md](https://github.com/wschub/start-st
 > - The protection of the last super administrator (covered by the backend tests).
 > - Environment credentials (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), neither locally nor on Cloud Run.
 >
-> Everything else is covered only by tests with an in-memory identity provider and a faked SDK. The
-> **frontend with Firebase** has not been tested against a real Firebase project yet; it has in a browser against the
-> Firebase Auth emulator. To try it with your project: [manual test](firebase-manual-test.md).
+> Everything else in the API is covered only by tests with an in-memory identity provider and a faked SDK.
+>
+> **The frontend with Firebase**, tested by hand once on 28 December 2026 (UTC), before 0.2.0, against a test Firebase
+> project:
+>
+> - The administrator signing in.
+> - Registration and email verification: the email arrives and its link works.
+> - Password recovery, also for an account that never had a password.
+> - A user created by an administrator: the link, choosing the password and signing in.
+>
+> **Not verified in the frontend against a real Firebase:**
+>
+> - An expired password link.
+> - Firebase rejecting a weak password: that project's policy only required 12 characters, which the web app already checks.
+> - Password recovery with a restricted API key.
+> - The session shared between tabs, the identical answer for an unknown email and resuming a half-finished registration:
+>   checked only in a browser against the Firebase Auth emulator.
+>
+> To try it with your project: [manual test](firebase-manual-test.md).
 
 With `--auth firebase` (or the wizard's "Authentication" step) identity is handled by Firebase and roles and
 permissions stay in the database, which is the authority. It is chosen **at creation**: there is no `add auth`. `-y`

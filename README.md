@@ -17,9 +17,10 @@ npm create start-stack my-api
 
 > ⚠️ **Firebase (`--auth firebase`): tested once against a real, disposable project (4 December 2026, on `main`
 > after the deployment PR).** This is not a general guarantee; `FIREBASE_CHECK_REVOKED=true` and environment
-> credentials have not been verified. The frontend with Firebase has not been tested against a real project
-> ([manual test](docs/en/firebase-manual-test.md)). [What was
-> tested](docs/en/usage-guide.md#authentication-with-firebase).
+> credentials have not been verified. The frontend with Firebase was tested by hand once against a
+> real project (28 December 2026): registration, sign-in, password recovery and users created by an administrator. An expired
+> link and the rejection of weak passwords by Firebase were not. [What was tested and what was
+> not](docs/en/usage-guide.md#authentication-with-firebase).
 
 ## Architectures
 
