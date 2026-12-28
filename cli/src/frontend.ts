@@ -17,6 +17,8 @@ export interface FrontendInfo {
   port: number;
   /** Tiene servidor propio (Next.js): con Firebase, la API nace admitiendo también la cookie de sesión. */
   sessionCookie?: boolean;
+  /** Tiene servidor propio (Next.js): comparte con la API el secreto que avala la IP real de cada persona. */
+  proxySecret?: boolean;
 }
 
 export const FRONTEND_INFO: Record<Exclude<Frontend, "none">, FrontendInfo> = {
@@ -367,21 +369,32 @@ ${session}
 `;
 }
 
+function setVariables(text: string, values: Record<string, string>): string {
+  return Object.entries(values).reduce((env, [name, value]) => {
+    const line = new RegExp(`^${name}=.*$`, "m");
+    if (!line.test(env)) throw new UserError(`The template changed: .env has no ${name}.`);
+    return env.replace(line, `${name}=${value}`);
+  }, text);
+}
+
 /** El `.env` del backend, ajustado a su frontend: su origen de desarrollo y, si la usa, la cookie de sesión. */
 export function backendEnvFor(
   text: string,
   info: FrontendInfo,
   auth: ProjectOptions["auth"],
 ): string {
-  const values: Record<string, string> = {
+  return setVariables(text, {
     CORS_ORIGINS: `http://localhost:${info.port}`,
     ...(info.sessionCookie && auth === "firebase" ? { SESSION_COOKIE_ENABLED: "true" } : {}),
-  };
-  return Object.entries(values).reduce((env, [name, value]) => {
-    const line = new RegExp(`^${name}=.*$`, "m");
-    if (!line.test(env)) throw new UserError(`The template changed: .env has no ${name}.`);
-    return env.replace(line, `${name}=${value}`);
-  }, text);
+  });
+}
+
+/** Escribe el mismo secreto en los dos `.env` (nunca en `.env.example`), si el frontend tiene servidor propio. */
+export function shareProxySecret(tree: Tree, info: FrontendInfo, secret: string): void {
+  if (!info.proxySecret) return;
+  for (const folder of [BACKEND_FOLDER, info.folder]) {
+    edit(tree, `${folder}/.env`, (text) => setVariables(text, { PROXY_SECRET: secret }));
+  }
 }
 
 /**
@@ -396,6 +409,8 @@ export function composeMonorepo(
     frontend: Exclude<Frontend, "none">;
     auth: ProjectOptions["auth"];
     docker: boolean;
+    /** Secreto propio del proyecto para los frontends con servidor. */
+    proxySecret: string;
   },
 ): Tree {
   const info = FRONTEND_INFO[options.frontend];
@@ -419,6 +434,7 @@ export function composeMonorepo(
   for (const file of [".env.example", ".env"]) {
     edit(out, `${BACKEND_FOLDER}/${file}`, (text) => backendEnvFor(text, info, options.auth));
   }
+  shareProxySecret(out, info, options.proxySecret);
 
   for (const hook of [".husky/pre-commit", ".husky/pre-push"]) {
     out.set(

@@ -59,3 +59,34 @@ export function connectionWarnings({ web, api, viteConfig }: ConnectionFiles): s
   }
   return warnings;
 }
+
+const MIN_PROXY_SECRET = 43;
+
+/**
+ * El secreto con el que el servidor del frontend (Next.js) avala la IP de cada persona. `web` es `undefined` si el
+ * proyecto no tiene uno. Si falta o no coincide, nada se rompe: todos comparten los límites de intentos, y por eso
+ * conviene decirlo. No imprime los valores.
+ */
+export function proxySecretWarnings({
+  web,
+  api,
+}: {
+  web: EnvFile | undefined;
+  api: EnvFile;
+}): string[] {
+  if (api.content === undefined) return [];
+  const secret = parseEnv(api.content)["PROXY_SECRET"] ?? "";
+  if (secret !== "" && secret.length < MIN_PROXY_SECRET) {
+    return [
+      `PROXY_SECRET in ${api.path} is too short, so the API will not start: use at least 32 random bytes (openssl rand -base64 32).`,
+    ];
+  }
+  if (web?.content === undefined) return [];
+  const shared = parseEnv(web.content)["PROXY_SECRET"] ?? "";
+  if (secret === shared && secret !== "") return [];
+  const problem =
+    secret === "" || shared === ""
+      ? `PROXY_SECRET is empty in ${secret === "" ? api.path : web.path}`
+      : `PROXY_SECRET is not the same in ${api.path} and ${web.path}`;
+  return [`${problem}: everyone will share the same attempt limits.`];
+}

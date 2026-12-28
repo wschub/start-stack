@@ -17,7 +17,7 @@ import {
   renderFrontend,
   FRONTEND_INFO,
 } from "./frontend.ts";
-import { generateJwtSecret, renderProject, writeTree } from "./generate.ts";
+import { generateSecret, renderProject, writeTree } from "./generate.ts";
 import { type PostResult, runPostSteps } from "./post.ts";
 import { ENVIRONMENT_CREDENTIALS } from "./variants/firebase.ts";
 import { applyFrontendVariant, applyVariant } from "./variants/layer.ts";
@@ -239,7 +239,7 @@ async function create(
     docker: options.docker,
     dbPort: await deps.findFreePort(),
     cliVersion: deps.cliVersion,
-    jwtSecret: generateJwtSecret(),
+    jwtSecret: generateSecret(),
   });
   if (options.frontend !== "none") {
     const front = FRONTEND_INFO[options.frontend];
@@ -255,6 +255,7 @@ async function create(
       frontend: options.frontend,
       auth: options.auth,
       docker: options.docker,
+      proxySecret: generateSecret(),
     });
   }
 

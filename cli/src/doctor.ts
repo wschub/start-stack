@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { backendDir, missingManifestMessage } from "./add/add.ts";
 import { countMarker } from "./add/apply.ts";
-import { connectionWarnings } from "./connection.ts";
+import { connectionWarnings, proxySecretWarnings } from "./connection.ts";
 import { MARKERS, MODULE_LAYOUT } from "./add/markers.ts";
 import { namesOf, buildSpec } from "./add/spec.ts";
 import { PROJECT_TYPES } from "./patterns/pattern.ts";
@@ -224,6 +224,19 @@ export function diagnose(cwd: string): Finding[] {
       warning(`frontend: ${message}`);
     }
   }
+
+  // 7. El secreto compartido con un frontend que tiene servidor propio
+  const server = manifest.apps?.find((candidate) => candidate["framework"] === "next");
+  const serverEnv = typeof server?.["path"] === "string" ? webEnv(server["path"]) : undefined;
+  const effective = serverEnv && {
+    path: serverEnv.path,
+    // En Next.js, como en Vite, .env.local manda sobre .env: `parseEnv` se queda con la última.
+    content:
+      serverEnv.content === undefined && serverEnv.local === undefined
+        ? undefined
+        : `${serverEnv.content ?? ""}\n${serverEnv.local ?? ""}`,
+  };
+  for (const message of proxySecretWarnings({ web: effective, api })) warning(message);
   return findings;
 }
 
