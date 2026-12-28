@@ -1,5 +1,6 @@
 import "server-only";
-import { LANGUAGE_COOKIE, pickLanguage } from "@/i18n";
+import type { MeResponse } from "@/lib/api/types";
+import { isLanguage, LANGUAGE_COOKIE, languageCookie, pickLanguage } from "@/i18n";
 import { ApiUnavailable, callApi, type Credential, isToken } from "./api";
 import { API_ROUTES, type ApiRoute, targetFor } from "./api-routes";
 import { env } from "./env";
@@ -75,6 +76,36 @@ async function toBrowser(response: Response): Promise<Response> {
   return reply(response.status, text, headers);
 }
 
+/** Sin este dato se entra igual: no merece la espera de una petición normal. */
+const PROFILE_TIMEOUT_MS = 3_000;
+
+/**
+ * La cookie con el idioma del perfil de quien acaba de entrar, para que ya la primera página salga en él. `undefined`: no se
+ * pudo leer, o la interfaz no lo tiene.
+ */
+async function profileLanguage(opened: Response, incoming: Headers): Promise<string | undefined> {
+  const session = opened.headers
+    .getSetCookie()
+    .map((cookie) => /^__session=([^;]+)/.exec(cookie)?.[1])
+    .find(isToken);
+  if (!opened.ok || !session) return undefined;
+  try {
+    const response = await callApi({
+      method: "GET",
+      path: "/auth/me",
+      credential: { session },
+      language: "en",
+      timeoutMs: PROFILE_TIMEOUT_MS,
+      incoming,
+    });
+    if (!response.ok) return undefined;
+    const { user } = (await response.json()) as MeResponse;
+    return isLanguage(user.locale) ? languageCookie(user.locale) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Atiende `/api/…`. No es un proxy: solo existen las rutas de `API_ROUTES`, y de la petición del navegador solo pasan la
  * credencial que pide la ruta, la IP y, en las rutas que lo declaran, el cuerpo ya validado.
@@ -122,7 +153,10 @@ export async function handleApi(request: Request): Promise<Response> {
       incoming: request.headers,
     });
     if (route.alwaysEndsSession && !response.ok) return endedSession();
-    return await toBrowser(response);
+    const answer = await toBrowser(response);
+    const language = route.opensSession && (await profileLanguage(response, request.headers));
+    if (language) answer.headers.append("Set-Cookie", language);
+    return answer;
   } catch (error) {
     if (route.alwaysEndsSession) return endedSession();
     const timedOut = error instanceof ApiUnavailable && error.timedOut;

@@ -1035,6 +1035,51 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await theirs.close();
   });
 
+  it("al entrar desde otro navegador se aplica el idioma del perfil, y no el del navegador", async () => {
+    // Eva guardó «English» en la prueba anterior. Este navegador es nuevo y está en español.
+    const other = await newContext();
+    const tab = await other.newPage();
+    const lang = () => tab.locator("html").getAttribute("lang");
+    const cookie = async () =>
+      (await other.cookies()).find(({ name }) => name === "language")?.value;
+    await tab.goto(`${web}/login`);
+    await button("Entrar", tab).waitFor();
+    expect([await lang(), await cookie()]).toEqual(["es", undefined]);
+
+    const first = tab.waitForResponse(
+      (response) => response.url() === `${web}/` && response.request().isNavigationRequest(),
+    );
+    await fill(EVA_NEW, tab);
+    // Ya desde el primer HTML: no se ve antes en español.
+    expect(await (await first).text()).toContain('<html lang="en"');
+    await tab.getByText("Your account has no permissions yet").waitFor();
+    expect([await lang(), await cookie()]).toEqual(["en", "en"]);
+
+    // Con la sesión abierta manda el selector, también al recargar.
+    await button("Language", tab).click();
+    await tab.getByRole("menuitemradio", { name: "Español" }).click();
+    await tab.getByText("Tu cuenta aún no tiene permisos").waitFor();
+    await tab.reload();
+    await tab.getByText("Tu cuenta aún no tiene permisos").waitFor();
+    expect([await lang(), await cookie()]).toEqual(["es", "es"]);
+
+    // Al volver a entrar, otra vez el del perfil, aunque este navegador recuerde el español.
+    await menu(tab).click();
+    await tab.getByRole("menuitem", { name: "Cerrar sesión", exact: true }).click();
+    await button("Entrar", tab).waitFor();
+    await fill(EVA_NEW, tab);
+    await tab.getByText("Your account has no permissions yet").waitFor();
+    expect([await lang(), await cookie()]).toEqual(["en", "en"]);
+
+    // Las pruebas siguientes la esperan en español.
+    await tab.goto(`${web}/profile`);
+    await tab.getByRole("combobox").click();
+    await tab.getByRole("option", { name: "Español" }).click();
+    await button("Save changes", tab).click();
+    await tab.getByText("Perfil actualizado.").waitFor();
+    await other.close();
+  });
+
   it("cerrar sesión en todos los dispositivos cierra también los otros navegadores", async () => {
     const [one, two] = [await newContext(), await newContext()];
     const [here, there] = [await one.newPage(), await two.newPage()];

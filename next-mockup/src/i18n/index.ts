@@ -9,8 +9,12 @@ export type Language = (typeof LANGUAGES)[number];
 /** En una cookie, y no en localStorage, para que el servidor pinte ya en el idioma elegido. */
 export const LANGUAGE_COOKIE = "language";
 
-const isLanguage = (value: string | undefined): value is Language =>
-  (LANGUAGES as readonly (string | undefined)[]).includes(value);
+/** El texto de esa cookie. Sin HttpOnly: el selector de idioma la cambia desde el navegador. */
+export const languageCookie = (language: Language): string =>
+  `${LANGUAGE_COOKIE}=${language}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax`;
+
+export const isLanguage = (value: unknown): value is Language =>
+  (LANGUAGES as readonly unknown[]).includes(value);
 
 /** El idioma elegido; si no hay, el primero del navegador que tengamos; si no, inglés. */
 export function pickLanguage(

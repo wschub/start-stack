@@ -87,7 +87,7 @@ They are read on the server at startup, not at build time. None of them uses `NE
 ## Profile
 
 Each person changes their own name, last name and language, with no special permission: the API knows who they are from the cookie.
-Only what changed is sent. The saved language becomes the interface language in that browser; the others keep the one they had. The
+Only what changed is sent. The saved language becomes the interface language in that browser, and in the others the next time the person signs in; while signed in, the language menu decides. The
 email cannot be changed, and the country and the phone are only shown.
 
 ## Good to know

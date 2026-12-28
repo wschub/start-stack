@@ -22,6 +22,8 @@ export interface ApiRoute {
   credential: "bearer" | "session";
   /** El cuerpo que admite. Si falta, la ruta no usa ninguno y no se lee. */
   body?: BodySpec;
+  /** Crea la sesión: con ella se pone también el idioma del perfil. */
+  opensSession?: boolean;
   /** Aunque la API falle, la cookie de este navegador se borra. */
   alwaysEndsSession?: boolean;
 }
@@ -30,7 +32,13 @@ const KB = 1024;
 
 /** Todo lo que el navegador puede pedirle a la API a través de esta web. Lo que no está aquí no existe. */
 export const API_ROUTES: readonly ApiRoute[] = [
-  { method: "POST", public: "/api/auth/session", target: "/auth/session", credential: "bearer" },
+  {
+    method: "POST",
+    public: "/api/auth/session",
+    target: "/auth/session",
+    credential: "bearer",
+    opensSession: true,
+  },
   {
     method: "POST",
     public: "/api/auth/logout",

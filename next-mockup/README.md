@@ -86,7 +86,7 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
 ## Perfil
 
 Cada persona cambia su nombre, su apellido y su idioma, sin ningún permiso especial: la API sabe quién es por la cookie. Viaja solo
-lo que cambió. El idioma guardado pasa a ser el de la interfaz en ese navegador; en los demás se mantiene el que tuvieran. El correo
+lo que cambió. El idioma guardado pasa a ser el de la interfaz en ese navegador, y en los demás al volver a entrar; con la sesión abierta manda el selector. El correo
 no se puede cambiar, y el país y el teléfono solo se ven.
 
 ## Lo que conviene saber
