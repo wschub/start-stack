@@ -4,6 +4,11 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 
 ## Unreleased
 
+### Added
+
+- With a frontend, `doctor` warns when `VITE_API_URL` points to a port that is not the API's, or when `CORS_ORIGINS` does
+  not allow the web app's origin. It compares the project's `.env` files and does not fail.
+
 ### Changed
 
 - The wizard's "Frontend" step names the authentication you chose: `React + Vite (JWT)` or `React + Vite (Firebase)`.
