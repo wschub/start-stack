@@ -17,8 +17,8 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
   you to add `-y`. It used to wait forever or stop with a Node.js trace.
 - In generated projects, the tests that start the API can no longer reach another program that uses the same port. The
   test API gets its own address on `127.0.0.1` when it starts.
-- In generated projects (hexagonal, DDD and clean), the test that checks that a password recovery code is stored only as a
-  hash no longer fails by chance when the hash or an id happens to contain the same six digits.
+- In generated projects, the tests that check that a password recovery code is stored only as a hash, and that it is never
+  in the response, no longer fail by chance when a hash or an id happens to contain the same six digits.
 
 ## 0.2.0 — 2026-12-28
 
