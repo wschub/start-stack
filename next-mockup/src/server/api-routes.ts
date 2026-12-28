@@ -4,6 +4,7 @@ import {
   createUserBody,
   registerBody,
   settingBody,
+  updateMeBody,
   updateRoleBody,
   updateUserBody,
   userRolesBody,
@@ -51,6 +52,14 @@ export const API_ROUTES: readonly ApiRoute[] = [
     // La persona aún no existe en la API: su ID token es lo único que la identifica.
     credential: "bearer",
     body: { schema: registerBody, maxBytes: 4 * KB },
+  },
+  // El perfil propio: la API sabe de quién es por la cookie.
+  {
+    method: "PATCH",
+    public: "/api/auth/me",
+    target: "/auth/me",
+    credential: "session",
+    body: { schema: updateMeBody, maxBytes: 4 * KB },
   },
   {
     method: "POST",

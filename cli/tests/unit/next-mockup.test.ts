@@ -97,11 +97,13 @@ describe("next-mockup en el repositorio", () => {
       }
       expect(definition(own, "createRoleBody"), arch).toBe(definition(roles, "createRoleSchema"));
       expect(definition(own, "updateRoleBody"), arch).toBe(definition(roles, "updateRoleSchema"));
-      for (const [mine, theirs, count] of [
-        ["createUserBody", "createUserSchema", 4],
-        ["updateUserBody", "updateProfileSchema", 2],
+      const auth = `cli/variants/firebase/${arch}/files/src/${role}/auth.schemas.ts`;
+      for (const [mine, theirs, count, path] of [
+        ["createUserBody", "createUserSchema", 4, users],
+        ["updateUserBody", "updateProfileSchema", 2, users],
+        ["updateMeBody", "updateMeSchema", 3, auth],
       ] as const) {
-        const [body, api] = [definition(own, mine), definition(users, theirs)];
+        const [body, api] = [definition(own, mine), definition(path, theirs)];
         expect(fields(body), mine).toHaveLength(count);
         expect(fields(api), `${arch}: ${theirs}`).toEqual(
           expect.arrayContaining(fields(body) ?? []),

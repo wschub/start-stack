@@ -952,6 +952,38 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await theirs.close();
   });
 
+  it("cada persona edita su perfil, sin permisos, y el idioma guardado es el de la web", async () => {
+    const theirs = await newContext();
+    const tab = await theirs.newPage();
+    await tab.goto(`${web}/login?from=/profile`);
+    await fill(EVA_NEW, tab);
+    await tab.getByLabel("Nombre", { exact: true }).fill("Evangelina");
+    await tab.getByRole("combobox").click();
+    await tab.getByRole("option", { name: "English" }).click();
+    await button("Guardar cambios", tab).click();
+    await tab.getByText("Profile updated.").waitFor();
+    // Lo que pinta el servidor también: el nombre del menú y el título, sin recargar.
+    await tab.getByRole("heading", { name: "Profile" }).waitFor();
+
+    // Sin la cabecera contra CSRF, o desde otro sitio, no cambia nada.
+    const cookie = `__session=${(await sessionCookie(theirs))?.value}`;
+    for (const extra of [
+      { origin: web },
+      { origin: "https://evil.com", "x-csrf-protection": "1" },
+    ]) {
+      const response = await fetch(`${web}/api/auth/me`, {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json", ...extra } as Record<string, string>,
+        body: '{"firstName":"Intrusa"}',
+      });
+      expect(response.status).toBe(403);
+    }
+    await tab.reload();
+    await button("Save changes", tab).waitFor();
+    expect(await tab.getByLabel("First name").inputValue()).toBe("Evangelina");
+    await theirs.close();
+  });
+
   it("cerrar sesión en todos los dispositivos cierra también los otros navegadores", async () => {
     const [one, two] = [await newContext(), await newContext()];
     const [here, there] = [await one.newPage(), await two.newPage()];

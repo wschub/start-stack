@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PrivatePage } from "@/components/layout/private-page";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ProfileForm } from "@/features/profile/profile-form";
 import { requestLanguage, translator } from "@/server/language";
 import { requireSession } from "@/server/session";
 
@@ -23,7 +24,7 @@ function BadgeCard({ title, values }: { title: string; values: string[] }) {
   );
 }
 
-/** Perfil de solo lectura: los datos de `GET /auth/me`. */
+/** Los datos de `GET /auth/me`. Cada persona edita solo los suyos: basta con tener sesión. */
 export default async function ProfilePage() {
   const me = await requireSession("/profile");
   const { user, roles, permissions } = me;
@@ -33,7 +34,6 @@ export default async function ProfilePage() {
     timeZone: "UTC",
   });
   const rows: [string, string][] = [
-    [t("profile.name"), `${user.firstName} ${user.lastName}`],
     [t("profile.email"), user.email],
     [t("profile.status"), user.status],
     [t("profile.country"), user.countryDefault ?? "—"],
@@ -44,6 +44,10 @@ export default async function ProfilePage() {
     <PrivatePage me={me}>
       <PageHeader title={t("pages.profile.title")} description={t("pages.profile.description")} />
       <div className="grid max-w-3xl gap-4">
+        <ProfileForm
+          email={user.email}
+          profile={{ firstName: user.firstName, lastName: user.lastName, locale: user.locale }}
+        />
         <Card>
           <CardContent>
             <dl className="grid gap-3 sm:grid-cols-[10rem_1fr]">

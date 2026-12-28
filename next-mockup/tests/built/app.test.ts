@@ -278,6 +278,32 @@ describe("páginas protegidas", () => {
   });
 });
 
+describe("perfil", () => {
+  const visit = (name: string, get: typeof send | typeof navigate = send) =>
+    get(web.url, "/profile", { headers: as(name) });
+
+  it("basta con tener sesión: sin ningún permiso también se ve, y solo se pregunta quién es", async () => {
+    const page = await visit("nadie");
+    expect(page.status).toBe(200);
+    expect(noStore(page)).toContain("no-store");
+    expect(page.body).toContain('value="nadie"');
+    expect(page.body).toContain("Guardar cambios");
+    expect(backend.received.map(({ url }) => url)).toEqual(["/auth/me"]);
+  });
+
+  it("personas distintas a la vez no se mezclan", async () => {
+    const names = Array.from({ length: 24 }, (_, i) => (i % 2 ? "ana" : "gestora"));
+    const pages = await Promise.all(
+      names.map((name, i) => visit(name, i % 4 < 2 ? navigate : send)),
+    );
+    for (const [i, name] of names.entries()) {
+      expect(new Set(pages[i]?.body.match(/\w+@example\.com/g))).toEqual(
+        new Set([`${name}@example.com`]),
+      );
+    }
+  });
+});
+
 describe("usuarios", () => {
   const visit = (name: string, query = "", server = web) =>
     send(server.url, `/users${query}`, { headers: as(name) });
@@ -601,11 +627,13 @@ describe("caché", () => {
       post(web, "/api/auth/logout", as("ana")),
       send(web.url, "/api/auth/session"),
       send(web.url, "/api/auth/session", { method: "OPTIONS" }),
+      // Se puede escribir, pero no leer.
       send(web.url, "/api/auth/me"),
+      send(web.url, "/api/auth/config"),
       post(orphan, "/api/auth/session"),
     ]);
     expect(answers.map(({ status }) => status)).toEqual([
-      200, 200, 200, 200, 307, 201, 403, 401, 204, 405, 405, 404, 502,
+      200, 200, 200, 200, 307, 201, 403, 401, 204, 405, 405, 405, 404, 502,
     ]);
     for (const answer of answers) expect(noStore(answer)).toContain("no-store");
   });

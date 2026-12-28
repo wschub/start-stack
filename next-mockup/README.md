@@ -1,7 +1,7 @@
 # next-mockup
 
 Frontend de referencia con **Next.js 16** (App Router) y Firebase Authentication, para la API de start-stack. Por ahora trae
-inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio, un perfil de solo lectura y la gestión de usuarios, roles y ajustes. El CLI **todavía no lo genera**.
+inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio, el perfil y la gestión de usuarios, roles y ajustes. El CLI **todavía no lo genera**.
 
 [English](README.en.md)
 
@@ -82,6 +82,12 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
   viaja solo lo que cambió.
 - **Ajustes:** un interruptor o una lista guardan al elegir; un campo, con su botón. Los nombres de más de 64 letras no se pueden
   cambiar desde aquí.
+
+## Perfil
+
+Cada persona cambia su nombre, su apellido y su idioma, sin ningún permiso especial: la API sabe quién es por la cookie. Viaja solo
+lo que cambió. El idioma guardado pasa a ser el de la interfaz en ese navegador; en los demás se mantiene el que tuvieran. El correo
+no se puede cambiar, y el país y el teléfono solo se ven.
 
 ## Lo que conviene saber
 
