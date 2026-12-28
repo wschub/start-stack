@@ -90,7 +90,9 @@ describe("POST /auth/password/forgot", () => {
       .post("/auth/password/forgot")
       .send({ email: "ana@example.com", method: "code" });
 
-    expect(JSON.stringify([res.body, res.headers])).not.toContain(notifier.last().secret);
+    expect(res.status).toBe(202);
+    expect(res.text).toBe("");
+    expect(Object.values(res.headers).flat()).not.toContain(notifier.last().secret);
   });
 
   it.each([
