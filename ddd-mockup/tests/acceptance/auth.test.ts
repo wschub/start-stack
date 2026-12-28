@@ -17,6 +17,7 @@ import { InMemoryRoleRepository, SUPER_ADMIN_ID, testRegistry } from "../helpers
 import { InMemoryRefreshTokenRepository } from "../helpers/session-fakes.ts";
 
 import { registrationPolicy } from "../helpers/settings-fakes.ts";
+import { readableSession } from "../helpers/readable-session.ts";
 const PASSWORD = "una-clave-bastante-larga";
 const REFRESH_TTL = 7 * 24 * 3600;
 const tokenOptions = {
@@ -156,7 +157,28 @@ describe("POST /auth/login", () => {
     expect(res.body).toMatchObject({ tokenType: "Bearer", expiresIn: 3600 });
     expect(res.body.accessToken.split(".")).toHaveLength(3);
     expect(res.body.user.publicId).toBe(user.publicId);
-    expect(JSON.stringify(res.body)).not.toMatch(/refresh|hash/i);
+    expect(readableSession(res.body)).not.toMatch(/refresh|hash/i);
+  });
+
+  it("la comprobación no confunde «hash» con las letras de la firma del token", async () => {
+    // Un token de verdad, elegido porque su firma contiene «hash». Le pasa a uno de cada 20.000.
+    const now = () => new Date("2026-01-01T00:00:00Z");
+    const service = new JoseAccessTokenService({ ...tokenOptions, now });
+    const { token: accessToken } = await service.issue("persona-51806");
+
+    expect(accessToken.split(".")[2]).toMatch(/hash/i);
+    expect(readableSession({ accessToken })).not.toMatch(/refresh|hash/i);
+  });
+
+  it.each([
+    ["en el usuario", { user: { passwordHash: "x" } }, {}],
+    ["en otro campo", { refreshToken: "x" }, {}],
+    ["dentro del token", {}, { sub: "1", passwordHash: "x" }],
+  ])("la comprobación detecta una filtración %s", (_name, extra, claims) => {
+    const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const accessToken = `${part({ alg: "HS256" })}.${part(claims)}.firma`;
+
+    expect(readableSession({ accessToken, ...extra })).toMatch(/refresh|hash/i);
   });
 
   it("entrega el refresh token en una cookie HttpOnly con vencimiento de 7 días", async () => {

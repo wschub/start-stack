@@ -17,6 +17,7 @@ import { FakePasswordHasher, InMemoryUserRepository } from "../helpers/fakes.ts"
 import { InMemoryRoleRepository, testRegistry } from "../helpers/role-fakes.ts";
 import { registrationPolicy } from "../helpers/settings-fakes.ts";
 import { InMemoryRefreshTokenRepository } from "../helpers/session-fakes.ts";
+import { readableSession } from "../helpers/readable-session.ts";
 
 const ORIGIN = "https://app.example.com";
 const PASSWORD = "una-clave-bastante-larga";
@@ -106,7 +107,7 @@ describe("POST /auth/refresh", () => {
     expect(res.headers["cache-control"]).toBe("no-store");
     expect(res.body).toMatchObject({ tokenType: "Bearer", expiresIn: 3600 });
     expect(res.body.accessToken.split(".")).toHaveLength(3);
-    expect(JSON.stringify(res.body)).not.toMatch(/refresh/i);
+    expect(readableSession(res.body)).not.toMatch(/refresh/i);
     expect(refreshCookieOf(res)).not.toBe(cookie);
   });
 
