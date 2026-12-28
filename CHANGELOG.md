@@ -10,7 +10,10 @@ README and one test change. The frontend with JWT gets some internal code for th
 ### Added
 
 - **The React + Vite frontend with Firebase:** `create --auth firebase --frontend react-vite`, with the four architectures.
-  Not tested against a real Firebase project yet ([manual test](docs/en/firebase-manual-test.md)).
+  Tested by hand once against a real Firebase test project: the administrator signing in, registration and email
+  verification, password recovery (also for an account that never had a password) and a user created by an administrator.
+  **Not tested** against a real one: an expired password link, Firebase rejecting a weak password, and a restricted API key
+  ([full list](docs/en/usage-guide.md#authentication-with-firebase), [manual test](docs/en/firebase-manual-test.md)).
   - Sign-in, session shared between tabs and sign-out with the Firebase SDK. If the `VITE_FIREBASE_*` variables are missing,
     a screen names them.
   - Registration, which can be resumed if it stops halfway, and email verification when the API requires it.

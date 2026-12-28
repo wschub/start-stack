@@ -116,9 +116,26 @@ Detalle del frontend: [front-mockup/README.md](https://github.com/wschub/start-s
 > - La protección del último superadministrador (la cubren las pruebas del backend).
 > - Las credenciales del entorno (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), ni en local ni en Cloud Run.
 >
-> Todo lo demás está cubierto solo por pruebas con un proveedor de identidad en memoria y un SDK simulado.
-> El **frontend con Firebase** no se ha probado todavía contra un Firebase real; sí en un navegador contra el emulador de
-> Firebase Auth. Para probarlo con tu proyecto: [prueba manual](prueba-firebase.md).
+> Todo lo demás de la API está cubierto solo por pruebas con un proveedor de identidad en memoria y un SDK simulado.
+>
+> **El frontend con Firebase**, probado a mano una vez el 28 de diciembre de 2026 (UTC), antes de la 0.2.0, contra un
+> proyecto de Firebase de pruebas:
+>
+> - El inicio de sesión del administrador.
+> - El registro y la verificación del correo: el mensaje llega y su enlace funciona.
+> - La recuperación de contraseña, también de una cuenta que nunca tuvo contraseña.
+> - El alta por un administrador: el enlace, elegir la contraseña y entrar.
+>
+> **No verificado en el frontend contra un Firebase real:**
+>
+> - Un enlace de contraseña caducado.
+> - Que Firebase rechace una contraseña débil: la política de ese proyecto solo exigía 12 caracteres, que la web ya
+>   comprueba.
+> - La recuperación de contraseña con una API key restringida.
+> - La sesión compartida entre pestañas, la misma respuesta con un correo desconocido y retomar un registro a medias:
+>   comprobado solo en un navegador contra el emulador de Firebase Auth.
+>
+> Para probarlo con tu proyecto: [prueba manual](prueba-firebase.md).
 
 Con `--auth firebase` (o el paso "Authentication" del asistente) la identidad la gestiona Firebase y los
 roles y permisos siguen en la base de datos, que es la autoridad. Se elige **al crear**: no hay `add auth`.

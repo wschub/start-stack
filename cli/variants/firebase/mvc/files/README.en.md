@@ -22,7 +22,8 @@
 > - Environment credentials (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), neither locally nor on Cloud Run.
 >
 > Before using it in production, go through `npm run admin:create`, sign-in and registration with your own
-> project. The frontend with Firebase has not been tested against a real project yet.
+> project. The start-stack frontend with Firebase was tested by hand once against a real project (28 December 2026);
+> [what was tested and what was not](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#authentication-with-firebase).
 
 Backend API in Node.js + TypeScript with **simple layers (MVC)**: routes, controllers, services and data access,
 built with TDD. It ships what almost every project needs before its first feature: service health, identity with

@@ -21,7 +21,8 @@
 > - Las credenciales del entorno (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), ni en local ni en Cloud Run.
 >
 > Antes de usarla en producción, recorre con tu proyecto `npm run admin:create`, el inicio de sesión y el
-> registro. El frontend con Firebase aún no se ha probado contra un proyecto real.
+> registro. El frontend de start-stack con Firebase se probó a mano una vez contra un proyecto real (28 de diciembre de
+> 2026); [qué se probó y qué no](https://github.com/wschub/start-stack/blob/main/docs/es/guia-de-uso.md#autenticación-con-firebase).
 
 API backend en Node.js + TypeScript con **Domain-Driven Design** (DDD): contextos delimitados, agregados,
 objetos de valor, eventos de dominio y comandos separados de consultas, construida con TDD. Trae resuelto lo que casi todo proyecto necesita antes de escribir su primera funcionalidad: salud del
