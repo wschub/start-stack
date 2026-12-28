@@ -1,9 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.ts";
-import { connectionWarnings } from "../../src/connection.ts";
+import { connectionWarnings, proxySecretWarnings } from "../../src/connection.ts";
+import { diagnose } from "../../src/doctor.ts";
+import { generateSecret } from "../../src/generate.ts";
 import { dependencies, FakeUi } from "./helpers.ts";
 
 const warningsOf = (
@@ -116,4 +118,84 @@ describe("doctor revisa la conexión entre la web y la API", () => {
       expect(warnings.join()).toContain("CORS_ORIGINS in backend/.env");
     },
   );
+});
+
+describe("proxySecretWarnings", () => {
+  const secret = generateSecret();
+  const other = generateSecret();
+  const of = (api: string | undefined, web?: string) =>
+    proxySecretWarnings({
+      api: { content: api, path: "backend/.env" },
+      web: web === undefined ? undefined : { content: web, path: "frontend/.env" },
+    });
+
+  it("lo que genera el CLI vale: 32 bytes o más, y distinto cada vez", () => {
+    expect(Buffer.from(secret, "base64url").length).toBeGreaterThanOrEqual(32);
+    expect(secret).not.toBe(other);
+    expect(of(`PROXY_SECRET=${secret}`, `PROXY_SECRET=${secret}`)).toEqual([]);
+  });
+
+  it("sin un frontend con servidor puede estar vacío", () => {
+    expect(of("PROXY_SECRET=")).toEqual([]);
+    expect(of("")).toEqual([]);
+    expect(of(undefined, "PROXY_SECRET=")).toEqual([]);
+  });
+
+  it.each([
+    ["corto", "PROXY_SECRET=corto", undefined, "backend/.env is too short"],
+    ["vacío en la API", "PROXY_SECRET=", `PROXY_SECRET=${secret}`, "empty in backend/.env"],
+    ["vacío en la web", `PROXY_SECRET=${secret}`, "PROXY_SECRET=", "empty in frontend/.env"],
+    ["vacío en los dos", "", "", "empty in backend/.env"],
+    ["distinto", `PROXY_SECRET=${secret}`, `PROXY_SECRET=${other}`, "is not the same"],
+  ])("avisa si está %s, sin mostrar el valor", (_name, api, web, expected) => {
+    const warnings = of(api, web);
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(expected);
+    for (const value of [secret, other, "corto"]) expect(warnings[0]).not.toContain(value);
+  });
+});
+
+describe("doctor y PROXY_SECRET", () => {
+  let cwd: string;
+  beforeEach(() => {
+    cwd = mkdtempSync(join(tmpdir(), "start-stack-secret-"));
+  });
+  afterEach(() => {
+    rmSync(cwd, { recursive: true, force: true });
+  });
+
+  it("lee los .env de un proyecto con Next.js, y .env.local manda", async () => {
+    const flags = [
+      "--yes",
+      "--no-install",
+      "--no-git",
+      "--no-database",
+      "--frontend",
+      "react-vite",
+    ];
+    expect(await main(["create", "shop", ...flags], dependencies({ cwd, ui: new FakeUi() }))).toBe(
+      0,
+    );
+    const project = join(cwd, "shop");
+    // Un frontend con servidor, a mano: el CLI todavía no lo genera.
+    const manifest = JSON.parse(readFileSync(join(project, ".scaffold.json"), "utf8")) as {
+      apps: object[];
+    };
+    manifest.apps.push({ name: "site", framework: "next", path: "site" });
+    writeFileSync(join(project, ".scaffold.json"), JSON.stringify(manifest));
+    mkdirSync(join(project, "site"));
+    const env = join(project, "backend/.env");
+    const secret = generateSecret();
+    writeFileSync(
+      env,
+      readFileSync(env, "utf8").replace(/^PROXY_SECRET=.*$/m, `PROXY_SECRET=${secret}`),
+    );
+    const found = () => diagnose(project).filter(({ message }) => message.includes("PROXY_SECRET"));
+
+    writeFileSync(join(project, "site/.env"), "PROXY_SECRET=\n");
+    expect(found()).toMatchObject([{ level: "warning" }]);
+    writeFileSync(join(project, "site/.env.local"), `PROXY_SECRET=${secret}\n`);
+    expect(found()).toEqual([]);
+  });
 });

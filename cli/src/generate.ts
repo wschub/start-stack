@@ -134,7 +134,8 @@ function removeDocker(tree: Tree): void {
   );
 }
 
-export function generateJwtSecret(): string {
+/** 48 bytes aleatorios: para firmar los JWT y para el secreto compartido con el frontend. */
+export function generateSecret(): string {
   return randomBytes(48).toString("base64url");
 }
 

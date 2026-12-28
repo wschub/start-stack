@@ -7,6 +7,7 @@ import {
   FRONTEND_INFO,
   readFrontendTemplate,
   renderFrontend,
+  shareProxySecret,
 } from "../../src/frontend.ts";
 import { renderProject } from "../../src/generate.ts";
 import { readTemplate, type Tree } from "../../src/template.ts";
@@ -19,6 +20,7 @@ const text = (tree: Tree, path: string): string => {
   return content.toString("utf8");
 };
 
+const PROXY_SECRET = "p".repeat(64);
 const info = FRONTEND_INFO["react-vite"];
 const web = (name = "shop-web") =>
   renderFrontend(readFrontendTemplate("react-vite"), { name, mockup: info.mockup });
@@ -37,6 +39,7 @@ const compose = (architecture: (typeof ARCHITECTURES)[number], docker = true) =>
     frontend: "react-vite",
     auth: "jwt",
     docker,
+    proxySecret: PROXY_SECRET,
   });
 
 describe("backendEnvFor", () => {
@@ -65,6 +68,39 @@ describe("backendEnvFor", () => {
     expect(() => backendEnvFor("CORS_ORIGINS=\n", next, "firebase")).toThrow(
       "SESSION_COOKIE_ENABLED",
     );
+  });
+});
+
+describe("shareProxySecret", () => {
+  // La ficha de Next.js, simulada: todavía no se genera.
+  const next = { mockup: "next-mockup", folder: "web", port: 3001, proxySecret: true };
+  const files = (): Tree => {
+    const example = text(api("hexagonal"), ".env.example");
+    return new Map(
+      ["backend/.env", "backend/.env.example", "web/.env", "web/.env.example"].map((path) => [
+        path,
+        Buffer.from(path.startsWith("web") ? "PROXY_SECRET=\n" : example),
+      ]),
+    );
+  };
+
+  it("escribe el mismo en los dos .env, y nunca en los .env.example", () => {
+    const tree = files();
+    shareProxySecret(tree, next, PROXY_SECRET);
+
+    for (const folder of ["backend", "web"]) {
+      expect(text(tree, `${folder}/.env`)).toContain(
+        `\nPROXY_SECRET=${PROXY_SECRET}\n`.trimStart(),
+      );
+      expect(text(tree, `${folder}/.env.example`)).toMatch(/^PROXY_SECRET=$/m);
+    }
+  });
+
+  it("con React no hay secreto: su web no tiene servidor", () => {
+    const tree = compose("hexagonal");
+
+    expect(text(tree, "backend/.env")).toMatch(/^PROXY_SECRET=$/m);
+    expect([...tree.values()].some((content) => content.includes(PROXY_SECRET))).toBe(false);
   });
 });
 
@@ -340,6 +376,7 @@ describe.each(ARCHITECTURES)("proyecto con frontend y Firebase: %s", (architectu
     frontend: "react-vite",
     auth: "firebase",
     docker: true,
+    proxySecret: PROXY_SECRET,
   });
 
   it.each([
