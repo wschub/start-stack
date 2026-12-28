@@ -215,7 +215,8 @@ created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
 > - The protection of the last super administrator (covered by the backend tests).
 > - Environment credentials (`FIREBASE_USE_DEFAULT_CREDENTIALS=true`), neither locally nor on Cloud Run.
 >
-> Everything else is covered only by tests with doubles. What `FIREBASE_CHECK_REVOKED` covers:
+> Everything else is covered only by tests with doubles. The frontend with Firebase has not been tested against a real
+> Firebase yet: [manual test](https://github.com/wschub/start-stack/blob/main/docs/en/firebase-manual-test.md). What `FIREBASE_CHECK_REVOKED` covers:
 > [usage guide](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#authentication-with-firebase).
 
 1. Create the project in the [Firebase console](https://console.firebase.google.com) (_Add project_).
@@ -237,6 +238,11 @@ created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
 > `.dockerignore`). **A file with any other name is not covered:** keep it outside the project.
 
 `start-stack doctor` warns while the variables are still empty in `.env`.
+
+With `--frontend react-vite`, also fill in `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` and
+`VITE_FIREBASE_PROJECT_ID` in `frontend/.env` (_Project settings → Your apps_, web app of the same project). What each screen
+does and the console settings to review:
+[usage guide](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#the-frontend-with-firebase).
 
 The manifest records it as `auth.strategy: "firebase"` (with `rbac` and `customClaims`). `add module`, the
 patterns (`outbox`, `cqrs`) and `doctor` work on both variants.

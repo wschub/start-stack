@@ -1,0 +1,139 @@
+# Prueba manual: frontend con un Firebase real
+
+Recorre a mano el registro, el inicio de sesión y la recuperación de contraseña de un proyecto generado con
+`--auth firebase --frontend react-vite`, con un proyecto de Firebase de verdad. Las pruebas automáticas usan un SDK
+simulado: esto comprueba lo que ellas no pueden. English: [manual test](../en/firebase-manual-test.md).
+
+Reserva unos 45 minutos, más las 2 horas de espera del paso 12b.
+
+> ⚠️ Usa un proyecto de Firebase **desechable**. No pegues en un chat, un issue ni una captura la clave privada, un token
+> o un enlace de contraseña: quien abra ese enlace elige la contraseña de la cuenta. Para contar un fallo basta con
+> describir lo que ves.
+
+## 1. Preparar Firebase
+
+En la [consola de Firebase](https://console.firebase.google.com):
+
+1. Crea un proyecto (vale el plan gratuito, Spark).
+2. _Authentication → Sign-in method_: habilita **Correo electrónico/contraseña**.
+3. _Authentication → Settings_:
+   - **Protección contra la enumeración de correos**: activada.
+   - **Política de contraseñas**: aplicación obligatoria, mínimo **12** caracteres y **una mayúscula**. El paso 1 depende
+     de la mayúscula.
+   - **Dominios autorizados**: añade `localhost` si no está. Los proyectos creados después del 28 de abril de 2025 no lo
+     traen; quizá no haga falta con correo y contraseña, pero así se descarta como causa.
+4. _Configuración del proyecto → General → Tus apps_: registra una app **web**. De ahí salen los tres valores del frontend.
+5. _Configuración del proyecto → Cuentas de servicio_: genera una clave privada. Guarda el JSON **fuera del repositorio y
+   del proyecto generado**, y ciérrale los permisos con `chmod 600`.
+
+No restrinjas todavía la API key: si la restricción está mal puesta, los fallos parecerán de la aplicación.
+
+Necesitas además **tres buzones reales** que puedas abrir, distintos del correo del superadministrador: uno para los pasos
+2–11, otro para el 12a y otro para el 12b. El registro a medias (opcional) pide un cuarto. Si tu proveedor admite alias
+(`nombre+uno@…`), sirven.
+
+## 2. Generar el proyecto desde el repositorio
+
+Desde el repositorio, no desde npm: la versión publicada puede no traer todavía esta combinación. Hacen falta Node 24+ y
+Docker corriendo.
+
+```bash
+REPO=/ruta/a/start-stack                         # tu clon, en main y al día
+(cd "$REPO" && git switch main && git pull --ff-only)
+(cd "$REPO/cli" && npm ci)
+
+PRUEBA=$(mktemp -d "$HOME/fb-prueba.XXXXXX")     # carpeta desechable, fuera del repositorio
+cd "$PRUEBA"
+node "$REPO/cli/src/bin.ts" create fb-web --auth firebase --frontend react-vite -y
+cd fb-web
+```
+
+`-y` usa la arquitectura hexagonal (añade `--architecture ddd`, `clean` o `mvc` para otra), instala las dependencias,
+arranca Postgres y aplica las migraciones.
+
+## 3. Rellenar los `.env`
+
+Hazlo **antes del primer arranque**: `PUBLIC_REGISTRATION` solo es el valor inicial del ajuste.
+
+| Archivo         | Variable                          | Qué poner                                                               |
+| --------------- | --------------------------------- | ----------------------------------------------------------------------- |
+| `backend/.env`  | `FIREBASE_PROJECT_ID`             | `project_id` del JSON                                                   |
+| `backend/.env`  | `FIREBASE_CLIENT_EMAIL`           | `client_email` del JSON                                                 |
+| `backend/.env`  | `FIREBASE_PRIVATE_KEY`            | `private_key` del JSON: una línea, entre comillas dobles y con sus `\n` |
+| `backend/.env`  | `PUBLIC_REGISTRATION`             | `true`                                                                  |
+| `backend/.env`  | `FIREBASE_REQUIRE_EMAIL_VERIFIED` | `true`                                                                  |
+| `backend/.env`  | `CORS_ORIGINS`                    | Ya viene con `http://localhost:5173`: no la cambies                     |
+| `frontend/.env` | `VITE_FIREBASE_API_KEY`           | `apiKey` de la app web                                                  |
+| `frontend/.env` | `VITE_FIREBASE_AUTH_DOMAIN`       | `authDomain` de la app web                                              |
+| `frontend/.env` | `VITE_FIREBASE_PROJECT_ID`        | `projectId` de la app web: el mismo proyecto que en el backend          |
+
+Compruébalo desde la raíz de `fb-web` (nunca muestra los valores):
+
+```bash
+node "$REPO/cli/src/bin.ts" doctor
+```
+
+Debe terminar con `Everything is in place.`
+
+## 4. Orden de arranque
+
+```bash
+# Terminal 1, en fb-web
+(cd backend && npm run admin:create)     # superadministrador; contraseña de 12+ con una mayúscula
+(cd backend && npm run dev)              # API en :3000
+
+# Terminal 2, en fb-web
+(cd frontend && npm run dev)             # web en :5173
+```
+
+Si Postgres no estuviera arriba: `docker compose --env-file backend/.env up -d --wait postgres` y
+`(cd backend && npm run db:migrate)` antes de `admin:create`.
+
+Abre <http://localhost:3000/health/ready> (debe decir `ready`) y <http://localhost:5173>. Ten al lado la consola de
+Firebase en _Authentication → Usuarios_, y recárgala después de cada paso.
+
+## 5. Los pasos
+
+| #   | Acción                                                                                                            | En la web                                                                                         | En la consola de Firebase        |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------- |
+| 1   | En `/register`, prueba la contraseña `corta` y después `solominusculas1`                                          | «Usa entre 12 y 128 caracteres.»; después «La contraseña no cumple los requisitos de seguridad…»  | Ninguna cuenta nueva             |
+| 2   | Regístrate con una contraseña válida                                                                              | «Verifica tu correo», con tu dirección                                                            | Aparece la cuenta                |
+| 3   | Pulsa «Ya lo verifiqué» sin abrir el enlace                                                                       | «El correo aún no está verificado…»                                                               | Sin cambios ni duplicados        |
+| 4   | Pulsa «Reenviar correo»                                                                                           | «Correo enviado de nuevo.» y llega otro mensaje (mira en spam)                                    | Sin cambios                      |
+| 5   | Abre el enlace del correo más reciente, vuelve a la web y pulsa «Ya lo verifiqué»                                 | Pasa al login: «Cuenta creada. Inicia sesión para continuar.»                                     | La misma cuenta                  |
+| 6   | Inicia sesión y recarga la página                                                                                 | «Tu cuenta aún no tiene permisos» (es lo normal: no tiene rol). Tras recargar, la sesión sigue    | Cambia la fecha de último acceso |
+| 7   | Abre la web en otra pestaña y cierra sesión en una de las dos                                                     | Las dos vuelven al login, y recargar no recupera la sesión                                        | Sin cambios                      |
+| 8   | «¿Olvidaste tu contraseña?» con tu correo                                                                         | «Si existe una cuenta con ese correo, le hemos enviado las instrucciones.» y llega el mensaje     | Sin cambios                      |
+| 9   | Lo mismo con un correo que no tenga cuenta                                                                        | Exactamente el mismo texto que en el 8                                                            | No aparece ninguna cuenta        |
+| 10  | Abre el enlace del paso 8 y elige una contraseña nueva                                                            | Página de Firebase, con la política de contraseñas de la consola                                  | La misma cuenta                  |
+| 11  | Entra con la contraseña vieja y después con la nueva                                                              | «Correo o contraseña incorrectos.» y después entra                                                | Cambia la fecha de último acceso |
+| 12a | Entra como superadministrador → _Usuarios → Nuevo usuario_, con otro buzón. Abre el enlace en una ventana privada | El enlace sale una sola vez, con el aviso de que caduca. La persona elige contraseña y entra      | Aparece la cuenta                |
+| 12b | Crea otro usuario con otro buzón, guarda su enlace y ábrelo pasadas unas 2 horas                                  | Firebase debería decir que el enlace caducó. Si aún funciona, **no** elijas contraseña y apúntalo | La cuenta sigue ahí              |
+| 12c | Con ese mismo usuario, que nunca tuvo contraseña: «¿Olvidaste tu contraseña?»                                     | Llega el correo, elige contraseña y entra                                                         | La misma cuenta                  |
+
+Los que más dicen son el **6** (la API acepta el token de un Firebase real) y el **12c** (quien perdió su enlace puede
+entrar sin ayuda).
+
+**Opcional, registro a medias.** Regístrate con otro correo y, en «Verifica tu correo», recarga la página. Regístrate otra vez
+con los mismos datos y la misma contraseña: debe volver a esa pantalla sin crear una segunda cuenta en la consola.
+
+## 6. Si algo falla
+
+Apunta el número del paso, lo que esperabas, el texto que salió y, en la pestaña _Red_ del navegador, la ruta y el código
+HTTP de la petición en rojo. No copies cabeceras, cuerpos ni enlaces.
+
+| Lo que ves                                                 | Causa habitual                                                                         |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| La web nombra variables `VITE_FIREBASE_*` en vez del login | Faltan en `frontend/.env`; tras rellenarlas, reinicia `npm run dev`                    |
+| La API no arranca                                          | Falta una variable `FIREBASE_*` o la clave privada perdió los `\n`                     |
+| El login de Firebase funciona, pero la API responde 401    | Las dos carpetas apuntan a proyectos distintos: ejecuta `doctor`                       |
+| No aparece «Crea una» en el login                          | La API arrancó antes de poner `PUBLIC_REGISTRATION=true`: ábrelo en _Ajustes_          |
+| `solominusculas1` se acepta en el paso 1                   | La política de la consola no exige una mayúscula o no es obligatoria. Borra esa cuenta |
+
+## 7. Recoger
+
+1. Para la API y la web con Ctrl+C. En `fb-web`: `docker compose --env-file backend/.env down -v` (borra solo la base de
+   datos de esta prueba).
+2. En Google Cloud → _IAM y administración → Cuentas de servicio → Claves_, elimina la clave que generaste: borrar el
+   JSON no la invalida. Después borra el JSON.
+3. Borra la carpeta de `$PRUEBA` y, si no lo vas a reutilizar, el proyecto de Firebase.

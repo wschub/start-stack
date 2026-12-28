@@ -62,9 +62,11 @@ comparten las pestañas. La API solo recibe ese token como `Authorization: Beare
 - **Riesgo que se asume:** el refresh token está al alcance de JavaScript, así que un XSS podría llevárselo. Y salir
   (`signOut`) solo lo borra de este navegador: no lo revoca en el servidor. Para cortar una cuenta, desactívala desde
   la API (revoca sus sesiones en Firebase).
-- **Restringe la API key:** en Google Cloud → APIs y servicios → Credenciales, limita la clave a los sitios web de
-  tus dominios (y a `localhost` para desarrollo). La clave no es secreta, pero sin restricción se puede usar desde
-  cualquier sitio.
+- **Restringe la API key:** en Google Cloud → APIs y servicios → Credenciales, limita la clave a los sitios web de tus
+  dominios (y a `localhost` para desarrollo). Conviene incluir también el de `VITE_FIREBASE_AUTH_DOMAIN`, donde están
+  las páginas de Firebase que abren los enlaces de los correos; no lo hemos comprobado con una clave restringida:
+  prueba la recuperación de contraseña después de restringirla. La clave no es secreta, pero sin restricción se puede
+  usar desde cualquier sitio.
 - Sin las tres variables `VITE_FIREBASE_*` la web muestra una pantalla que las nombra; `npm run build` no falla.
 - Al abrir la web se espera a que el SDK lea la sesión. Ante un 401 se pide un token nuevo (una sola vez, compartida)
   y se repite la petición. Los códigos `auth/*` del SDK se traducen en `adapters/firebase-errors.ts`.
@@ -147,6 +149,8 @@ Con Firebase, las pantallas son las mismas que con JWT; cambia quién hace el tr
   una pantalla ofrece «Ya lo verifiqué» y «Reenviar correo».
 - **Recuperar contraseña:** el correo y la página para elegir la nueva son de Firebase; la API no interviene. Solo por
   enlace, sin código. El enlace del login sale aunque `/auth/config` diga `passwordReset: false`.
+- **Alta por un administrador:** sin contraseña. Un superadministrador recibe un enlace que se muestra **una sola vez** y
+  caduca; quien lo abra elige la contraseña de la cuenta. Si caducó, la persona usa «¿Olvidaste tu contraseña?».
 - **Cambiar contraseña** desde el perfil: no está disponible con Firebase.
 
 En la consola de Firebase (Authentication → Settings) revisa dos ajustes:
