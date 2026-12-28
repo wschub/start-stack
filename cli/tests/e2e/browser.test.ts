@@ -2,6 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.ts";
@@ -21,6 +22,11 @@ const PERSON = { email: "ana@example.com", password: "Clave-de-ana-0001" };
 const FIREBASE_PROJECT = "demo-e2e";
 // Fija: es una herramienta de la prueba, que no llega a ningún proyecto generado.
 const FIREBASE_TOOLS = "firebase-tools@16.0.1";
+
+/** El mismo comprobador que usa la prueba manual contra un Firebase real. */
+const CHECK_SESSION = fileURLToPath(
+  new URL("../../scripts/check-session-cookie.ts", import.meta.url),
+);
 
 /** Hace que la API, que escucha en todas las interfaces, lo haga solo en HOST. */
 const LOOPBACK = new URL("./loopback.ts", import.meta.url).href;
@@ -142,6 +148,8 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
         FIREBASE_CLIENT_EMAIL: `e2e@${FIREBASE_PROJECT}.iam.gserviceaccount.com`,
         FIREBASE_PRIVATE_KEY: JSON.stringify(privateKey.export({ type: "pkcs8", format: "pem" })),
         FIREBASE_REQUIRE_EMAIL_VERIFIED: "true",
+        // La web de React no la usa: todo el recorrido demuestra que el Bearer sigue igual con ella encendida.
+        SESSION_COOKIE_ENABLED: "true",
         FIREBASE_AUTH_EMULATOR_HOST: new URL(emulator).host,
       });
       setEnv(join(frontend, ".env"), {
@@ -338,6 +346,16 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
     await see("Tu cuenta aún no tiene permisos");
     await signOut();
   });
+
+  it.runIf(auth === "firebase")(
+    "la cookie de sesión se crea, identifica y se revoca en el emulador de Firebase",
+    async () => {
+      await run("node", [CHECK_SESSION, "--project", project], project, {
+        CHECK_EMAIL: ADMIN.email,
+        CHECK_PASSWORD: ADMIN.password,
+      });
+    },
+  );
 
   it("el navegador no bloqueó nada ni llamó fuera de esta máquina", () => {
     expect(failures).toEqual([]);

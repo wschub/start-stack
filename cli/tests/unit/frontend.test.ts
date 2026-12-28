@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   BACKEND_FOLDER,
+  backendEnvFor,
   composeMonorepo,
   FRONTEND_INFO,
   readFrontendTemplate,
@@ -37,6 +38,35 @@ const compose = (architecture: (typeof ARCHITECTURES)[number], docker = true) =>
     auth: "jwt",
     docker,
   });
+
+describe("backendEnvFor", () => {
+  // Next.js todavía no se genera: su ficha se simula para que la regla ya esté probada.
+  const next = { mockup: "next-mockup", folder: "frontend", port: 3001, sessionCookie: true };
+  const env = (architecture: (typeof ARCHITECTURES)[number], auth: "jwt" | "firebase") => {
+    const base = readTemplate(architecture);
+    return text(auth === "jwt" ? base : applyVariant(base, auth, architecture), ".env.example");
+  };
+
+  it.each(ARCHITECTURES)("%s: con Next.js y Firebase enciende la cookie de sesión", (arch) => {
+    const result = backendEnvFor(env(arch, "firebase"), next, "firebase");
+
+    expect(result).toMatch(/^SESSION_COOKIE_ENABLED=true$/m);
+    expect(result).toMatch(/^CORS_ORIGINS=http:\/\/localhost:3001$/m);
+  });
+
+  it("con React, o con JWT, no la enciende", () => {
+    expect(backendEnvFor(env("hexagonal", "firebase"), info, "firebase")).toMatch(
+      /^SESSION_COOKIE_ENABLED=false$/m,
+    );
+    expect(backendEnvFor(env("hexagonal", "jwt"), next, "jwt")).not.toContain("SESSION_COOKIE");
+  });
+
+  it("si la plantilla ya no trae la variable, falla en vez de callarse", () => {
+    expect(() => backendEnvFor("CORS_ORIGINS=\n", next, "firebase")).toThrow(
+      "SESSION_COOKIE_ENABLED",
+    );
+  });
+});
 
 describe("plantilla del frontend (front-mockup)", () => {
   const original = readTemplate("hexagonal") && readFrontendTemplate("react-vite");
