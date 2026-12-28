@@ -62,6 +62,9 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 - In generated projects, the tests that check that a password recovery code is stored only as a hash, and that it is never
   in the response, no longer fail by chance when a hash or an id happens to contain the same six digits. The response
   check also finds the code inside a longer value, such as a URL in a header.
+- In projects generated with JWT, the tests that check that sign-in and session renewal do not return a hash or a refresh
+  token no longer fail by chance. They also searched the signature of the access token, which is random and spells `hash`
+  about once in 20,000 times. They now search the rest of the response and the readable part of the token.
 
 ## 0.2.0 — 2026-12-28
 

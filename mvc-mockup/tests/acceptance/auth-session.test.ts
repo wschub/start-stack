@@ -5,6 +5,7 @@ import { wire } from "../helpers/wire.ts";
 import { JoseAccessTokenService } from "../../src/lib/security/jose-access-token-service.ts";
 import { User } from "../../src/data/models/user.entity.ts";
 import { InMemoryUserRepository } from "../helpers/fakes.ts";
+import { readableSession } from "../helpers/readable-session.ts";
 
 const ORIGIN = "https://app.example.com";
 const PASSWORD = "una-clave-bastante-larga";
@@ -74,7 +75,7 @@ describe("POST /auth/refresh", () => {
     expect(res.headers["cache-control"]).toBe("no-store");
     expect(res.body).toMatchObject({ tokenType: "Bearer", expiresIn: 3600 });
     expect(res.body.accessToken.split(".")).toHaveLength(3);
-    expect(JSON.stringify(res.body)).not.toMatch(/refresh/i);
+    expect(readableSession(res.body)).not.toMatch(/refresh/i);
     expect(refreshCookieOf(res)).not.toBe(cookie);
   });
 
