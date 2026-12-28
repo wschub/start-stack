@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { main } from "../../src/cli.ts";
 import { processRunner } from "../../src/runner.ts";
 import { FakeUi, ScriptedPrompter } from "../unit/helpers.ts";
-import { ownPort, type Service, startService } from "./stack.ts";
+import { HOST, ownPort, type Service, startService } from "./stack.ts";
 
 /**
  * La web y la API de un proyecto generado, hablándose en un navegador: la web compilada, la API con su Postgres y
@@ -21,6 +21,9 @@ const PERSON = { email: "ana@example.com", password: "Clave-de-ana-0001" };
 const FIREBASE_PROJECT = "demo-e2e";
 // Fija: es una herramienta de la prueba, que no llega a ningún proyecto generado.
 const FIREBASE_TOOLS = "firebase-tools@16.0.1";
+
+/** Hace que la API, que escucha en todas las interfaces, lo haga solo en HOST. */
+const LOOPBACK = new URL("./loopback.ts", import.meta.url).href;
 
 const workspace = mkdtempSync(join(tmpdir(), "start-stack-e2e-browser-"));
 let browser: Browser;
@@ -60,15 +63,14 @@ async function startEmulator(): Promise<Service & { url: string }> {
   writeFileSync(join(dir, "package.json"), "{}");
   await run("npm", ["install", FIREBASE_TOOLS, "--ignore-scripts", "--no-audit", "--no-fund"], dir);
   const [auth, hub, logging] = [await ownPort(), await ownPort(), await ownPort()];
-  const host = "127.0.0.1";
   const emulators = {
-    auth: { host, port: auth },
-    hub: { host, port: hub },
-    logging: { host, port: logging },
+    auth: { host: HOST, port: auth },
+    hub: { host: HOST, port: hub },
+    logging: { host: HOST, port: logging },
     ui: { enabled: false },
   };
   writeFileSync(join(dir, "firebase.json"), JSON.stringify({ emulators }));
-  const url = `http://${host}:${auth}`;
+  const url = `http://${HOST}:${auth}`;
   const service = await startService(
     [
       "node_modules/.bin/firebase",
@@ -78,7 +80,12 @@ async function startEmulator(): Promise<Service & { url: string }> {
       "--project",
       FIREBASE_PROJECT,
     ],
-    { cwd: dir, env: { CI: "true" }, ready: responds(url, "authEmulator") },
+    {
+      cwd: dir,
+      env: { CI: "true" },
+      listening: "All emulators ready",
+      ready: responds(url, "authEmulator"),
+    },
   );
   return { ...service, url };
 }
@@ -114,8 +121,8 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
     expect(code, ui.lines.join("\n")).toBe(0);
 
     const [apiPort, webPort] = [await ownPort(), await ownPort()];
-    api = `http://localhost:${apiPort}`;
-    web = `http://localhost:${webPort}`;
+    api = `http://${HOST}:${apiPort}`;
+    web = `http://${HOST}:${webPort}`;
     const backend = join(project, "backend");
     const frontend = join(project, "frontend");
     setEnv(join(backend, ".env"), {
@@ -150,14 +157,26 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
     await run("npm", ["run", "build"], frontend);
 
     services.push(
-      await startService(["node_modules/.bin/tsx", "--env-file=.env", "src/main.ts"], {
-        cwd: backend,
-        ready: responds(`${api}/health/ready`, '"ready"'),
-      }),
       await startService(
-        ["node_modules/.bin/vite", "preview", "--port", String(webPort), "--strictPort"],
+        ["node", "--env-file=.env", "--import", "tsx", "--import", LOOPBACK, "src/main.ts"],
+        {
+          cwd: backend,
+          listening: "API listening",
+          ready: responds(`${api}/health/ready`, '"ready"'),
+        },
+      ),
+      await startService(
+        [
+          "node_modules/.bin/vite",
+          "preview",
+          "--port",
+          String(webPort),
+          "--strictPort",
+          "--host",
+          HOST,
+        ],
         // El título lleva el nombre del proyecto: es la web de esta prueba, y no otra.
-        { cwd: frontend, ready: responds(web, `<title>${name}-web</title>`) },
+        { cwd: frontend, listening: "Local", ready: responds(web, `<title>${name}-web</title>`) },
       ),
     );
 
@@ -322,6 +341,6 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
 
   it("el navegador no bloqueó nada ni llamó fuera de esta máquina", () => {
     expect(failures).toEqual([]);
-    expect([...hosts].filter((host) => !["localhost", "127.0.0.1"].includes(host))).toEqual([]);
+    expect([...hosts].filter((host) => host !== HOST)).toEqual([]);
   });
 });
