@@ -249,6 +249,41 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
     await page.getByRole("cell", { name: "nueva@example.com" }).waitFor();
   });
 
+  it("la búsqueda, el orden y la página de la tabla viven en la dirección", async () => {
+    const search = () => new URL(page.url()).search;
+    const at = (expected: string) => page.waitForURL((url) => url.search === expected);
+    const emails = () => page.getByRole("cell", { name: "@example.com" }).allInnerTexts();
+    const total = (count: number) => see(`${count} en total`);
+    const everyone = [ADMIN.email, "nueva@example.com"];
+
+    // Una página que no existe se corrige sin dejar rastro en el historial; lo que no es de la tabla se conserva.
+    const entries = () => page.evaluate(() => window.history.length);
+    const before = await entries();
+    await page.goto(`${web}/users?otro=1&page=9&pageSize=10`);
+    await at("?otro=1&pageSize=10");
+    await expect.poll(emails).toEqual(everyone);
+    expect(await entries()).toBe(before + 1);
+
+    await field("Buscar").fill("nueva");
+    await at("?otro=1&pageSize=10&q=nueva");
+    await total(1);
+    await page.goBack();
+    await at("?otro=1&pageSize=10");
+    await total(2);
+    expect(await field("Buscar").inputValue()).toBe("");
+
+    await button("Ordenar por Correo").click();
+    await button("Ordenar por Correo (ascendente)").click();
+    await button("Ordenar por Correo (descendente)").waitFor();
+    await expect.poll(emails).toEqual(everyone.toReversed());
+    const sorted = search();
+    expect(new URLSearchParams(sorted).get("sort")).toBe("email:desc");
+
+    await page.reload();
+    await expect.poll(emails).toEqual(everyone.toReversed());
+    expect(search()).toBe(sorted);
+  });
+
   it("al cerrar sesión en una pestaña, la otra tampoco la conserva", async () => {
     const other = await context.newPage();
     await other.goto(web);
