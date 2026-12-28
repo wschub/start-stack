@@ -595,6 +595,21 @@ or B.
 It is the exact number of proxies in front of the API. Too few: every client shares the attempt limits. Too many: a
 client can spoof its IP.
 
+### `PROXY_SECRET`
+
+For a frontend **with its own server** (Next.js, not available yet): every request comes from that server, so without this
+everyone would share the attempt limits. That server sends the real IP in `X-Client-IP` and the secret in `X-Proxy-Secret`.
+The API only uses that IP if the secret matches; otherwise it ignores it **without rejecting the request** and uses the usual
+one (`TRUST_PROXY`). With React + Vite leave it empty.
+
+- **Value:** 32 random bytes or more, the same on both sides: `openssl rand -base64 32`. It never goes in `VITE_*` or
+  `NEXT_PUBLIC_*`, which are public.
+- **Rotating it:** generate another one, change it in the API and in the frontend and restart both. Between the two restarts
+  the application keeps working; only the attempt limits are shared for that while.
+- **If it leaks,** rotate it: whoever has it can make up their IP and get around the attempt limits. It gives access to no
+  account.
+- `start-stack doctor` warns if it is short, missing or different. It does not show the value.
+
 ### Startup warnings
 
 With `NODE_ENV=production` the API starts, but logs a warning if:
