@@ -6,6 +6,12 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 
 ### Added
 
+- With Firebase, the API can also accept a **session cookie**, next to the Bearer token, for a frontend with its own server.
+  It is off by default (`SESSION_COOKIE_ENABLED`) and nothing changes for the React frontend. New routes when it is on:
+  `POST /auth/session`, `/auth/logout` and `/auth/logout-all`. The cookie is `HttpOnly`, lasts 5 days
+  (`SESSION_COOKIE_TTL_SECONDS`), is checked with Firebase on every request, and its writes are protected against CSRF.
+  Signing out in one browser does not cancel a stolen copy: `/auth/logout-all` does. Tested with the Firebase Auth emulator,
+  **not yet against a real Firebase** ([details](docs/en/usage-guide.md#session-cookie)).
 - With a frontend, `doctor` warns when `VITE_API_URL` points to a port that is not the API's, or when `CORS_ORIGINS` does
   not allow the web app's origin. It compares the project's `.env` files and does not fail.
 

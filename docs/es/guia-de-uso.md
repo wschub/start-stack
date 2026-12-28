@@ -106,7 +106,7 @@ cd tienda/frontend && npm run verify   # lint + formato + tipos + pruebas + comp
   del frontend al desplegar (ver [Despliegue](#9-despliegue)).
 - **Cookies:** el refresh token usa `SameSite=Strict` y `Path=/auth`. En producción el frontend y la API deben
   compartir sitio (mismo dominio registrable), y el proxy de Vite (`/api`) no lleva esa cookie.
-- **Con Firebase** (`--auth firebase`) no hay cookies: la sesión es del SDK. Rellena `FIREBASE_*` en `backend/.env` y
+- **Con Firebase** (`--auth firebase`) este frontend no usa cookies: la sesión es del SDK. Rellena `FIREBASE_*` en `backend/.env` y
   `VITE_FIREBASE_*` en `frontend/.env`, del mismo proyecto; `doctor` avisa si falta algo o no coinciden.
 
 Detalle del frontend: [front-mockup/README.md](https://github.com/wschub/start-stack/blob/main/front-mockup/README.md).
@@ -164,8 +164,8 @@ start-stack create tienda --auth firebase
   (permiso `users:manage`; genera y devuelve un enlace de reset solo si quien da el alta es superadministrador, y
   borra la cuenta de Firebase si falla el guardado local; sustituye al antiguo `POST /auth/users`). No hay `login`,
   `refresh`, `logout` ni recuperación de contraseña: los hace el front con el SDK de Firebase.
-- Desaparecen `JWT_*`, la cookie, SameSite y CSRF. Opcionales y apagadas: `FIREBASE_CHECK_REVOKED`,
-  `FIREBASE_REQUIRE_EMAIL_VERIFIED`.
+- Desaparecen `JWT_*` y la cookie de refresco. Opcionales y apagadas: `FIREBASE_CHECK_REVOKED`,
+  `FIREBASE_REQUIRE_EMAIL_VERIFIED` y `SESSION_COOKIE_ENABLED` ([sesión con cookie](#sesión-con-cookie)).
 - El asistente no crea el superadministrador (hacen falta tus credenciales): configura Firebase (abajo) y ejecuta
   `npm run admin:create`. Si el correo ya existe en Firebase, se enlaza esa cuenta.
 - Para el front: login y registro con el SDK de Firebase; recuperar contraseña con
@@ -220,6 +220,27 @@ del **mismo proyecto**). No son secretos, pero la clave de la cuenta de servicio
 En la consola de Firebase, _Authentication → Settings_, pon la política de contraseñas en 12 caracteres como mínimo (por
 defecto son 6, y la web no puede imponer los suyos a quien llame directamente a Firebase) y deja activada la protección
 contra la enumeración de correos.
+
+#### Sesión con cookie
+
+`SESSION_COOKIE_ENABLED=true` hace que la API admita, **además** del Bearer, una cookie de sesión de Firebase. Es para un
+frontend con servidor propio, como Next.js; con React + Vite déjala en `false`.
+
+- `POST /auth/session` cambia el ID token de un inicio de sesión de hace menos de 5 minutos por la cookie `__session`
+  (`HttpOnly`, `SameSite=Lax`, `Secure` en producción). Dura `SESSION_COOKIE_TTL_SECONDS`: 5 días por defecto, de 5 minutos
+  a 14 días, sin renovación.
+- Toda escritura con la cookie exige la cabecera `X-CSRF-Protection` y un origen de `CORS_ORIGINS`.
+- Cada petición con cookie pregunta a Firebase si la sesión sigue vigente, sea cual sea `FIREBASE_CHECK_REVOKED`.
+- La cuenta de servicio necesita el permiso `firebaseauth.users.createSession`, incluido en el rol
+  [_Firebase Authentication Admin_](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth).
+
+> ⚠️ **Una cookie robada vale hasta que caduque.** `POST /auth/logout` solo borra la de ese navegador. Para anularla hay que
+> cerrar la sesión en todos los dispositivos (`POST /auth/logout-all`) o desactivar al usuario.
+
+> ⚠️ **Comprobada solo con el emulador de Firebase Auth**, no con un Firebase real. Para probarla con el tuyo:
+> [prueba manual, sección 6](prueba-firebase.md#6-cookie-de-sesión).
+
+El `README.md` del proyecto generado trae las rutas, los errores y el detalle.
 
 #### `FIREBASE_CHECK_REVOKED`: qué cubre cada valor
 
@@ -471,7 +492,7 @@ curl -X PATCH http://localhost:3000/settings/public_registration \
 frontend y la API quedan en sitios distintos y la sesión no sobrevive ahí: hace falta un dominio propio con
 subdominios, o un proxy que sirva los dos en el mismo origen.**
 
-Esto aplica a `jwt`, que guarda la sesión en una cookie (con Firebase no hay cookie). «Mismo sitio» es el mismo dominio
+Esto aplica a `jwt`, que guarda la sesión en una cookie (con Firebase, el frontend de React no usa ninguna). «Mismo sitio» es el mismo dominio
 registrable: `app.ejemplo.com` y `api.ejemplo.com` lo son; `a.vercel.app` y `b.vercel.app` no, porque esos sufijos están
 en la [Public Suffix List](https://publicsuffix.org).
 
@@ -494,6 +515,9 @@ COOKIE_SAME_SITE=strict
 **Al pasar a producción, pon `PASSWORD_RESET_LOG_LINK=false` (o quítala).** El `.env` generado la trae en `true` y con
 `NODE_ENV=production` la API no arranca: `Invalid or missing environment variables: PASSWORD_RESET_LOG_LINK (…)`. Pasa
 igual al probar el compose con `API_NODE_ENV=production` y ese `.env`.
+
+Con Firebase y `SESSION_COOKIE_ENABLED=true`, la cuenta de servicio necesita además `firebaseauth.users.createSession`
+([detalle](#sesión-con-cookie)).
 
 Con Firebase no hay `JWT_ACCESS_SECRET`, `PASSWORD_RESET_URL`, `PASSWORD_RESET_LOG_LINK` ni `COOKIE_SAME_SITE`; añade
 sus credenciales ([Configurar Firebase](#configurar-firebase)). Antes de arrancar: `npm run db:migrate`; después, el
@@ -585,7 +609,7 @@ generado la trae encendida; no lo copies al servidor.
 2. Entra y recarga la página: la sesión sigue.
 3. Cierra sesión y recarga: pide entrar.
 4. En las herramientas del navegador, la cookie es `HttpOnly` y `Secure`, con `Path` `/auth` (`/api/auth` en la opción A).
-   Con Firebase no hay cookie: comprueba que las peticiones a la API llevan `Authorization` y que no hay errores de CORS.
+   Con Firebase, el frontend de React no usa cookie: comprueba que las peticiones a la API llevan `Authorization` y que no hay errores de CORS.
 5. Recarga en `/users`: carga la aplicación, no un 404.
 
 ## 10. Todavía no existen

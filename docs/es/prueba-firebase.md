@@ -120,7 +120,35 @@ entrar sin ayuda).
 **Opcional, registro a medias.** Regístrate con otro correo y, en «Verifica tu correo», recarga la página. Regístrate otra vez
 con los mismos datos y la misma contraseña: debe volver a esa pantalla sin crear una segunda cuenta en la consola.
 
-## 6. Si algo falla
+## 6. Cookie de sesión
+
+La usará el frontend de Next.js; la web de React no. Un programa hace lo que haría ese servidor y comprueba cada respuesta.
+Nunca muestra tokens, cookies ni la contraseña. Tarda menos de un minuto.
+
+1. En `backend/.env` pon `SESSION_COOKIE_ENABLED=true` y `SESSION_COOKIE_TTL_SECONDS=300` (5 minutos, el mínimo) y reinicia
+   la API.
+2. Ejecútalo con la cuenta del superadministrador o la del paso 11:
+
+```bash
+# En fb-web; read -s no muestra la contraseña
+export CHECK_EMAIL=tu-correo@ejemplo.com
+read -rs CHECK_PASSWORD && export CHECK_PASSWORD
+node "$REPO/cli/scripts/check-session-cookie.ts"
+```
+
+3. Debe terminar con `All checks passed.`: la cookie se crea e identifica, una manipulada se rechaza, las escrituras sin
+   CSRF o desde otro origen dan 403, `logout` no anula una copia y `logout-all` cierra todas las sesiones.
+4. **Latencia.** Apunta las dos líneas que imprime, `Bearer` y `cookie`: la diferencia es lo que cuesta preguntar a Firebase
+   en cada petición. Con ellas se decidirá si hace falta una caché corta. Depende de tu red: mide también, si puedes, desde
+   donde vaya a correr la API.
+5. Repítelo con `--slow` al final (unos 6 minutos): comprueba además que una cookie caducada se rechaza
+   (`SESSION_EXPIRED`) y que un inicio de sesión de hace más de 5 minutos no abre otra.
+6. **Permiso** (opcional). Con una cuenta de servicio que no tenga `firebaseauth.users.createSession`, `POST /auth/session`
+   debe responder 500, con el motivo en el log de la API, y no crear cookie.
+
+Al terminar, `unset CHECK_EMAIL CHECK_PASSWORD` y vuelve a poner `SESSION_COOKIE_ENABLED=false`.
+
+## 7. Si algo falla
 
 Apunta el número del paso, lo que esperabas, el texto que salió y, en la pestaña _Red_ del navegador, la ruta y el código
 HTTP de la petición en rojo. No copies cabeceras, cuerpos ni enlaces.
@@ -133,7 +161,7 @@ HTTP de la petición en rojo. No copies cabeceras, cuerpos ni enlaces.
 | No aparece «Crea una» en el login                          | La API arrancó antes de poner `PUBLIC_REGISTRATION=true`: ábrelo en _Ajustes_          |
 | `solominusculas1` se acepta en el paso 1                   | La política de la consola no exige una mayúscula o no es obligatoria. Borra esa cuenta |
 
-## 7. Recoger
+## 8. Recoger
 
 1. Para la API y la web con Ctrl+C. En `fb-web`: `docker compose --env-file backend/.env down -v` (borra solo la base de
    datos de esta prueba).

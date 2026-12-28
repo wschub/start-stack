@@ -128,7 +128,7 @@ npm run verify            # lint, format, types, tests and build
   add your frontend origin there when you deploy.
 - **Cookies:** the refresh token uses `SameSite=Strict` and `Path=/auth`. In production the frontend and the API
   must share a site (same registrable domain), and the Vite proxy (`/api`) does not carry that cookie.
-- **With Firebase** (`--auth firebase`) there are no cookies: the SDK keeps the session. Fill in `FIREBASE_*` in
+- **With Firebase** (`--auth firebase`) this frontend uses no cookies: the SDK keeps the session. Fill in `FIREBASE_*` in
   `backend/.env` and `VITE_FIREBASE_*` in `frontend/.env`, from the same project; `doctor` warns if something is
   missing or they do not match.
 
@@ -193,7 +193,9 @@ created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
   disables the Firebase account. `FIREBASE_CHECK_REVOKED` and `FIREBASE_REQUIRE_EMAIL_VERIFIED` are off by
   default; with the former off, accounts disabled or sessions revoked only in Firebase stay valid for up to 1 h,
   and the API warns about it when it starts in production. Tests use an in-memory identity provider that issues
-  tokens: no emulator needed. `npm run admin:create`
+  tokens: no emulator needed. `SESSION_COOKIE_ENABLED=true` (off by default) also accepts a Firebase session cookie,
+  for a front end with its own server
+  ([details](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#session-cookie)). `npm run admin:create`
   creates (or links, by email) the Firebase account and the local super administrator; `create` leaves that step
   for you, because it needs your credentials.
 
