@@ -1,7 +1,7 @@
 # next-mockup
 
 Frontend de referencia con **Next.js 16** (App Router) y Firebase Authentication, para la API de start-stack. Por ahora trae
-inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio, un perfil de solo lectura y la gestión de usuarios y roles. El CLI **todavía no lo genera**.
+inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio, un perfil de solo lectura y la gestión de usuarios, roles y ajustes. El CLI **todavía no lo genera**.
 
 [English](README.en.md)
 
@@ -69,9 +69,9 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
 - **Registro a medias:** quien no lo termina deja una cuenta en Firebase sin usuario en la API. Registrarse otra vez con la misma
   contraseña lo retoma.
 
-## Usuarios y roles
+## Usuarios, roles y ajustes
 
-- **Permisos:** la página mira los de `/auth/me` antes de pedir datos. Sin `users:read` (o `roles:read`) dice «Acceso denegado» y no pide nada. Lo
+- **Permisos:** la página mira los de `/auth/me` antes de pedir datos. Sin el de lectura (`users:read`, `roles:read` o `settings:read`) dice «Acceso denegado» y no pide nada. Lo
   que se oculta es solo comodidad: quien autoriza es la API, en cada petición.
 - **Leer** lo hace siempre el servidor; el navegador solo llama a `/api` para escribir. La búsqueda, los filtros y la página van en
   la dirección, así que también quedan en el historial del navegador y en los registros de un proxy que tengas delante.
@@ -80,6 +80,8 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
   vez, en el diálogo: no pasa por la dirección, el almacenamiento, los avisos ni los registros.
 - **Catálogo de permisos:** lo define la API y aquí solo se elige. Se pide únicamente para quien puede editar roles. Al guardar un rol
   viaja solo lo que cambió.
+- **Ajustes:** un interruptor o una lista guardan al elegir; un campo, con su botón. Los nombres de más de 64 letras no se pueden
+  cambiar desde aquí.
 
 ## Lo que conviene saber
 

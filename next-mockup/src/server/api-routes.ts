@@ -3,6 +3,7 @@ import {
   createRoleBody,
   createUserBody,
   registerBody,
+  settingBody,
   updateRoleBody,
   updateUserBody,
   userRolesBody,
@@ -12,7 +13,7 @@ import type { BodySpec } from "./read-body";
 
 export interface ApiRoute {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  /** Lo que pide el navegador, exacto. `{id}` es lo único variable, y solo admite un identificador (`PARAMS`). */
+  /** Lo que pide el navegador, exacto. Lo único variable es un identificador, y solo con su forma (`PARAMS`). */
   public: `/api/${string}`;
   /** A qué ruta de la API va. Es también lo que sale en los registros, sin el identificador. */
   target: `/${string}`;
@@ -94,11 +95,27 @@ export const API_ROUTES: readonly ApiRoute[] = [
     body: { schema: updateRoleBody, maxBytes: 16 * KB },
   },
   { method: "DELETE", public: "/api/roles/{id}", target: "/roles/{id}", credential: "session" },
+  {
+    method: "PATCH",
+    public: "/api/settings/{key}",
+    target: "/settings/{key}",
+    credential: "session",
+    body: { schema: settingBody, maxBytes: 4 * KB },
+  },
+  // Quita el valor guardado: el ajuste vuelve al de la configuración o al de por defecto.
+  {
+    method: "DELETE",
+    public: "/api/settings/{key}",
+    target: "/settings/{key}",
+    credential: "session",
+  },
 ];
 
 /** Qué puede ir en cada hueco. Sin `%`, puntos ni barras: no hay forma de salirse de la ruta. */
 const PARAMS: Record<string, RegExp> = {
   "{id}": /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/,
+  // Como los declara la API (`public_registration`), hasta 64 letras.
+  "{key}": /^(?=.{1,64}$)[a-z][a-z0-9]*(_[a-z0-9]+)*$/,
 };
 
 /** La ruta de la API para esa dirección, con los huecos ya rellenos, o `undefined` si no corresponde. */

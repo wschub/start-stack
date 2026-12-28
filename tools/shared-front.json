@@ -55,6 +55,7 @@
     "src/features/roles/resource.ts",
     "src/features/roles/components/group-toggle.tsx",
     "src/features/roles/components/permission-picker.tsx",
+    "src/features/settings/resource.ts",
     "src/features/users/resource.ts",
     "src/features/users/components/created-user-dialog.tsx",
     ".nvmrc",

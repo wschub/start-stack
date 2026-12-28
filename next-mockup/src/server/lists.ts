@@ -8,7 +8,7 @@ import {
   tableParamsToSearch,
 } from "@/components/data-table/url-state";
 import { type Page, serializeListParams } from "@/lib/api/list-params";
-import type { PermissionGroup, Role } from "@/lib/api/types";
+import type { PermissionGroup, Role, Setting } from "@/lib/api/types";
 import { ApiUnavailable } from "./api";
 import { apiGet, redirectToLogin } from "./session";
 
@@ -59,19 +59,36 @@ export async function readListing<T>(
   return { params, page };
 }
 
+/** Los ajustes, que son pocos y llegan todos. `forbidden`: la API no lo permite, aunque `/auth/me` dijera que sí. */
+export async function readSettings(): Promise<Setting[] | "forbidden"> {
+  const response = await apiGet("/settings");
+  if (response.status === 401) redirectToLogin("/settings");
+  if (response.status === 403) return "forbidden";
+  if (!response.ok) throw new ApiUnavailable(false);
+  return ((await response.json()) as { data: Setting[] }).data;
+}
+
 export interface RoleOption {
   publicId: string;
   name: string;
 }
 
+/** Los que pueden darse solos a una cuenta nueva: ni de sistema ni con permisos de escritura. La API lo vuelve a comprobar. */
+const isAssignable = (role: Role) =>
+  !role.isSystem && role.permissions.every((permission) => permission.endsWith(":read"));
+
 /** Los roles (hasta 100, el máximo de la API) para elegir uno. `failed`: sin ellos, el resto de la página sirve igual. */
-export async function readRoleOptions(): Promise<RoleOption[] | "failed"> {
+export async function readRoleOptions(
+  which: "all" | "assignable" = "all",
+): Promise<RoleOption[] | "failed"> {
   try {
     const query = serializeListParams({ page: 1, pageSize: 100, sort: [{ field: "name" }] });
     const response = await apiGet("/roles", query);
     if (!response.ok) return "failed";
     const { data } = (await response.json()) as Page<Role>;
-    return data.map(({ publicId, name }) => ({ publicId, name }));
+    return data
+      .filter((role) => which === "all" || isAssignable(role))
+      .map(({ publicId, name }) => ({ publicId, name }));
   } catch {
     return "failed";
   }

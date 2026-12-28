@@ -51,3 +51,8 @@ export const updateRoleBody = z
     permissions: permissions.optional(),
   })
   .strict();
+
+/** Solo valores simples, que son los tipos de ajuste que hay. Cuál admite cada uno lo sabe la API. */
+export const settingBody = z
+  .object({ value: z.union([z.string(), z.number(), z.boolean(), z.null()]) })
+  .strict();

@@ -40,7 +40,8 @@ const LOGOUT = "/api/auth/logout";
 const LOGOUT_ALL = "/api/auth/logout-all";
 const REGISTER = "/api/auth/register";
 const ID = "0197a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
-const concrete = (path: string) => path.replace("{id}", ID);
+const KEY = "public_registration";
+const concrete = (path: string) => path.replace("{id}", ID).replace("{key}", KEY);
 const PROFILE = { firstName: "Ana", lastName: "Prueba", locale: "es" };
 const good = { origin: APP, "x-csrf-protection": "1" };
 
@@ -73,6 +74,8 @@ describe("lista cerrada de /api", () => {
       ["POST", "/api/roles", "/roles", "session", 16384],
       ["PATCH", "/api/roles/{id}", "/roles/{id}", "session", 16384],
       ["DELETE", "/api/roles/{id}", "/roles/{id}", "session", undefined],
+      ["PATCH", "/api/settings/{key}", "/settings/{key}", "session", 4096],
+      ["DELETE", "/api/settings/{key}", "/settings/{key}", "session", undefined],
     ]);
   });
 
@@ -86,6 +89,17 @@ describe("lista cerrada de /api", () => {
     `/api/roles/${ID}/permissions`,
     `/api/roles/${ID}?force=1`,
     "/api/settings",
+    "/api/settings/",
+    "/api/settings/Public_registration",
+    "/api/settings/public-registration",
+    "/api/settings/public_registration/",
+    "/api/settings/public_registration/value",
+    "/api/settings/public_registration?a=1",
+    "/api/settings/public_registration%0a",
+    "/api/settings/_registro",
+    "/api/settings/registro__doble",
+    "/api/settings/..%2fusers",
+    `/api/settings/${"a".repeat(65)}`,
     "/api/permissions",
     "/api/users/",
     "/api/users?page=1",
@@ -586,6 +600,56 @@ describe("roles", () => {
       permissions: Array.from({ length: 500 }, (_, i) => key(i)),
     };
     expect((await (await load())(write("POST", "/api/roles", body))).status).toBe(201);
+  });
+});
+
+describe("ajustes", () => {
+  const write = (method: string, body?: string) =>
+    new Request(`https://da-igual.example/api/settings/${KEY}`, {
+      method,
+      headers: {
+        ...good,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        cookie: `__session=${COOKIE}`,
+      },
+      body,
+    });
+
+  it.each([true, "texto", 1.5, null, ""])("PATCH con %j llega tal cual", async (value) => {
+    const body = JSON.stringify({ value });
+    answer = () => Response.json({ setting: {} });
+    expect((await (await load())(write("PATCH", body))).status).toBe(200);
+    const [{ method, url, body: received }] = sent as [(typeof sent)[0]];
+    expect([method, url, received]).toEqual([
+      "PATCH",
+      `http://api.internal:3000/settings/${KEY}`,
+      body,
+    ]);
+  });
+
+  it.each(["{}", '{"value":{"a":1}}', '{"value":[true]}', '{"value":true,"source":"db"}', "true"])(
+    "400 sin molestar a la API: %s",
+    async (body) => {
+      expect((await (await load())(write("PATCH", body))).status).toBe(400);
+      expect(sent).toEqual([]);
+    },
+  );
+
+  it("restablecer no lleva cuerpo", async () => {
+    answer = () => Response.json({ setting: {} });
+    expect((await (await load())(write("DELETE"))).status).toBe(200);
+    expect(sent[0]).toMatchObject({ method: "DELETE", body: undefined });
+  });
+
+  it("en el registro no sale el ajuste ni su valor", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    answer = () => Response.json({ code: "INTERNAL_ERROR" }, { status: 500 });
+    await (
+      await load()
+    )(write("PATCH", '{"value":"valor-canary"}'));
+    const log = error.mock.calls.flat().join("\n");
+    expect(log).toContain('"path":"/settings/{key}"');
+    expect(log).not.toMatch(/canary|public_registration/);
   });
 });
 
