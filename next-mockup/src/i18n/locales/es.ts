@@ -39,6 +39,11 @@ export const es: Shape<typeof en> = {
       network: "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
       unknown: "Algo salió mal. Inténtalo de nuevo.",
     },
+    unavailable: {
+      title: "No pudimos cargar tu sesión",
+      description: "El servidor no responde. No se ha cerrado tu sesión: inténtalo de nuevo.",
+      retry: "Reintentar",
+    },
     logout: "Cerrar sesión",
     userMenu: "Menú de usuario",
   },

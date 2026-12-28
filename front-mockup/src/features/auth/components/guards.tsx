@@ -1,14 +1,32 @@
+import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuthConfig } from "@/app/auth-config";
 import type { AuthConfig } from "@/lib/api/types";
-import { useCan, useHasRole, useSession } from "@/app/hooks";
+import { useCan, useHasRole, useServices, useSession } from "@/app/hooks";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { retryRestore } from "../session-actions";
 
 function SessionLoading() {
   return (
     <div className="flex min-h-svh items-center justify-center p-6" aria-busy="true">
       <Skeleton className="h-24 w-full max-w-sm" />
     </div>
+  );
+}
+
+/** No se pudo saber si hay sesión: se explica y se deja reintentar, sin mandar al login a quien quizá la tiene. */
+function SessionUnavailable() {
+  const { t } = useTranslation();
+  const services = useServices();
+  return (
+    <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
+      <h1 className="text-2xl font-semibold">{t("auth.unavailable.title")}</h1>
+      <p role="alert" className="text-muted-foreground">
+        {t("auth.unavailable.description")}
+      </p>
+      <Button onClick={() => void retryRestore(services)}>{t("auth.unavailable.retry")}</Button>
+    </main>
   );
 }
 
@@ -23,6 +41,7 @@ export function RequireAuth() {
   const mustChange = useSession((state) => state.user?.mustChangePassword === true);
 
   if (status === "loading") return <SessionLoading />;
+  if (status === "unavailable") return <SessionUnavailable />;
   if (status === "anonymous") return <Navigate to="/login" state={{ from: location }} replace />;
   // Con la marca, TODA ruta protegida lleva a la pantalla de cambio (salvo ella misma).
   if (mustChange && location.pathname !== CHANGE_PASSWORD_PATH) {

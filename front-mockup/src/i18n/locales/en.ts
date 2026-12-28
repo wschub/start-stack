@@ -35,6 +35,11 @@ export const en = {
       network: "Could not reach the server. Check your connection and try again.",
       unknown: "Something went wrong. Try again.",
     },
+    unavailable: {
+      title: "We could not load your session",
+      description: "The server is not responding. You have not been signed out: try again.",
+      retry: "Try again",
+    },
     logout: "Sign out",
     userMenu: "User menu",
   },

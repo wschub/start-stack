@@ -13,6 +13,10 @@ export function endSession({ auth, session }: Services): void {
 const isInactive = (error: unknown) =>
   error instanceof ApiError && error.code === "ACCOUNT_INACTIVE";
 
+/** La API contestó que no. Un 5xx, un 429 o no tener red no dicen nada de la sesión. */
+const isRejection = (error: unknown) =>
+  error instanceof ApiError && (error.status === 401 || error.status === 403);
+
 /** Pide el perfil con roles y permisos y lo deja en el store. */
 export async function loadSession({ api, session }: Services): Promise<void> {
   const me = await api.request<MeResponse>("/auth/me");
@@ -40,7 +44,10 @@ export function refreshSession(services: Services): Promise<void> {
   return refreshing;
 }
 
-/** Al abrir la aplicación: renueva en silencio con la cookie; sin sesión, queda como anónimo. */
+/**
+ * Al abrir la aplicación: renueva en silencio; sin sesión, queda como anónimo. Si no se puede saber (sin red, API caída)
+ * la sesión no se cierra: queda como no disponible, y se puede reintentar.
+ */
 export async function restoreSession(services: Services): Promise<void> {
   try {
     const token = await services.auth.refresh();
@@ -48,9 +55,14 @@ export async function restoreSession(services: Services): Promise<void> {
     await loadSession(services);
   } catch (error) {
     if (isInactive(error)) return endSession(services);
-    // Sin red o con la API caída: se muestra el login en vez de quedarse cargando. La sesión no ha terminado.
-    services.session.getState().clear();
+    if (isRejection(error)) return services.session.getState().clear();
+    services.session.getState().fail();
   }
+}
+
+export function retryRestore(services: Services): Promise<void> {
+  services.session.getState().restart();
+  return restoreSession(services);
 }
 
 export async function login(services: Services, credentials: Credentials): Promise<void> {

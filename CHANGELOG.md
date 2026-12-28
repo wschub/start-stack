@@ -28,13 +28,32 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 
 ### Fixed
 
-- In projects generated with Firebase, in the four architectures:
-  - A token shaped like a JWT but cut short gets a `401` instead of a `500`, both as a Bearer token and as a session cookie.
-  - If Google's public keys cannot be downloaded, a Bearer request gets a `500` instead of a `401` that blamed the token.
-  - With `FIREBASE_CHECK_REVOKED=true`, the token of an account deleted in Firebase gets a `401` instead of a `500`.
+- In projects generated with **Firebase**, in the four architectures, the API mixed up a token that is not valid with a failure
+  on Google's side. Only the first one is a `401` now, for the Bearer token and for the session cookie:
 
-  Projects already generated keep the old code: copy `translateTokenError`, its helpers and its callers in
-  `firebase-identity-provider.ts` from a new project.
+  | Request                                                                         | Before                | Now   |
+  | ------------------------------------------------------------------------------- | --------------------- | ----- |
+  | A token shaped like a JWT but cut short                                         | `500`                 | `401` |
+  | A valid Bearer token, when Google's public keys cannot be downloaded            | `401 MALFORMED_TOKEN` | `500` |
+  | The token of an account deleted in Firebase, with `FIREBASE_CHECK_REVOKED=true` | `500`                 | `401` |
+
+  None of them gave access to anyone. This was already so in 0.1.0.
+
+- The **React** frontend, with JWT and with Firebase, no longer shows the sign-in page when the API or the network fails while
+  the page loads. It says that the server is not responding and offers to try again. Only a `401` or a `403` from the API, or
+  the identity provider ending the session, takes the person to sign-in.
+
+  **Projects already generated do not get these two fixes when you update the CLI.** To apply them, generate a new project with
+  the same options and copy:
+  - API with Firebase (the three cases in the table): `firebase-identity-provider.ts`. In `src/modules/auth/infrastructure/identity/`
+    (hexagonal), `src/contexts/identity/infrastructure/identity/` (ddd), `src/frameworks/identity/` (clean) or
+    `src/lib/identity/` (mvc). In a project from 0.2.0 or earlier, which has no session cookie, copy only the functions
+    `translateTokenError`, `isAboutTheToken`, `isReadable` and `isJsonObject`, and call `translateTokenError(error, token)` in
+    `verifyIdToken`.
+  - React: `session-store.ts`, `session-actions.ts` and `components/guards.tsx`, in `src/features/auth/`, and the
+    `auth.unavailable` texts in `src/i18n/locales/en.ts` and `es.ts`.
+  - Their tests, because the old ones expect the old behavior: `firebase-identity-provider.test.ts` in the API, and
+    `auth-contract.test.tsx` and `session-unavailable.test.tsx` in the frontend.
 
 - Without an interactive terminal (CI, a pipe, a script) a command that needs an answer ends with exit code 1 and tells
   you to add `-y`. It used to wait forever or stop with a Node.js trace.
