@@ -2,15 +2,24 @@ import type { Request, RequestHandler, Response } from "express";
 import { AppError } from "../../../../shared/errors/app-error.ts";
 import { User } from "../../../users/domain/entities/user.entity.ts";
 import type { UserRepository } from "../../../users/domain/repositories/user.repository.ts";
-import type {
-  AccessTokenVerifier,
-  VerifiedIdentity,
+import {
+  type AccessTokenVerifier,
+  IdentityProviderError,
+  type SessionCookieVerifier,
+  type VerifiedIdentity,
 } from "../../application/ports/identity-provider.ts";
-import { toAuthError } from "./identity-errors.ts";
+import { findActiveUser } from "../../application/active-user.ts";
+import { csrfProtection } from "../../../../shared/http/csrf-protection.ts";
+import {
+  clearSessionCookie,
+  readSessionCookie,
+  type SessionCookieConfig,
+} from "../cookies/session-cookie.ts";
+import { toAuthError, toSessionError } from "./identity-errors.ts";
 
 const BEARER = /^Bearer\s+(\S+)$/i;
 
-function bearerToken(req: Request): string {
+export function bearerToken(req: Request): string {
   const token = BEARER.exec(req.get("authorization") ?? "")?.[1];
   if (!token) throw new AppError("unauthenticated");
   return token;
@@ -24,22 +33,55 @@ async function verify(verifier: AccessTokenVerifier, token: string): Promise<Ver
   }
 }
 
+/** Lo necesario para admitir la cookie de sesión. Sin ello, solo vale el Bearer. */
+export interface SessionAuth {
+  sessions: SessionCookieVerifier;
+  cookie: SessionCookieConfig;
+  /** Orígenes que pueden escribir con la cookie: los mismos de CORS. */
+  allowedOrigins: readonly string[];
+}
+
 /**
- * Identifica al usuario: verifica el ID token con el proveedor, busca su usuario local por uid y
+ * Identifica al usuario: verifica el ID token (o la cookie de sesión, si está activada), busca su usuario local por uid y
  * rechaza a los inactivos. Los permisos no se leen del token: se consultan en la base en cada petición.
  */
 export function requireAuth(deps: {
   accessTokens: AccessTokenVerifier;
   users: UserRepository;
+  session?: SessionAuth | undefined;
 }): RequestHandler {
+  const verifySession = deps.session && sessionVerifier(deps.session);
   return async (req, res, next) => {
-    const identity = await verify(deps.accessTokens, bearerToken(req));
-    const user = await deps.users.findByFirebaseUid(identity.uid);
-    if (!user) throw new AppError("unauthenticated", { code: "USER_NOT_REGISTERED" });
-    if (!user.isActive()) throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
+    // Con cabecera Authorization solo cuenta el Bearer, aunque no sirva: la cookie nunca lo suple.
+    const cookie = req.get("authorization") === undefined ? readSessionCookie(req) : undefined;
+    const identity =
+      verifySession && cookie !== undefined
+        ? await verifySession(req, res, cookie)
+        : await verify(deps.accessTokens, bearerToken(req));
 
-    res.locals.user = user;
+    res.locals.user = await findActiveUser(deps.users, identity.uid);
     next();
+  };
+}
+
+/** Los métodos que no cambian nada (una prueba comprueba que ningún GET lo hace). */
+const SAFE_METHODS: readonly string[] = ["GET", "HEAD", "OPTIONS"];
+
+/**
+ * Verifica la cookie. El navegador la envía solo, así que toda escritura pasa antes por la defensa CSRF. Una cookie
+ * rechazada se descarta; si no se pudo comprobar (Firebase no responde), se conserva.
+ */
+function sessionVerifier(session: SessionAuth) {
+  const csrf = csrfProtection({ allowedOrigins: session.allowedOrigins });
+  return async (req: Request, res: Response, cookie: string): Promise<VerifiedIdentity> => {
+    // Lanza si la petición no pasa; aquí no hay un siguiente al que llamar.
+    if (!SAFE_METHODS.includes(req.method)) void csrf(req, res, () => undefined);
+    try {
+      return await session.sessions.verifySessionCookie(cookie);
+    } catch (error) {
+      if (error instanceof IdentityProviderError) clearSessionCookie(res, session.cookie);
+      throw toSessionError(error);
+    }
   };
 }
 

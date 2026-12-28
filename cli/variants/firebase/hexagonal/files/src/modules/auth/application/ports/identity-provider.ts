@@ -26,12 +26,31 @@ export interface AccessTokenVerifier {
   verifyIdToken(token: string): Promise<VerifiedIdentity>;
 }
 
+/** Un inicio de sesión comprobado, con la hora en que la persona se identificó. */
+export interface VerifiedSignIn extends VerifiedIdentity {
+  signedInAt: Date;
+}
+
+export interface SessionCookieVerifier {
+  /**
+   * Verifica una cookie de sesión y que siga vigente: siempre consulta al proveedor, porque la cookie dura días y
+   * un cambio de contraseña o una cuenta inhabilitada deben notarse enseguida.
+   */
+  verifySessionCookie(cookie: string): Promise<VerifiedIdentity>;
+}
+
+export interface SessionCookies extends SessionCookieVerifier {
+  /** Verifica un ID token, también que no esté revocado, y dice cuándo inició sesión la persona. */
+  verifySignIn(idToken: string): Promise<VerifiedSignIn>;
+  createSessionCookie(idToken: string, ttlSeconds: number): Promise<string>;
+}
+
 export interface CreatedIdentity {
   uid: string;
   provider: string;
 }
 
-export interface IdentityProvider extends AccessTokenVerifier {
+export interface IdentityProvider extends AccessTokenVerifier, SessionCookies {
   /** Crea la cuenta. Sin contraseña, la cuenta nace sin forma de iniciar sesión hasta que haya un enlace de reset. */
   createUser(input: {
     email: string;

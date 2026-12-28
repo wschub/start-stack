@@ -91,22 +91,24 @@ curl http://localhost:3000/health/ready
 Se validan al arrancar (`src/config/env.ts`); si falta alguna o no es válida, el servidor no arranca y dice
 cuál. `.env.example` las documenta todas y una prueba comprueba que no se desincronice.
 
-| Variable                           | Valores                                                                                              | Por defecto                                      |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `NODE_ENV`                         | `development`, `test`, `production`                                                                  | `development`                                    |
-| `PORT`                             | 1–65535                                                                                              | `3000`                                           |
-| `DATABASE_URL`                     | URL de PostgreSQL                                                                                    | **obligatoria**                                  |
-| `LOG_LEVEL`                        | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                                         | `info`                                           |
-| `FIREBASE_PROJECT_ID`              | ID del proyecto de Firebase                                                                          | **obligatoria** (salvo credenciales del entorno) |
-| `FIREBASE_CLIENT_EMAIL`            | Correo de la cuenta de servicio                                                                      | **obligatoria** (salvo credenciales del entorno) |
-| `FIREBASE_PRIVATE_KEY`             | Clave privada de la cuenta de servicio (`\n` como texto)                                             | **obligatoria** (salvo credenciales del entorno) |
-| `FIREBASE_USE_DEFAULT_CREDENTIALS` | `true`, `false`: usa las credenciales del entorno (gcloud, Cloud Run) en lugar de las tres de arriba | `false`                                          |
-| `FIREBASE_CHECK_REVOKED`           | `true`, `false`: rechaza lo revocado en Firebase ([detalle](#firebase_check_revoked))                | `false`                                          |
-| `FIREBASE_REQUIRE_EMAIL_VERIFIED`  | `true`, `false`: exige el correo verificado al registrarse                                           | `false`                                          |
-| `PUBLIC_REGISTRATION`              | `true`, `false` (valor **inicial** del ajuste)                                                       | sin definir = cerrado                            |
-| `SETTINGS_CACHE_TTL_SECONDS`       | 0–300                                                                                                | `5`                                              |
-| `CORS_ORIGINS`                     | Orígenes exactos separados por comas, sin `/` final ni `*`                                           | vacío (CORS desactivado)                         |
-| `TRUST_PROXY`                      | 0–10: proxies de confianza delante de la API                                                         | `0`                                              |
+| Variable                           | Valores                                                                                                    | Por defecto                                      |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `NODE_ENV`                         | `development`, `test`, `production`                                                                        | `development`                                    |
+| `PORT`                             | 1–65535                                                                                                    | `3000`                                           |
+| `DATABASE_URL`                     | URL de PostgreSQL                                                                                          | **obligatoria**                                  |
+| `LOG_LEVEL`                        | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                                               | `info`                                           |
+| `FIREBASE_PROJECT_ID`              | ID del proyecto de Firebase                                                                                | **obligatoria** (salvo credenciales del entorno) |
+| `FIREBASE_CLIENT_EMAIL`            | Correo de la cuenta de servicio                                                                            | **obligatoria** (salvo credenciales del entorno) |
+| `FIREBASE_PRIVATE_KEY`             | Clave privada de la cuenta de servicio (`\n` como texto)                                                   | **obligatoria** (salvo credenciales del entorno) |
+| `FIREBASE_USE_DEFAULT_CREDENTIALS` | `true`, `false`: usa las credenciales del entorno (gcloud, Cloud Run) en lugar de las tres de arriba       | `false`                                          |
+| `FIREBASE_CHECK_REVOKED`           | `true`, `false`: rechaza lo revocado en Firebase ([detalle](#firebase_check_revoked))                      | `false`                                          |
+| `FIREBASE_REQUIRE_EMAIL_VERIFIED`  | `true`, `false`: exige el correo verificado al registrarse                                                 | `false`                                          |
+| `SESSION_COOKIE_ENABLED`           | `true`, `false`: admite además una cookie de sesión ([detalle](#sesión-con-cookie-session_cookie_enabled)) | `false`                                          |
+| `SESSION_COOKIE_TTL_SECONDS`       | 300–1209600 (14 días): cuánto dura esa cookie                                                              | `432000` (5 días)                                |
+| `PUBLIC_REGISTRATION`              | `true`, `false` (valor **inicial** del ajuste)                                                             | sin definir = cerrado                            |
+| `SETTINGS_CACHE_TTL_SECONDS`       | 0–300                                                                                                      | `5`                                              |
+| `CORS_ORIGINS`                     | Orígenes exactos separados por comas, sin `/` final ni `*`                                                 | vacío (CORS desactivado)                         |
+| `TRUST_PROXY`                      | 0–10: proxies de confianza delante de la API                                                               | `0`                                              |
 
 ## Endpoints
 
@@ -127,12 +129,13 @@ cuál. `.env.example` las documenta todas y una prueba comprueba que no se desin
 | `GET /auth/config`    | Público. Qué admite este backend: `{ authProvider, publicRegistration, passwordReset, passwordChange }`                                                       |
 
 Las rutas protegidas esperan `Authorization: Bearer <ID token de Firebase>`. El inicio de sesión, la
+renovación del token y la recuperación de contraseña los hace el front con el SDK de Firebase: esta API no
+tiene `login`, `refresh` ni recuperación de contraseña. Las rutas `POST /auth/session`, `/auth/logout` y
+`/auth/logout-all` solo existen con la [sesión con cookie](#sesión-con-cookie-session_cookie_enabled) activada.
 
 **Cambio de contraseña obligatorio.** No existe con Firebase: la contraseña la gestiona Firebase Auth (`GET /auth/config` devuelve `passwordReset` y `passwordChange` en `false`).
 
 **Registro público.** Está **cerrado por defecto**: es el ajuste `public_registration` (ver [Ajustes de la aplicación](#ajustes-de-la-aplicación)). Si se abre, cualquier persona con una cuenta de Firebase puede crear su usuario local, que nace **sin roles ni permisos** (puede entrar y ver su perfil, nada más) salvo que haya un rol por defecto de solo lectura (`default_registration_role`). `GET /auth/config` lo refleja y el frontend oculta el registro.
-renovación del token y la recuperación de contraseña los hace el front con el SDK de Firebase: esta API no
-tiene `login`, `refresh`, `logout` ni recuperación de contraseña.
 
 ### Roles y permisos
 
@@ -249,6 +252,43 @@ sesiones revocadas en Firebase seguirán válidas hasta 1 h; desactivar usuarios
 
 > ⚠️ **`FIREBASE_CHECK_REVOKED=true` no se ha verificado contra un Firebase real todavía.** Lo que dice la tabla
 > para `true` es el comportamiento del SDK, cubierto solo con pruebas con dobles.
+
+### Sesión con cookie (`SESSION_COOKIE_ENABLED`)
+
+Apagada por defecto: con un frontend de solo navegador (React + Vite) basta el Bearer. Es para un frontend con servidor
+propio, como Next.js, que necesita saber quién entra antes de que cargue el JavaScript. Con `true`, la API admite **además**
+del Bearer una [cookie de sesión de Firebase](https://firebase.google.com/docs/auth/admin/manage-cookies):
+
+| Método y ruta           | Se identifica con | Descripción                                                                                                                 |
+| ----------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/session`    | Solo Bearer       | Cambia el ID token por la cookie. Responde `201 { expiresAt }`. Exige haber iniciado sesión hace menos de 5 minutos         |
+| `POST /auth/logout`     | Nada              | Borra la cookie **de ese navegador**, aunque haya caducado                                                                  |
+| `POST /auth/logout-all` | Bearer o cookie   | Cierra la sesión en **todos los dispositivos**: Firebase revoca todas las cookies y los tokens de renovación de esa persona |
+
+- **La cookie** se llama `__session` (el único nombre que
+  [Firebase Hosting](https://firebase.google.com/docs/hosting/manage-cache) deja pasar) y es `HttpOnly`, `SameSite=Lax`,
+  `Path=/`, sin `Domain` y `Secure` en producción. Dura `SESSION_COOKIE_TTL_SECONDS` (5 días) y no se renueva: al caducar
+  hay que volver a entrar.
+- **Con `Authorization` solo cuenta el Bearer**, aunque no sirva. `POST /auth/register` no admite la cookie.
+- **CSRF.** Toda escritura con la cookie necesita la cabecera `X-CSRF-Protection: 1` y, si lleva `Origin`, que esté en
+  `CORS_ORIGINS`; si no, `403`. Con Bearer no hace falta. CORS sigue sin admitir credenciales: el navegador no envía la
+  cookie a la API desde otro origen, lo hace el servidor del frontend.
+- **Ningún `GET` puede cambiar nada**: con `SameSite=Lax` el navegador envía la cookie al seguir un enlace de otro sitio.
+  `tests/integration/read-only-routes.test.ts` lo comprueba en todas las rutas, también en las que añadas.
+- **Revocación.** Cada petición con cookie consulta a Firebase, también con `FIREBASE_CHECK_REVOKED=false`: una sesión
+  revocada o una cuenta inhabilitada dejan de entrar en la siguiente petición, a cambio de esa consulta en cada una. Si
+  Firebase no responde es un `500` y la cookie se conserva.
+- **Errores:** `401 SESSION_EXPIRED` e `INVALID_SESSION` (la API borra la cookie), `401 RECENT_SIGN_IN_REQUIRED` al
+  abrirla, y `403 CSRF_HEADER_MISSING` u `ORIGIN_NOT_ALLOWED`.
+- **Permiso.** La cuenta de servicio necesita `firebaseauth.users.createSession`. Lo incluye el rol
+  [_Firebase Authentication Admin_](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth); con un rol
+  propio, añádelo.
+
+> ⚠️ **Una cookie robada vale hasta que caduque.** `POST /auth/logout` solo borra la de ese navegador: una copia sigue
+> entrando. Para anularla usa `POST /auth/logout-all` o desactiva al usuario. `logout-all` no anula los ID tokens ya
+> emitidos si `FIREBASE_CHECK_REVOKED=false`: siguen valiendo como Bearer hasta 1 h, aunque no abren otra sesión.
+
+> ⚠️ **No se ha verificado contra un Firebase real todavía**: solo con pruebas con dobles y con el emulador de Firebase Auth.
 
 ### Cómo funciona
 

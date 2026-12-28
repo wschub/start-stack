@@ -20,3 +20,18 @@ export function toAuthError(error: unknown): unknown {
   }
   return error;
 }
+
+const SESSION_CODES: Partial<Record<IdentityErrorReason, string>> = {
+  "token-expired": "SESSION_EXPIRED",
+};
+
+/** Lo mismo para la cookie de sesión: el proveedor la rechaza (401) o algo falló y no se sabe (se deja pasar). */
+export function toSessionError(error: unknown): unknown {
+  if (error instanceof IdentityProviderError) {
+    return new AppError("unauthenticated", {
+      code: SESSION_CODES[error.reason] ?? "INVALID_SESSION",
+      cause: error,
+    });
+  }
+  return error;
+}

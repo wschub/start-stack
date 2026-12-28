@@ -31,7 +31,11 @@ import { ListRoles } from "./use-cases/auth/list-roles.use-case.ts";
 import { UpdateRole } from "./use-cases/auth/update-role.use-case.ts";
 import { ProtectSuperAdmins } from "./use-cases/auth/protect-super-admins.use-case.ts";
 import { PrismaRoleRepository } from "./frameworks/database/prisma-role.repository.ts";
-import { requireAuth } from "./frameworks/express/middlewares/require-auth.ts";
+import { requireAuth, type SessionAuth } from "./frameworks/express/middlewares/require-auth.ts";
+import { createSessionRouter } from "./frameworks/express/routes/session.routes.ts";
+import { CreateSession } from "./use-cases/auth/create-session.use-case.ts";
+import { EndAllSessions } from "./use-cases/auth/end-all-sessions.use-case.ts";
+import { IdentifySession } from "./use-cases/auth/identify-session.use-case.ts";
 import { createPermissionGuard } from "./frameworks/express/middlewares/require-permission.ts";
 import { createRolesRouter } from "./frameworks/express/routes/roles.routes.ts";
 import { USERS_PERMISSIONS } from "./use-cases/users/permissions.ts";
@@ -135,8 +139,17 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
   const logSyncFailure = (error: unknown, userPublicId: string) =>
     logger.error({ err: error, userPublicId }, "could not sync the identity provider");
   const claims = new SyncRoleClaims({ users, roles, identity, onError: logSyncFailure });
+  // Con SESSION_COOKIE_ENABLED, además del Bearer se admite una cookie de sesión de Firebase.
+  const session: SessionAuth | undefined = env.SESSION_COOKIE_ENABLED
+    ? {
+        identifySession: new IdentifySession({ sessions: identity, users }),
+        cookie: { secure: env.NODE_ENV === "production" },
+        allowedOrigins: env.CORS_ORIGINS,
+      }
+    : undefined;
   const authenticate = requireAuth({
     identifyUser: new IdentifyUser({ accessTokens: identity, users }),
+    session,
   });
   const authorize = createPermissionGuard({
     checkPermission: new CheckPermission({ registry: permissions, getUserAccess }),
@@ -155,6 +168,22 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     verifyIdentity: new VerifyIdentity({ accessTokens: identity }),
     registrationPolicy,
   });
+
+  const sessionRouters = session
+    ? [
+        createSessionRouter({
+          authenticate,
+          cookie: session.cookie,
+          allowedOrigins: session.allowedOrigins,
+          createSession: new CreateSession({
+            sessions: identity,
+            users,
+            ttlSeconds: env.SESSION_COOKIE_TTL_SECONDS,
+          }),
+          endAllSessions: new EndAllSessions({ identity, users }),
+        }),
+      ]
+    : [];
 
   const rolesRouter = createRolesRouter({
     authenticate,
@@ -202,6 +231,7 @@ export function composeApp(env: Env, overrides: CompositionOverrides = {}) {
     readinessProbes: [new PrismaReadinessProbe(prisma)],
     routers: [
       authRouter,
+      ...sessionRouters,
       rolesRouter,
       settingsRouter,
       // start-stack:read-routes

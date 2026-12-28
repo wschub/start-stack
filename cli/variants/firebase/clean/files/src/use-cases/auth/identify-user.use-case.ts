@@ -1,7 +1,7 @@
-import { AppError } from "../../entities/errors/app-error.ts";
 import type { UseCase } from "../use-case.ts";
 import type { UserRepository } from "../users/ports/user.repository.ts";
 import { type PublicUser, toPublicUser } from "../users/public-user.ts";
+import { findActiveUser } from "./active-user.ts";
 import type { AccessTokenVerifier } from "./ports/identity-provider.ts";
 import { VerifyIdentity } from "./verify-identity.use-case.ts";
 
@@ -21,9 +21,6 @@ export class IdentifyUser implements UseCase<string, PublicUser> {
 
   async execute(accessToken: string): Promise<PublicUser> {
     const identity = await this.verify.execute(accessToken);
-    const user = await this.users.findByFirebaseUid(identity.uid);
-    if (!user) throw new AppError("unauthenticated", { code: "USER_NOT_REGISTERED" });
-    if (!user.isActive()) throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
-    return toPublicUser(user);
+    return toPublicUser(await findActiveUser(this.users, identity.uid));
   }
 }
