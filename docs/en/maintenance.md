@@ -55,6 +55,14 @@ exists and when to drop it.
 - **`@grpc/grpc-js` override:** the `firebase` package brings Firestore, which pins `~1.9.0`, with security advisories.
   Neither frontend uses Firestore; `next-mockup` has the same override. Remove it once `@firebase/firestore` asks for `>= 1.14`.
 
+## The `next-mockup` CSP and updates
+
+- **What it is:** some styles from Radix, sonner and Next.js are allowed by their hash (`next-mockup/src/server/csp.ts`). A
+  Dependabot update can change them.
+- **Who warns:** the tests of the built web app and the e2e with Chrome. They say which hash is missing or no longer needed.
+- **What to do:** look first at which style changed, and then
+  [recalculate it](../../next-mockup/README.en.md#recalculating-the-csp-hashes). Never add `unsafe-inline`.
+
 ## Dependabot ignores `typescript` major versions
 
 - **What it fixes:** `typescript-eslint` (8.74.0, the latest as of 2 December 2026) requires `typescript` `>=4.8.4 <6.1.0`.

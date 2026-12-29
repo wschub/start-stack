@@ -1,7 +1,7 @@
 # create-start-stack
 
 `npm create start-stack` is the short form of [`start-stack`](https://www.npmjs.com/package/start-stack): it scaffolds a
-production-ready Node.js + TypeScript backend (Express, Prisma, PostgreSQL), and optionally a React + Vite frontend. You
+production-ready Node.js + TypeScript backend (Express, Prisma, PostgreSQL), and optionally a React + Vite or Next.js frontend. You
 pick an architecture, answer a few questions and get a tested project with authentication, roles and permissions, Docker,
 CI and a passing test suite.
 
@@ -21,7 +21,7 @@ npm create start-stack my-api -- -y --architecture clean --frontend react-vite
 | ------------------------------------------------- | ---------------------------------------------- |
 | `--architecture`                                  | `hexagonal` (default), `ddd`, `clean`, `mvc`   |
 | `--auth`                                          | `jwt` (default), `firebase`                    |
-| `--frontend`                                      | `none` (default), `react-vite`                 |
+| `--frontend`                                      | `none` (default), `react-vite`, `next` (only with `--auth firebase`) |
 | `--pattern`                                       | `outbox`, `cqrs` (repeatable)                  |
 | `--no-docker --no-git --no-install --no-database` | leave that part out                            |
 | `-y`, `--yes` / `--dry-run`                       | no questions / only list what would be created |

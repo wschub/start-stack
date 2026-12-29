@@ -6,6 +6,11 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 
 ### Added
 
+- **Next.js web app** (`--auth firebase --frontend next`), with the four architectures: sign-in, registration, password recovery,
+  profile, users, roles and settings. The browser only talks to the Next.js server, the session is a cookie that JavaScript
+  cannot read, and every page has a strict content security policy. Tested in Chrome with the Firebase emulator; not yet
+  against a real Firebase, nor deployed. Set `CLIENT_IP_HOPS` before you deploy it
+  ([guide](docs/en/usage-guide.md#frontend-nextjs)). With JWT it does not exist yet.
 - With Firebase, the API can also accept a **session cookie**, next to the Bearer token, for a frontend with its own server.
   It is off by default (`SESSION_COOKIE_ENABLED`) and nothing changes for the React frontend. New routes when it is on:
   `POST /auth/session`, `/auth/logout` and `/auth/logout-all`. The cookie is `HttpOnly`, lasts 5 days
@@ -14,7 +19,7 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
   each request (about 150 ms from a local network). Tested once against a real Firebase, with the hexagonal architecture
   only ([what was tested and what was not](docs/en/usage-guide.md#session-cookie)).
 - The API can learn each person's real IP through a frontend that has its own server, with a shared secret (`PROXY_SECRET`,
-  empty by default). Without the right secret the forwarded IP is ignored. It prepares the Next.js frontend and changes nothing
+  empty by default). Without the right secret the forwarded IP is ignored. The Next.js frontend uses it, and nothing changes
   for existing setups ([details](docs/en/usage-guide.md#proxy_secret)).
 - With a frontend, `doctor` warns when `VITE_API_URL` points to a port that is not the API's, or when `CORS_ORIGINS` does
   not allow the web app's origin. It compares the project's `.env` files and does not fail.
@@ -22,7 +27,7 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 ### Changed
 
 - The wizard's "Frontend" step names the authentication you chose: `React + Vite (JWT)` or `React + Vite (Firebase)`.
-  Options that do not exist yet, such as `Next.js (Firebase) — coming soon`, are shown but the cursor skips them.
+  Options that do not exist yet, such as `Next.js (JWT) — coming soon`, are shown but the cursor skips them.
 - `create` shows a summary (architecture, authentication, frontend and patterns) before writing anything. Without `-y` it
   then asks `Generate this project?`, also when every option was given as a flag; with `-y` it does not ask.
 

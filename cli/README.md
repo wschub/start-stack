@@ -1,6 +1,6 @@
 # start-stack
 
-Scaffold a production-ready Node.js + TypeScript backend (and, optionally, a React frontend): pick an
+Scaffold a production-ready Node.js + TypeScript backend (and, optionally, a React or Next.js frontend): pick an
 architecture, answer a few questions and get a tested project with the database running and your super
 administrator created.
 
@@ -28,6 +28,8 @@ npx start-stack create shop -y --architecture clean --frontend react-vite
 cd shop/backend && npm run dev             # API on :3000
 cd shop/frontend && npm run dev            # web app on :5173
 ```
+
+With Next.js, use `--auth firebase --frontend next`; the web app is on :3001.
 
 Sign in with the super administrator the wizard created (with `-y` set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the
 environment, or run `npm run admin:create` in the backend). Full walkthrough:
@@ -74,7 +76,7 @@ start-stack create <name> [options]
 
   --architecture <hexagonal|ddd|clean|mvc>   (default: hexagonal)
   --auth <jwt|firebase>                      (default: jwt)
-  --frontend <none|react-vite>               (default: none), for the --auth you choose
+  --frontend <none|react-vite|next>          (default: none), for the --auth you choose; next requires firebase
   --pattern <outbox|cqrs>                    repeatable; cqrs requires outbox, not available with mvc
   --type, --language, --package-manager      other choices; only the default is supported for now
   --no-docker       leave out the Dockerfile and the API container
@@ -133,6 +135,20 @@ npm run verify            # lint, format, types, tests and build
   missing or they do not match.
 
 Frontend details: [front-mockup README](https://github.com/wschub/start-stack/blob/main/front-mockup/README.en.md).
+
+`--frontend next` generates the same monorepo with a **Next.js 16** app on `http://localhost:3001`. For now it requires
+`--auth firebase`. It has the same screens, but the browser only talks to the Next.js server, which calls the API:
+
+- **Session:** an `HttpOnly` cookie. The API asks Firebase about it on every request, which costs time
+  ([figures](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#session-cookie)).
+- **Variables** (`frontend/.env`, read at startup): `API_URL`, `APP_ORIGIN`, `FIREBASE_WEB_*`, `CLIENT_IP_HOPS` and
+  `PROXY_SECRET`, which the CLI generates in `backend/.env` and `frontend/.env.local`.
+- **Before deploying,** set `CLIENT_IP_HOPS` to the exact number of proxies in front of the web app. With `0`, everyone shares the
+  same attempt limits.
+- **Not tested yet** against a real Firebase, nor deployed: only in Chrome with the Firebase emulator.
+
+More: [usage guide](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#frontend-nextjs) and
+[next-mockup README](https://github.com/wschub/start-stack/blob/main/next-mockup/README.en.md).
 
 ## Application settings
 
@@ -260,7 +276,8 @@ created**: it changes the template, so there is no `add auth`. `-y` keeps `jwt`.
 
 `start-stack doctor` warns while the variables are still empty in `.env`.
 
-With `--frontend react-vite`, also fill in `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` and
+With `--frontend next`, also fill in `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_AUTH_DOMAIN` and `FIREBASE_WEB_PROJECT_ID` in
+`frontend/.env`. With `--frontend react-vite`, fill in `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` and
 `VITE_FIREBASE_PROJECT_ID` in `frontend/.env` (_Project settings → Your apps_, web app of the same project). What each screen
 does and the console settings to review:
 [usage guide](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#the-frontend-with-firebase).
