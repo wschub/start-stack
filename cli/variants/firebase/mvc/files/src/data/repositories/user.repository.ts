@@ -28,7 +28,10 @@ export interface UserRepository {
   findByEmail(email: string): Promise<User | null>;
   findByFirebaseUid(firebaseUid: string): Promise<User | null>;
   findByPublicId(publicId: string): Promise<User | null>;
-  /** Guarda los cambios de un usuario existente. Lanza AppError not_found USER_NOT_FOUND si no existe. */
+  /**
+   * Guarda los cambios de un usuario existente. Lanza AppError not_found USER_NOT_FOUND si no existe, y conflict
+   * LAST_SUPER_ADMIN si al desactivarlo no quedaría ningún superadministrador activo.
+   */
   update(user: User): Promise<void>;
   /** Página de usuarios según la consulta; el orden de empate es estable. */
   list(query: UserListQuery): Promise<UserPage>;

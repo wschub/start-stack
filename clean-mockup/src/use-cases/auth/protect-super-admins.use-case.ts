@@ -4,7 +4,7 @@ import type { GetUserAccess } from "./get-user-access.use-case.ts";
 
 /**
  * Solo un superadministrador puede activar o desactivar a otro. Como además nadie puede
- * desactivarse a sí mismo, siempre queda al menos un superadministrador activo.
+ * desactivarse a sí mismo, nadie deja fuera al último. Si dos se desactivan a la vez, lo impide `users.update`.
  */
 export class ProtectSuperAdmins implements UserStatusGuard {
   private readonly getUserAccess: GetUserAccess;

@@ -43,7 +43,7 @@ export class ChangeUserStatus {
     if (input.status === "INACTIVE" && input.actorPublicId === user.publicId) {
       throw new AppError("conflict", { code: "CANNOT_DEACTIVATE_SELF" });
     }
-    // Junto con la regla anterior, garantiza que siempre queda al menos un superadministrador activo.
+    // Junto con la regla anterior, impide dejar fuera al último; si dos se desactivan a la vez, lo impide `users.update`.
     await this.assertCanChangeStatus(input.actorPublicId, user.publicId);
 
     const updated = input.status === "ACTIVE" ? user.activate(this.now) : user.deactivate(this.now);

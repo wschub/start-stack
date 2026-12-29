@@ -131,9 +131,13 @@ describe("PrismaRoleRepository (Postgres real)", () => {
       "Soporte",
     ]);
 
+    // El rol de sistema no se le quita a la última persona que lo tiene: antes pasa a Luis.
+    await roles.setUserRoles(luis.publicId, [system.publicId]);
     await roles.setUserRoles(ana.publicId, [ventas.publicId, MISSING, "no-es-uuid"]);
     expect((await roles.findByUser(ana.publicId)).map((role) => role.name)).toEqual(["Ventas"]);
-    expect(await roles.findByUser(luis.publicId)).toEqual([]);
+    expect((await roles.findByUser(luis.publicId)).map((role) => role.name)).toEqual([
+      "SUPER_ADMIN",
+    ]);
 
     await roles.setUserRoles(ana.publicId, []);
     expect(await roles.findByUser(ana.publicId)).toEqual([]);
@@ -156,17 +160,6 @@ describe("PrismaRoleRepository (Postgres real)", () => {
     expect(await roles.findByUser(ana.publicId)).toEqual([]);
     expect(await db.prisma.rolePermission.count()).toBe(0);
     expect(await users.findByPublicId(ana.publicId)).not.toBeNull();
-  });
-
-  it("countActiveUsersWithRole cuenta solo a los usuarios activos", async () => {
-    const system = await superAdmin();
-    await roles.setUserRoles(ana.publicId, [system.publicId]);
-    await roles.setUserRoles(luis.publicId, [system.publicId]);
-    expect(await roles.countActiveUsersWithRole(system.publicId)).toBe(2);
-
-    await users.update(luis.deactivate());
-
-    expect(await roles.countActiveUsersWithRole(system.publicId)).toBe(1);
   });
 
   it("countUsers cuenta a todos los usuarios del rol (activos o no) y da 0 al que no tiene", async () => {

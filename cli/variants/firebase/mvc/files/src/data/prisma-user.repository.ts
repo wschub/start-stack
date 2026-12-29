@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "../generated/prisma/client.ts";
+import { assertNotLastActiveSuperAdmin, lockUser } from "../lib/database/super-admin-lock.ts";
 import { AppError } from "../lib/errors/app-error.ts";
 import { DEFAULT_LOCALE, type Locale, SUPPORTED_LOCALES } from "../lib/i18n/locale.ts";
 import { User, type UserStatus } from "./models/user.entity.ts";
@@ -119,7 +120,13 @@ export class PrismaUserRepository implements UserRepository {
       updatedAt: props.updatedAt,
     };
     try {
-      await this.prisma.user.update({ where: { publicId: props.publicId }, data });
+      await this.prisma.$transaction(async (tx) => {
+        if (props.status !== "ACTIVE") {
+          const current = await lockUser(tx, props.publicId);
+          if (current) await assertNotLastActiveSuperAdmin(tx, current);
+        }
+        await tx.user.update({ where: { publicId: props.publicId }, data });
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
         throw new AppError("not_found", { code: "USER_NOT_FOUND", cause: error });

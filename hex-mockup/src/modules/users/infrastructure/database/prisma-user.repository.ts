@@ -1,5 +1,9 @@
 // start-stack:imports
 import { Prisma, type PrismaClient } from "../../../../generated/prisma/client.ts";
+import {
+  assertNotLastActiveSuperAdmin,
+  lockUser,
+} from "../../../../shared/database/super-admin-lock.ts";
 import { AppError } from "../../../../shared/errors/app-error.ts";
 import { DEFAULT_LOCALE, type Locale, SUPPORTED_LOCALES } from "../../../../shared/i18n/locale.ts";
 import { User, type UserStatus } from "../../domain/entities/user.entity.ts";
@@ -121,6 +125,10 @@ export class PrismaUserRepository implements UserRepository {
     };
     try {
       await this.prisma.$transaction(async (tx) => {
+        if (props.status !== "ACTIVE") {
+          const current = await lockUser(tx, props.publicId);
+          if (current) await assertNotLastActiveSuperAdmin(tx, current);
+        }
         await tx.user.update({ where: { publicId: props.publicId }, data });
         // start-stack:events-update
       });

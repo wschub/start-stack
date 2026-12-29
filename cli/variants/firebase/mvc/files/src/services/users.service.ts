@@ -62,7 +62,7 @@ export function createUsersService(deps: UsersServiceDeps) {
 
     /**
      * Cambia el estado de una cuenta. Nadie se desactiva a sí mismo, y solo un superadministrador
-     * puede activar o desactivar a otro superadministrador: siempre queda uno activo.
+     * puede activar o desactivar a otro superadministrador. Si dos se desactivan a la vez, `users.update` impide que no quede ninguno.
      */
     async changeStatus(input: {
       actorPublicId: string;
