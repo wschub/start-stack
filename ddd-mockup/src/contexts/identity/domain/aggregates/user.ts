@@ -13,6 +13,7 @@ import { CountryCode } from "../value-objects/country-code.ts";
 import { Email } from "../value-objects/email.ts";
 import { PersonName } from "../value-objects/person-name.ts";
 import { PhoneNumber } from "../value-objects/phone-number.ts";
+import { changedProps } from "../../../../shared/domain/changed-props.ts";
 
 export type UserStatus = "ACTIVE" | "INACTIVE";
 
@@ -95,9 +96,13 @@ function parseLocale(value: string | undefined): Locale {
 export class User extends AggregateRoot {
   private readonly state: Readonly<UserState>;
 
-  private constructor(state: UserState, events: readonly DomainEvent[] = []) {
+  /** Cómo estaba al leerlo o crearlo: con esto se sabe qué ha cambiado. */
+  readonly #original: UserProps;
+
+  private constructor(state: UserState, events: readonly DomainEvent[] = [], original?: UserProps) {
     super(events);
     this.state = Object.freeze({ ...state });
+    this.#original = original ?? this.toProps();
     Object.freeze(this);
   }
 
@@ -262,7 +267,7 @@ export class User extends AggregateRoot {
       lastName: state.lastName.value,
       status: state.status,
     };
-    return new User(state, [...this.events, updated]);
+    return new User(state, [...this.events, updated], this.#original);
   }
 
   /**
@@ -286,7 +291,13 @@ export class User extends AggregateRoot {
         updatedAt: at,
       },
       [...this.events, changed],
+      this.#original,
     );
+  }
+
+  /** Lo que ha cambiado desde que se leyó. El repositorio guarda solo esto. */
+  changes(): Partial<UserProps> {
+    return changedProps(this.#original, this.toProps());
   }
 
   toProps(): UserProps {
@@ -317,6 +328,10 @@ export class User extends AggregateRoot {
       lastName: this.lastName,
       status,
     };
-    return new User({ ...this.state, status, updatedAt: at }, [...this.events, changed]);
+    return new User(
+      { ...this.state, status, updatedAt: at },
+      [...this.events, changed],
+      this.#original,
+    );
   }
 }

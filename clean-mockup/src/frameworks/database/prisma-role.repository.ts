@@ -68,20 +68,23 @@ export class PrismaRoleRepository implements RoleRepository {
     }
   }
 
-  /** Los datos del rol y su lista de permisos se sustituyen en una sola transacción. */
+  /** Guarda solo lo que cambia; si cambian los permisos, la lista se sustituye en la misma transacción. */
   async update(role: Role): Promise<void> {
+    const { permissions, ...data } = role.changes();
     try {
       await this.prisma.role.update({
         where: { publicId: role.publicId },
         data: {
-          name: role.name,
-          nameKey: roleNameKey(role.name),
-          description: role.description,
-          updatedAt: role.updatedAt,
-          permissions: {
-            deleteMany: {},
-            create: role.permissions.map((permission) => ({ permission })),
-          },
+          ...data,
+          ...(data.name === undefined ? {} : { nameKey: roleNameKey(data.name) }),
+          ...(permissions === undefined
+            ? {}
+            : {
+                permissions: {
+                  deleteMany: {},
+                  create: permissions.map((permission) => ({ permission })),
+                },
+              }),
         },
       });
     } catch (error) {

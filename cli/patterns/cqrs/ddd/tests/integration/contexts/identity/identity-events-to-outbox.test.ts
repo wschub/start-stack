@@ -60,6 +60,23 @@ describe("eventos de identity en el outbox (Postgres real)", () => {
     });
   });
 
+  it("editar el perfil con una lectura anterior a la desactivación anota el estado guardado, no el leído", async () => {
+    const ana = makeUser({ firstName: "Ana" });
+    await users.add(ana);
+    const [first, second] = [
+      await users.findByPublicId(ana.publicId),
+      await users.findByPublicId(ana.publicId),
+    ];
+
+    await users.update(first!.deactivate());
+    await users.update(second!.updateProfile({ firstName: "Eva" }));
+
+    const [row] = await db.prisma.outboxMessage.findMany({
+      where: { topic: "user.profile_updated" },
+    });
+    expect(row?.payload).toMatchObject({ firstName: "Eva", status: "INACTIVE" });
+  });
+
   it("si la escritura del usuario falla, no queda ningún evento en el outbox", async () => {
     const ana = makeUser({ firstName: "Ana" });
     await users.add(ana);

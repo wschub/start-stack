@@ -1,5 +1,6 @@
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PrismaUserRepository } from "../../../src/modules/users/infrastructure/database/prisma-user.repository.ts";
 import { composeTestApp, superAdminAuth, userRow } from "../../helpers/identity.ts";
 import { startTestDatabase, type TestDatabase } from "../../helpers/postgres.ts";
 
@@ -62,5 +63,26 @@ describe("PATCH /users/:id → outbox → user_summaries (Postgres real)", () =>
       }),
     ]);
     expect(list.body.meta.total).toBe(1);
+  });
+
+  it("editar el perfil con una lectura anterior a la desactivación anota el estado guardado, no el leído", async () => {
+    const publicId = "22222222-2222-4222-8222-222222222222";
+    await db.prisma.user.create({
+      data: {
+        publicId,
+        ...userRow({ email: "eva@example.com", firstName: "Eva", lastName: "Sol" }),
+      },
+    });
+    const users = new PrismaUserRepository(db.prisma);
+    const [first, second] = [
+      await users.findByPublicId(publicId),
+      await users.findByPublicId(publicId),
+    ];
+
+    await users.update(first!.deactivate());
+    await users.update(second!.updateProfile({ firstName: "Evita" }));
+
+    const last = await db.prisma.outboxMessage.findFirst({ orderBy: { id: "desc" } });
+    expect(last?.payload).toMatchObject({ publicId, firstName: "Evita", status: "INACTIVE" });
   });
 });
