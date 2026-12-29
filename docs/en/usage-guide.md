@@ -559,7 +559,11 @@ With Firebase, also:
 - There are no cookies: the front end and the API can be on different sites, including the platforms' own domains. Adding
   the front end's origin to `CORS_ORIGINS` is enough. In option A, `proxy_cookie_path` is not needed.
 - Add the front end's domain under _Authentication → Settings → Authorized domains_.
-- Restrict the API key to your domains (Google Cloud → _APIs & Services → Credentials_). It is advisable to include
+- Restrict the API key to your domains (Google Cloud → _APIs & Services → Credentials_), **once you have finished testing without
+  the restriction**: that way, if something fails, you know why. Use the whole domain (`app.example.com/*`), not one page: the web
+  app only sends its origin in `Referer` (`strict-origin`), never the path. According to
+  [Google's help](https://support.google.com/cloud/answer/6158862), restrictions to a specific page do not work with the origin
+  alone. That domain restrictions do work follows from that: **we have not checked it with a real restricted key**. It is advisable to include
   the one in `VITE_FIREBASE_AUTH_DOMAIN`, which hosts the Firebase pages that the email links open; we have not
   checked this with a restricted key: try password recovery after restricting it.
 

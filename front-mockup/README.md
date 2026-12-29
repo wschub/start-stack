@@ -150,7 +150,8 @@ deshabilitadas redirigen a `/login`. **Si la configuración no se puede leer, la
   permisos**: el panel les dice «tu cuenta aún no tiene permisos» hasta que un administrador les asigne un rol.
 - **Recuperar** (`/forgot-password`): correo y método (enlace o código de 6 dígitos). La respuesta es siempre la misma
   exista o no la cuenta. **Reset** (`/reset-password?token=…`): el token se lee una vez y se quita de la URL con
-  `history.replaceState`; `index.html` lleva `<meta name="referrer" content="no-referrer">`. Un reset correcto revoca todas
+  `history.replaceState`; `index.html` lleva `<meta name="referrer" content="strict-origin">`, que
+  solo envía el origen. Un reset correcto revoca todas
   las sesiones: lleva al login.
 - **Token de reset en local:** el backend no envía correos. Con `PASSWORD_RESET_LOG_LINK=true` (así viene en el `.env`
   generado; solo vale en local) el notificador por defecto escribe el enlace o el código en el **log del backend**: copia

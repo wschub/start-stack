@@ -28,6 +28,16 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 
 ### Fixed
 
+- **React with Firebase and an API key restricted to your domain:** the browser renewed the ID token without saying which site it
+  came from, and Google rejects that when the key is restricted. Signing in worked, but the session could stop working about an
+  hour later. The web app now sends its origin (`strict-origin`), and never the path, which can carry a password recovery token.
+  Next.js does not renew tokens in the browser and was not affected; it uses the same policy as a precaution. Checked in Chrome
+  with the Firebase SDK, not with a real restricted key.
+
+  **Projects already generated do not get this when you update the CLI.** In `frontend/index.html`, change
+  `<meta name="referrer" content="no-referrer" />` to `<meta name="referrer" content="strict-origin" />` and build again. With JWT, or
+  with an unrestricted key, there is nothing to do.
+
 - In projects generated with **Firebase**, in the four architectures, the API mixed up a token that is not valid with a failure
   on Google's side. Only the first one is a `401` now, for the Bearer token and for the session cookie:
 
