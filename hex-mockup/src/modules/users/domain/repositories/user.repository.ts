@@ -27,8 +27,10 @@ export interface UserRepository {
   /**
    * Guarda los cambios de un usuario existente. Lanza AppError not_found USER_NOT_FOUND si no existe, y conflict
    * LAST_SUPER_ADMIN si al desactivarlo no quedaría ningún superadministrador activo.
+   * Con `expectedPasswordHash` guarda solo si la contraseña sigue siendo esa; si ha cambiado, lanza AppError
+   * unauthenticated PASSWORD_CHANGED.
    */
-  update(user: User): Promise<void>;
+  update(user: User, expectedPasswordHash?: string): Promise<void>;
   /** Página de usuarios según la consulta; el orden de empate es estable. */
   list(query: UserListQuery): Promise<UserPage>;
 }

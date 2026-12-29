@@ -2,6 +2,7 @@ import { AppError } from "../../../../shared/errors/app-error.ts";
 import type { UserRepository } from "../../domain/repositories/user.repository.ts";
 import { assertPasswordPolicy } from "../../domain/services/password-policy.ts";
 import type { PasswordHasher } from "../ports/password-hasher.ts";
+import type { User } from "../../domain/aggregates/user.ts";
 
 export interface ChangePasswordInput {
   userPublicId: string;
@@ -37,7 +38,7 @@ export class ChangePassword {
     this.now = deps.now ?? (() => new Date());
   }
 
-  async execute(input: ChangePasswordInput): Promise<void> {
+  async execute(input: ChangePasswordInput): Promise<User> {
     const user = await this.users.findByPublicId(input.userPublicId);
     if (!user) throw new AppError("unauthenticated", { code: "INVALID_TOKEN" });
 
@@ -51,8 +52,9 @@ export class ChangePassword {
     }
 
     const now = this.now();
-    await this.users.update(
-      user.changePassword(await this.hasher.hash(input.newPassword), () => now),
-    );
+    const changed = user.changePassword(await this.hasher.hash(input.newPassword), () => now);
+    // Si otra persona la ha cambiado desde que se comprobó, este cambio no vale.
+    await this.users.update(changed, user.passwordHash);
+    return changed;
   }
 }

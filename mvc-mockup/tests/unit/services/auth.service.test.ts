@@ -116,7 +116,7 @@ describe("sesiones: refresco y reutilización", () => {
   it("rota el refresh token: el anterior ya no sirve", async () => {
     const { auth, ana } = setup();
     const user = await ana();
-    const first = await auth.issueSession(user.publicId);
+    const first = await auth.issueSession(user);
     const second = await auth.refreshSession(first.refreshToken);
     expect(second.refreshToken).not.toBe(first.refreshToken);
     await expect(auth.refreshSession(second.refreshToken)).resolves.toBeDefined();
@@ -125,7 +125,7 @@ describe("sesiones: refresco y reutilización", () => {
   it("reutilizar un token ya usado revoca toda la familia", async () => {
     const { auth, ana } = setup();
     const user = await ana();
-    const first = await auth.issueSession(user.publicId);
+    const first = await auth.issueSession(user);
     const second = await auth.refreshSession(first.refreshToken);
     await expect(auth.refreshSession(first.refreshToken)).rejects.toMatchObject({
       code: "REFRESH_TOKEN_REUSED",
@@ -139,7 +139,7 @@ describe("sesiones: refresco y reutilización", () => {
     let at = new Date("2026-11-29T10:00:00Z");
     const { auth, ana } = setup(() => at);
     const user = await ana();
-    const session = await auth.issueSession(user.publicId);
+    const session = await auth.issueSession(user);
     at = new Date(at.getTime() + 3601 * 1000);
     await expect(auth.refreshSession(session.refreshToken)).rejects.toMatchObject({
       code: "INVALID_REFRESH_TOKEN",
@@ -149,7 +149,7 @@ describe("sesiones: refresco y reutilización", () => {
   it("cerrar sesión es idempotente y revoca la sesión", async () => {
     const { auth, ana } = setup();
     const user = await ana();
-    const session = await auth.issueSession(user.publicId);
+    const session = await auth.issueSession(user);
     await auth.revokeSession(session.refreshToken);
     await auth.revokeSession(session.refreshToken);
     await auth.revokeSession("no-existe");
@@ -162,7 +162,7 @@ describe("sesiones: refresco y reutilización", () => {
     let at = new Date("2026-11-29T10:00:00Z");
     const { auth, ana, tokens } = setup(() => at);
     const user = await ana();
-    await auth.issueSession(user.publicId);
+    await auth.issueSession(user);
     at = new Date(at.getTime() + 3600 * 1000 + 61 * 1000);
     expect(await auth.purgeExpiredRefreshTokens()).toBe(1);
     expect(tokens.size).toBe(0);

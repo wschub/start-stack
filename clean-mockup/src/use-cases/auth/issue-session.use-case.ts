@@ -3,6 +3,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { hashRefreshToken } from "../../entities/rules/refresh-token-hash.ts";
 import type { RefreshTokenRepository } from "./ports/refresh-token.repository.ts";
 import type { AccessTokenService } from "./ports/access-token-service.ts";
+import { AppError } from "../../entities/errors/app-error.ts";
+import type { RefreshToken } from "../../entities/refresh-token.ts";
+
+/** Quién ha demostrado su contraseña y cuál era (su hash). Va de un caso de uso a otro, nunca en una respuesta. */
+export interface VerifiedPassword {
+  publicId: string;
+  passwordHash: string;
+}
 
 export interface SessionTokens {
   accessToken: string;
@@ -19,7 +27,7 @@ export interface IssueSessionDeps {
   generateToken?: () => string;
 }
 
-export class IssueSession implements UseCase<string, SessionTokens> {
+export class IssueSession implements UseCase<VerifiedPassword, SessionTokens> {
   private readonly tokens: RefreshTokenRepository;
   private readonly accessTokens: AccessTokenService;
   private readonly refreshTtlSeconds: number;
@@ -34,27 +42,47 @@ export class IssueSession implements UseCase<string, SessionTokens> {
     this.generateToken = deps.generateToken ?? (() => randomBytes(32).toString("base64url"));
   }
 
-  async execute(userPublicId: string, familyId: string = randomUUID()): Promise<SessionTokens> {
-    const now = this.now();
-    const refreshToken = this.generateToken();
-    const expiresAt = new Date(now.getTime() + this.refreshTtlSeconds * 1000);
+  /**
+   * Abre una sesión para quien acaba de demostrar su contraseña. `passwordHash` es la que se comprobó: si ha cambiado
+   * mientras tanto, la sesión no se abre.
+   */
+  async execute(user: VerifiedPassword): Promise<SessionTokens> {
+    const { refreshToken, token } = this.newToken(user.publicId, randomUUID());
+    if (!(await this.tokens.open(token, user.passwordHash))) {
+      throw new AppError("unauthenticated", { code: "INVALID_CREDENTIALS" });
+    }
+    return this.withAccessToken(refreshToken, token);
+  }
 
-    await this.tokens.add({
+  /** Cambia un token por el siguiente de su familia. Devuelve null si ya se había usado o la sesión se cerró. */
+  async renew(current: RefreshToken): Promise<SessionTokens | null> {
+    const { refreshToken, token } = this.newToken(current.userPublicId, current.familyId);
+    const renewed = await this.tokens.rotate(current.tokenHash, token, token.createdAt);
+    return renewed ? this.withAccessToken(refreshToken, token) : null;
+  }
+
+  private newToken(userPublicId: string, familyId: string) {
+    const createdAt = this.now();
+    const refreshToken = this.generateToken();
+    const token: RefreshToken = {
       tokenHash: hashRefreshToken(refreshToken),
       familyId,
       userPublicId,
-      expiresAt,
+      expiresAt: new Date(createdAt.getTime() + this.refreshTtlSeconds * 1000),
       usedAt: null,
       revokedAt: null,
-      createdAt: now,
-    });
-    const access = await this.accessTokens.issue(userPublicId);
+      createdAt,
+    };
+    return { refreshToken, token };
+  }
 
+  private async withAccessToken(refreshToken: string, token: RefreshToken): Promise<SessionTokens> {
+    const access = await this.accessTokens.issue(token.userPublicId);
     return {
       accessToken: access.token,
       accessTokenExpiresIn: access.expiresInSeconds,
       refreshToken,
-      refreshTokenExpiresAt: expiresAt,
+      refreshTokenExpiresAt: token.expiresAt,
     };
   }
 }

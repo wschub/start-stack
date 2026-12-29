@@ -4,6 +4,7 @@ import type { UseCase } from "../use-case.ts";
 import type { UserRepository } from "../users/ports/user.repository.ts";
 import type { PasswordHasher } from "./ports/password-hasher.ts";
 import type { RefreshTokenRepository } from "./ports/refresh-token.repository.ts";
+import type { VerifiedPassword } from "./issue-session.use-case.ts";
 
 export interface ChangePasswordInput {
   userPublicId: string;
@@ -28,7 +29,7 @@ function fieldError(field: string, code: string): AppError {
  * cumple la política y es distinta. Se cierran todas las sesiones (los refresh tokens); quien llama emite
  * después una sesión nueva para este dispositivo. Quita la marca «debe cambiar la contraseña».
  */
-export class ChangePassword implements UseCase<ChangePasswordInput, void> {
+export class ChangePassword implements UseCase<ChangePasswordInput, VerifiedPassword> {
   private readonly users: UserRepository;
   private readonly refreshTokens: RefreshTokenRepository;
   private readonly hasher: PasswordHasher;
@@ -41,7 +42,7 @@ export class ChangePassword implements UseCase<ChangePasswordInput, void> {
     this.now = deps.now ?? (() => new Date());
   }
 
-  async execute(input: ChangePasswordInput): Promise<void> {
+  async execute(input: ChangePasswordInput): Promise<VerifiedPassword> {
     const user = await this.users.findByPublicId(input.userPublicId);
     if (!user) throw new AppError("unauthenticated", { code: "INVALID_TOKEN" });
 
@@ -55,9 +56,10 @@ export class ChangePassword implements UseCase<ChangePasswordInput, void> {
     }
 
     const now = this.now();
-    await this.users.update(
-      user.changePassword(await this.hasher.hash(input.newPassword), () => now),
-    );
+    const changed = user.changePassword(await this.hasher.hash(input.newPassword), () => now);
+    // Si otra persona la ha cambiado desde que se comprobó, este cambio no vale.
+    await this.users.update(changed, user.passwordHash);
     await this.refreshTokens.revokeAllForUser(user.publicId, now);
+    return { publicId: changed.publicId, passwordHash: changed.passwordHash };
   }
 }

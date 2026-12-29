@@ -17,18 +17,20 @@ export class InMemoryRefreshTokenRepository implements RefreshTokenRepository {
     return [...this.items.values()];
   }
 
-  async add(token: RefreshToken): Promise<void> {
+  async open(token: RefreshToken): Promise<boolean> {
     this.items.set(token.tokenHash, token);
+    return true;
   }
 
   async findByHash(tokenHash: string): Promise<RefreshToken | null> {
     return this.items.get(tokenHash) ?? null;
   }
 
-  async markUsed(tokenHash: string, at: Date): Promise<boolean> {
+  async rotate(tokenHash: string, next: RefreshToken, at: Date): Promise<boolean> {
     const token = this.items.get(tokenHash);
     if (!token || token.usedAt || token.revokedAt) return false;
     this.items.set(tokenHash, { ...token, usedAt: at });
+    this.items.set(next.tokenHash, next);
     return true;
   }
 

@@ -113,7 +113,7 @@ export class PrismaUserRepository implements UserRepository {
     };
   }
 
-  async update(user: User): Promise<void> {
+  async update(user: User, expectedPasswordHash?: string): Promise<void> {
     const data = user.changes();
     let events: readonly DomainEvent[] = [];
     try {
@@ -121,6 +121,14 @@ export class PrismaUserRepository implements UserRepository {
         if (data.status !== undefined && data.status !== "ACTIVE") {
           const current = await lockUser(tx, user.publicId);
           if (current) await assertNotLastActiveSuperAdmin(tx, current);
+        }
+        if (expectedPasswordHash !== undefined) {
+          await lockUser(tx, user.publicId);
+          const current = await tx.user.findFirst({
+            where: { publicId: user.publicId, passwordHash: expectedPasswordHash },
+            select: { id: true },
+          });
+          if (!current) throw new AppError("unauthenticated", { code: "PASSWORD_CHANGED" });
         }
         await tx.user.update({ where: { publicId: user.publicId }, data });
         events = user.pullEvents();

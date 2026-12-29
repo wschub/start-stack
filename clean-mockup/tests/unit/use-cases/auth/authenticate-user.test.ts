@@ -30,13 +30,16 @@ describe("AuthenticateUser", () => {
 
   it("devuelve al usuario cuando las credenciales son correctas", async () => {
     const seeded = await seed();
-    const user = await authenticate.execute({ email: "ana@example.com", password: PASSWORD });
+    const { user } = await authenticate.execute({ email: "ana@example.com", password: PASSWORD });
     expect(user.publicId).toBe(seeded.publicId);
   });
 
   it("normaliza el email al buscar", async () => {
     await seed();
-    const user = await authenticate.execute({ email: "  ANA@Example.com ", password: PASSWORD });
+    const { user } = await authenticate.execute({
+      email: "  ANA@Example.com ",
+      password: PASSWORD,
+    });
     expect(user.email).toBe("ana@example.com");
   });
 
@@ -76,7 +79,7 @@ describe("AuthenticateUser", () => {
 
   it("devuelve los datos públicos del usuario, nunca el hash de su contraseña", async () => {
     await seed();
-    const user = await authenticate.execute({ email: "ana@example.com", password: PASSWORD });
+    const { user } = await authenticate.execute({ email: "ana@example.com", password: PASSWORD });
 
     expect(user).not.toHaveProperty("passwordHash");
     expect(JSON.stringify(user)).not.toContain("hashed:");

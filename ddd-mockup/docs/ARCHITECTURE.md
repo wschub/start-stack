@@ -74,7 +74,7 @@ Decisiones de esta base:
 - **Los agregados se guardan como tipos primitivos.** `toProps()` devuelve el estado en `string`, `Date`…;
   los objetos de valor no salen del dominio.
 - **`RefreshToken` es una entidad, no un agregado.** La rotación del token depende de una actualización
-  atómica condicionada en la base de datos (`markUsed`), no de una regla que el objeto pueda proteger solo.
+  atómica condicionada en la base de datos (`rotate`), no de una regla que el objeto pueda proteger solo.
 
 ## Eventos de dominio
 

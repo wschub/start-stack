@@ -48,12 +48,11 @@ export class RefreshSession implements UseCase<string, SessionTokens> {
       throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
     }
 
-    const consumed = await this.tokens.markUsed(stored.tokenHash, now);
-    if (!consumed) {
+    const session = await this.issueSession.renew(stored);
+    if (!session) {
       await this.tokens.revokeFamily(stored.familyId, now);
       throw reusedToken();
     }
-
-    return this.issueSession.execute(user.publicId, stored.familyId);
+    return session;
   }
 }

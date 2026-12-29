@@ -117,6 +117,34 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
   token no longer fail by chance. They also searched the signature of the access token, which is random and spells `hash`
   about once in 20,000 times. They now search the rest of the response and the readable part of the token.
 
+### Security
+
+- In projects generated with **JWT**, in the four architectures, opening, renewing and closing sessions, and changing or resetting
+  the password, now happen one at a time for each person. Signing out and changing or resetting the password close every session
+  they should, whatever else happens at that moment. Projects with Firebase are not affected. We recommend copying it to projects
+  already generated.
+
+  **Projects already generated do not get this when you update the CLI.** Generate a new project with the same options and copy
+  these files, together with the ones of the two points on simultaneous changes under "Fixed". In a project from 0.2.0 that you have
+  not edited, they can be copied whole:
+
+  | Files                                                                                                                  | hexagonal                                    | ddd                                               | clean                                 | mvc                      |
+  | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------- | ------------------------------------- | ------------------------ |
+  | `prisma-refresh-token.repository.ts`                                                                                   | `src/modules/auth/infrastructure/database/`  | `src/contexts/identity/infrastructure/database/`  | `src/frameworks/database/`            | `src/data/`              |
+  | `refresh-token.repository.ts`                                                                                          | `src/modules/auth/domain/repositories/`      | `src/contexts/identity/domain/repositories/`      | `src/use-cases/auth/ports/`           | `src/data/repositories/` |
+  | `user.repository.ts`                                                                                                   | `src/modules/users/domain/repositories/`     | `src/contexts/identity/domain/repositories/`      | `src/use-cases/users/ports/`          | `src/data/repositories/` |
+  | `issue-session`, `refresh-session` and `change-password` (`auth.service.ts` in mvc; also `authenticate-user` in clean) | `src/modules/auth/application/use-cases/`    | `src/contexts/identity/application/commands/`     | `src/use-cases/auth/`                 | `src/services/`          |
+  | `auth.controller.ts`                                                                                                   | `src/modules/auth/presentation/controllers/` | `src/contexts/identity/presentation/controllers/` | `src/interface-adapters/controllers/` | `src/controllers/`       |
+
+  If you edited any of them, or call `IssueSession` or the token repository from your own code, compare before copying: opening a
+  session now needs the user and not only the identifier, and `rotate` replaces `markUsed`.
+
+  Copy their tests too: `tests/helpers/fakes.ts`, `tests/helpers/session-fakes.ts`, the new `session-concurrency.test.ts` in
+  `tests/integration/`, and the ones that already existed for these files: `prisma-refresh-token-repository`,
+  `prisma-refresh-token-purge`, `purge-expired-tokens`, `session`, `change-password` and `password-reset`. In mvc the last four are
+  `auth.service`, `change-password.service` and `password.service`. In ddd, also `event-handlers` and `layers`; in clean, also
+  `authenticate-user` and `auth.controller`.
+
 ## 0.2.0 — 2026-12-28
 
 The React + Vite frontend now works with Firebase. API-only projects are generated as in 0.1.3; with Firebase, only their

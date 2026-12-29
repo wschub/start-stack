@@ -32,7 +32,7 @@ export function createAuthController(deps: AuthControllerDeps) {
   const login: RequestHandler = async (req, res) => {
     const { email, password } = parseBody(loginSchema, req.body);
     const user = await deps.auth.authenticate(email, password);
-    const session = await deps.auth.issueSession(user.publicId);
+    const session = await deps.auth.issueSession(user);
 
     setRefreshCookie(res, deps.refreshCookie, session.refreshToken, session.refreshTokenExpiresAt);
     res.json({
@@ -80,8 +80,12 @@ export function createAuthController(deps: AuthControllerDeps) {
   const changePassword: RequestHandler = async (req, res) => {
     const { currentPassword, newPassword } = parseBody(changePasswordSchema, req.body);
     const user = authenticatedUser<ReturnType<typeof toPublicUser>>(res);
-    await deps.auth.changePassword({ userPublicId: user.publicId, currentPassword, newPassword });
-    const session = await deps.auth.issueSession(user.publicId);
+    const changed = await deps.auth.changePassword({
+      userPublicId: user.publicId,
+      currentPassword,
+      newPassword,
+    });
+    const session = await deps.auth.issueSession(changed);
 
     setRefreshCookie(res, deps.refreshCookie, session.refreshToken, session.refreshTokenExpiresAt);
     res.json({

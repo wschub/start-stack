@@ -11,6 +11,7 @@ import { hashRefreshToken } from "../lib/security/refresh-token-hash.ts";
 import { type PublicUser, toPublicUser } from "./public-user.ts";
 import type { RegistrationPolicy } from "./registration-policy.ts";
 import { assertPasswordPolicy } from "./password-policy.ts";
+import type { RefreshToken } from "../data/models/refresh-token.ts";
 
 export interface SessionTokens {
   accessToken: string;
@@ -75,31 +76,47 @@ export function createAuthService(deps: AuthServiceDeps) {
     return dummy;
   };
 
-  /** Crea una sesión nueva: un refresh token (guardado solo como hash) y un token de acceso. */
-  async function issueSession(
-    userPublicId: string,
-    familyId: string = randomUUID(),
-  ): Promise<SessionTokens> {
-    const at = now();
+  function newToken(userPublicId: string, familyId: string) {
+    const createdAt = now();
     const refreshToken = randomBytes(32).toString("base64url");
-    const expiresAt = new Date(at.getTime() + deps.refreshTtlSeconds * 1000);
-
-    await deps.refreshTokens.add({
+    const token: RefreshToken = {
       tokenHash: hashRefreshToken(refreshToken),
       familyId,
       userPublicId,
-      expiresAt,
+      expiresAt: new Date(createdAt.getTime() + deps.refreshTtlSeconds * 1000),
       usedAt: null,
       revokedAt: null,
-      createdAt: at,
-    });
-    const access = await deps.accessTokens.issue(userPublicId);
+      createdAt,
+    };
+    return { refreshToken, token };
+  }
+
+  async function withAccessToken(
+    refreshToken: string,
+    token: RefreshToken,
+  ): Promise<SessionTokens> {
+    const access = await deps.accessTokens.issue(token.userPublicId);
     return {
       accessToken: access.token,
       accessTokenExpiresIn: access.expiresInSeconds,
       refreshToken,
-      refreshTokenExpiresAt: expiresAt,
+      refreshTokenExpiresAt: token.expiresAt,
     };
+  }
+
+  /**
+   * Abre una sesión para quien acaba de demostrar su contraseña: un refresh token (guardado solo como hash) y un token de
+   * acceso. `passwordHash` es la que se comprobó: si ha cambiado mientras tanto, la sesión no se abre.
+   */
+  async function issueSession(user: {
+    publicId: string;
+    passwordHash: string;
+  }): Promise<SessionTokens> {
+    const { refreshToken, token } = newToken(user.publicId, randomUUID());
+    if (!(await deps.refreshTokens.open(token, user.passwordHash))) {
+      throw new AppError("unauthenticated", { code: "INVALID_CREDENTIALS" });
+    }
+    return withAccessToken(refreshToken, token);
   }
 
   return {
@@ -160,7 +177,7 @@ export function createAuthService(deps: AuthServiceDeps) {
       userPublicId: string;
       currentPassword: string;
       newPassword: string;
-    }): Promise<void> {
+    }): Promise<User> {
       const user = await deps.users.findByPublicId(input.userPublicId);
       if (!user) throw new AppError("unauthenticated", { code: "INVALID_TOKEN" });
 
@@ -174,10 +191,11 @@ export function createAuthService(deps: AuthServiceDeps) {
       }
 
       const at = now();
-      await deps.users.update(
-        user.changePassword(await deps.hasher.hash(input.newPassword), () => at),
-      );
+      const changed = user.changePassword(await deps.hasher.hash(input.newPassword), () => at);
+      // Si otra persona la ha cambiado desde que se comprobó, este cambio no vale.
+      await deps.users.update(changed, user.passwordHash);
       await deps.refreshTokens.revokeAllForUser(user.publicId, at);
+      return changed;
     },
 
     /**
@@ -204,12 +222,13 @@ export function createAuthService(deps: AuthServiceDeps) {
         throw new AppError("forbidden", { code: "ACCOUNT_INACTIVE" });
       }
 
-      const consumed = await deps.refreshTokens.markUsed(stored.tokenHash, at);
-      if (!consumed) {
+      const next = newToken(user.publicId, stored.familyId);
+      const renewed = await deps.refreshTokens.rotate(stored.tokenHash, next.token, at);
+      if (!renewed) {
         await deps.refreshTokens.revokeFamily(stored.familyId, at);
         throw reusedToken();
       }
-      return issueSession(user.publicId, stored.familyId);
+      return withAccessToken(next.refreshToken, next.token);
     },
 
     /** Idempotente: cerrar una sesión que no existe no es un error ni revela nada. */

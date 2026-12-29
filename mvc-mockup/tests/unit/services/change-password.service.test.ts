@@ -86,9 +86,9 @@ describe("authService.changePassword y tokens de acceso", () => {
       lastName: "Pérez",
     });
     await users.add(other);
-    await auth.issueSession(user.publicId);
-    await auth.issueSession(user.publicId);
-    await auth.issueSession(other.publicId);
+    await auth.issueSession(user);
+    await auth.issueSession(user);
+    await auth.issueSession(other);
 
     await change();
 
@@ -127,12 +127,12 @@ describe("authService.changePassword y tokens de acceso", () => {
   });
 
   it("los access tokens anteriores al cambio dejan de valer; el de la sesión nueva del cambio, no", async () => {
-    const before = await auth.issueSession(user.publicId);
+    const before = await auth.issueSession(user);
     expect((await auth.authenticateAccessToken(before.accessToken)).publicId).toBe(user.publicId);
     clock.now = new Date(clock.now.getTime() + 5000);
 
     await change();
-    const fresh = await auth.issueSession(user.publicId);
+    const fresh = await auth.issueSession(user);
 
     await expect(auth.authenticateAccessToken(before.accessToken)).rejects.toMatchObject({
       kind: "unauthenticated",
