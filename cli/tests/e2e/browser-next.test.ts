@@ -1067,6 +1067,8 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await menu(tab).click();
     await tab.getByRole("menuitem", { name: "Cerrar sesión", exact: true }).click();
     await button("Entrar", tab).waitFor();
+    // Otra carga completa: rellenar antes de que arranque la página perdería lo escrito.
+    await tab.goto(`${web}/login`);
     await fill(EVA_NEW, tab);
     await tab.getByText("Your account has no permissions yet").waitFor();
     expect([await lang(), await cookie()]).toEqual(["en", "en"]);
