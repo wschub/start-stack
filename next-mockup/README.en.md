@@ -1,7 +1,8 @@
 # next-mockup
 
-Reference frontend with **Next.js 16** (App Router) and Firebase Authentication, for the start-stack API. For now it has
-sign-in and sign-out, registration, password recovery, protected routes, the home page, the profile, and user, role and settings management. The CLI **does not generate it yet**.
+Web application with **Next.js 16** (App Router) and Firebase Authentication, for a start-stack API. It has sign-in and
+sign-out, registration, password recovery, protected routes, the home page, the profile, and user, role and settings
+management.
 
 [Español](README.md)
 
@@ -14,11 +15,11 @@ SESSION_COOKIE_ENABLED=true
 CORS_ORIGINS=http://localhost:3001
 ```
 
-And in this folder:
+In this folder, fill in `FIREBASE_WEB_*` in `.env`, from the same Firebase project as the API. If there is no `.env`, copy
+`.env.example`. Then:
 
 ```bash
 npm ci
-cp .env.example .env.local     # fill in FIREBASE_WEB_*, from the same project as the API
 npm run dev                    # http://localhost:3001
 npm run verify                 # lint, format, types, tests, build and tests of the built app
 ```
@@ -39,6 +40,19 @@ They are read on the server at startup, not at build time. None of them uses `NE
 
 > ⚠️ **`CLIENT_IP_HOPS` is the exact number of proxies.** Too low, and everyone shares the attempt limits. Too high, and
 > anyone can make up their IP and get around them.
+
+## Docker
+
+```bash
+docker build -t web .
+docker run --rm -p 3001:3001 --env-file .env --env-file .env.local -e API_URL=… web
+```
+
+- **No `.env` file goes into the image.** `.dockerignore` leaves them out and, if one shows up, the build fails. Next.js copies
+  `.env` into the build output, so without this it would end up inside.
+- **Configuration is given at startup**, with environment variables: the same image works in any environment. Without the
+  required ones, the server exits and says which are missing.
+- **The health check** only looks at whether this server answers, not at whether the API is available.
 
 ## How the session works
 
@@ -132,8 +146,3 @@ For a `style` of your own, prefer a CSS class: it needs no hash. To compute one 
 ```sh
 printf '%s' 'pointer-events:none' | openssl dgst -sha256 -binary | openssl base64
 ```
-
-## Files shared with front-mockup
-
-The base components, texts and styles are identical copies. Change the original in `front-mockup/` and run
-`node tools/shared-front.mjs` from the root: a test fails if they differ.

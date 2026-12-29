@@ -319,50 +319,67 @@ describe("collectOptions", () => {
     ];
 
     it.each([
-      ["jwt", "JWT"],
-      ["firebase", "Firebase"],
-    ])("con %s, el paso Frontend dice qué variante se genera", async (auth, name) => {
-      const { env, prompter, ui } = environment(interactive(auth, "react-vite"));
+      ["jwt", "react-vite", "React + Vite (JWT)", ["next", "angular"]],
+      ["firebase", "react-vite", "React + Vite (Firebase)", ["angular"]],
+      ["firebase", "next", "Next.js (Firebase)", ["angular"]],
+    ])("con %s se puede elegir %s, y el menú dice qué falta", async (auth, chosen, label, soon) => {
+      const { env, prompter, ui } = environment(interactive(auth, chosen));
 
       const options = await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
 
-      expect(options).toMatchObject({ auth, frontend: "react-vite" });
+      expect(options).toMatchObject({ auth, frontend: chosen });
       const shown = prompter.selectOptions.Frontend ?? [];
-      expect(shown.map((option) => option.label)).toEqual([
-        "None (API only)",
-        `Next.js (${name}) — coming soon`,
-        `React + Vite (${name})`,
-        "Angular — coming soon",
-      ]);
-      expect(shown.filter((option) => option.disabled).map((option) => option.value)).toEqual([
+      expect(shown.map((option) => option.value)).toEqual([
+        "none",
         "next",
+        "react-vite",
         "angular",
       ]);
+      expect(shown.find((option) => option.value === chosen)?.label).toBe(label);
+      expect(shown.filter((option) => option.disabled).map((option) => option.value)).toEqual(soon);
+      for (const option of shown) {
+        expect(option.label.endsWith(" — coming soon"), option.label).toBe(
+          option.disabled === true,
+        );
+      }
       expect(ui.lines.filter((line) => line.startsWith("warn:"))).toEqual([]);
     });
 
-    it.each(["jwt", "firebase"])(
-      "con %s, si aun así llega Next.js, avisa y vuelve a preguntar",
-      async (auth) => {
-        const { env, ui } = environment(interactive(auth, "next", "none"));
+    it("con jwt, si aun así llega Next.js, avisa y vuelve a preguntar", async () => {
+      const { env, prompter, ui } = environment(interactive("jwt", "next", "none"));
 
-        await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
+      const options = await collectOptions(noFlags, { ...env, hasFirebaseLayer: onlyHexagonal });
 
-        expect(ui.lines).toContain(
-          'warn:Frontend: "next" is not supported yet (coming soon). Pick one of the other options.',
+      expect(prompter.selectOptions.Frontend?.[1]).toMatchObject({
+        label: "Next.js (JWT) — coming soon",
+        disabled: true,
+      });
+      expect(ui.lines).toContain(
+        "warn:Next.js (JWT) is not available yet (coming soon); it needs --auth firebase. Pick one of the other options.",
+      );
+      expect(options.frontend).toBe("none");
+    });
+
+    it.each([[{ auth: "jwt", frontend: "next" }], [{ frontend: "next" }]])(
+      "%j se rechaza y dice qué hace falta",
+      async (choices) => {
+        const { env } = environment([]);
+
+        await expect(collectOptions({ name: "shop-api", choices, yes: true }, env)).rejects.toThrow(
+          "Next.js (JWT) is not available yet (coming soon); it needs --auth firebase.",
         );
       },
     );
 
-    it.each(["jwt", "firebase"])("con --auth %s, --frontend next se rechaza", async (auth) => {
+    it("con --auth firebase, --frontend next vale sin preguntar", async () => {
       const { env } = environment([]);
 
-      await expect(
-        collectOptions(
-          { name: "shop-api", choices: { auth, frontend: "next" }, yes: true },
-          { ...env, hasFirebaseLayer: onlyHexagonal },
-        ),
-      ).rejects.toThrow('frontend "next" is not supported yet.');
+      const options = await collectOptions(
+        { name: "shop-api", choices: { auth: "firebase", frontend: "next" }, yes: true },
+        env,
+      );
+
+      expect(options).toMatchObject({ auth: "firebase", frontend: "next" });
     });
 
     it("sigue rechazando 'none' como no soportado", async () => {

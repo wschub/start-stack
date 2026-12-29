@@ -7,6 +7,9 @@ const config: NextConfig = {
   experimental: { agentUpgrade: false },
   // `next dev` apunta cada petición. Una con parámetros puede llevar el correo que alguien busca: esas, no.
   logging: { incomingRequests: { ignore: [/\?/] } },
+  // Solo en el Dockerfile: `next start` no admite una compilación `standalone`.
+  output: process.env["NEXT_OUTPUT"] === "standalone" ? "standalone" : undefined,
+  outputFileTracingRoot: import.meta.dirname,
   // Este proyecto es la raíz, aunque haya otros package-lock.json por encima.
   turbopack: { root: import.meta.dirname },
   // `cacheComponents` sigue apagado a propósito: conserva ocultas las páginas ya visitadas, con sus datos.

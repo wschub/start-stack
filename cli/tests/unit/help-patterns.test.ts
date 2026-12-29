@@ -8,16 +8,16 @@ import { ARCHITECTURES } from "../../src/registry.ts";
 /** La ayuda tiene que avisar de las combinaciones que `--pattern` rechaza, según lo que declara cada patrón. */
 const lineOf = (id: string) => HELP.split("\n").find((line) => line.trim().split(" ")[0] === id);
 
-// `create` acepta las dos autenticaciones con y sin frontend: la ayuda no puede decir lo contrario.
 describe("la ayuda describe --auth y --frontend", () => {
-  it("no anuncia límites entre las dos opciones", () => {
+  it("dice qué combina con qué: solo Next.js pide Firebase", () => {
     const options = HELP.slice(HELP.indexOf("--auth <"), HELP.indexOf("--type,"));
 
     expect(options).toContain("--auth <jwt|firebase>");
-    expect(options).toContain("--frontend <none|react-vite>");
+    expect(options).toContain("--frontend <none|react-vite|next>");
     expect(options).not.toMatch(/backend only|not available/);
-    expect(options).toContain("ready for the --auth you choose");
-    expect(options).not.toMatch(/next\.?js/i);
+    expect(options.replace(/\s+/g, " ")).toContain("ready for the --auth you choose");
+    // La única combinación que falta, dicha donde se elige.
+    expect(options).toContain("next (Next.js) requires --auth firebase");
   });
 });
 

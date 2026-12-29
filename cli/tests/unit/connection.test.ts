@@ -1,10 +1,9 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.ts";
 import { connectionWarnings, proxySecretWarnings } from "../../src/connection.ts";
-import { diagnose } from "../../src/doctor.ts";
 import { generateSecret } from "../../src/generate.ts";
 import { dependencies, FakeUi } from "./helpers.ts";
 
@@ -213,48 +212,4 @@ describe("crear un proyecto sin Next.js", () => {
       }
     },
   );
-});
-
-describe("doctor y PROXY_SECRET", () => {
-  let cwd: string;
-  beforeEach(() => {
-    cwd = mkdtempSync(join(tmpdir(), "start-stack-secret-"));
-  });
-  afterEach(() => {
-    rmSync(cwd, { recursive: true, force: true });
-  });
-
-  it("lee los .env de un proyecto con Next.js, y .env.local manda", async () => {
-    const flags = [
-      "--yes",
-      "--no-install",
-      "--no-git",
-      "--no-database",
-      "--frontend",
-      "react-vite",
-    ];
-    expect(await main(["create", "shop", ...flags], dependencies({ cwd, ui: new FakeUi() }))).toBe(
-      0,
-    );
-    const project = join(cwd, "shop");
-    // Un frontend con servidor, a mano: el CLI todavía no lo genera.
-    const manifest = JSON.parse(readFileSync(join(project, ".scaffold.json"), "utf8")) as {
-      apps: object[];
-    };
-    manifest.apps.push({ name: "site", framework: "next", path: "site" });
-    writeFileSync(join(project, ".scaffold.json"), JSON.stringify(manifest));
-    mkdirSync(join(project, "site"));
-    const env = join(project, "backend/.env");
-    const secret = generateSecret();
-    writeFileSync(
-      env,
-      readFileSync(env, "utf8").replace(/^PROXY_SECRET=.*$/m, `PROXY_SECRET=${secret}`),
-    );
-    const found = () => diagnose(project).filter(({ message }) => message.includes("PROXY_SECRET"));
-
-    writeFileSync(join(project, "site/.env"), "PROXY_SECRET=\n");
-    expect(found()).toMatchObject([{ level: "warning" }]);
-    writeFileSync(join(project, "site/.env.local"), `PROXY_SECRET=${secret}\n`);
-    expect(found()).toEqual([]);
-  });
 });

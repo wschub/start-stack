@@ -49,8 +49,7 @@ const compose = (architecture: (typeof ARCHITECTURES)[number], docker = true) =>
   });
 
 describe("backendEnvFor", () => {
-  // Next.js todavía no se genera: su ficha se simula para que la regla ya esté probada.
-  const next = { mockup: "next-mockup", folder: "frontend", port: 3001, sessionCookie: true };
+  const next = FRONTEND_INFO.next;
   const env = (architecture: (typeof ARCHITECTURES)[number], auth: "jwt" | "firebase") => {
     const base = readTemplate(architecture);
     return text(auth === "jwt" ? base : applyVariant(base, auth, architecture), ".env.example");
@@ -78,8 +77,7 @@ describe("backendEnvFor", () => {
 });
 
 describe("shareProxySecret", () => {
-  // La ficha de Next.js, simulada: todavía no se genera.
-  const next = { mockup: "next-mockup", folder: "web", port: 3001, proxySecret: true };
+  const next = { ...FRONTEND_INFO.next, folder: "web" };
 
   it("con Next.js, el mismo en backend/.env y en .env.local del frontend, y en ningún otro archivo", () => {
     const tree = compose("hexagonal");
@@ -119,7 +117,7 @@ describe("shareProxySecret", () => {
     expect(PROXY_SECRET_VARIABLE).toBe("PROXY_SECRET");
     expect("NEXT_PUBLIC_PROXY_SECRET").toMatch(publicSecret);
 
-    // Todas las carpetas *-mockup del repositorio: next-mockup quedará cubierta en cuanto exista.
+    // Todas las carpetas *-mockup del repositorio: también next-mockup.
     const repo = join(CLI_ROOT, "..");
     const files = execFileSync("git", ["ls-files", "-z", "--", "*-mockup/*"], {
       cwd: repo,

@@ -162,11 +162,17 @@ describe("next-mockup en el repositorio", () => {
     const entry = (directory: string) =>
       read(".github/dependabot.yml")
         .split(/^ {2}- package-ecosystem: /m)
-        .find((block) => block.includes(`directory: /${directory}\n`));
+        .find((block) => block.startsWith("npm\n") && block.includes(`directory: /${directory}\n`));
 
     expect(entry("next-mockup")).toBeDefined();
     expect(entry("next-mockup")?.replace("next-mockup", "front-mockup")).toBe(
       entry("front-mockup"),
+    );
+  });
+
+  it("Dependabot vigila también su imagen", () => {
+    expect(read(".github/dependabot.yml")).toContain(
+      "  - package-ecosystem: docker\n    directory: /next-mockup\n",
     );
   });
 

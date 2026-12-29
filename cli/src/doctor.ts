@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { backendDir, missingManifestMessage } from "./add/add.ts";
 import { countMarker } from "./add/apply.ts";
-import { connectionWarnings, proxySecretWarnings } from "./connection.ts";
+import { connectionWarnings, proxySecretWarnings, serverConnectionWarnings } from "./connection.ts";
+import { type Frontend, FRONTEND_INFO } from "./frontend.ts";
 import { MARKERS, MODULE_LAYOUT } from "./add/markers.ts";
 import { namesOf, buildSpec } from "./add/spec.ts";
 import { PROJECT_TYPES } from "./patterns/pattern.ts";
@@ -185,7 +186,10 @@ export function diagnose(cwd: string): Finding[] {
 
   // Avisos, no errores: en CI o en producción las variables pueden venir del entorno.
   const api = { content: read(dir, ".env"), path: relative(cwd, join(dir, ".env")) };
-  const web = manifest.apps?.find((candidate) => candidate["framework"] === "react-vite");
+  const isFrontend = (value: unknown): value is Exclude<Frontend, "none"> =>
+    typeof value === "string" && Object.hasOwn(FRONTEND_INFO, value);
+  const web = manifest.apps?.find((candidate) => isFrontend(candidate["framework"]));
+  const framework = isFrontend(web?.["framework"]) ? web["framework"] : "react-vite";
   const webFolder = typeof web?.["path"] === "string" ? web["path"] : undefined;
   const webEnv = (folder: string) => ({
     content: read(cwd, join(folder, ".env")),
@@ -206,21 +210,32 @@ export function diagnose(cwd: string): Finding[] {
     if (credentials) warning(`auth (firebase): ${credentials}`);
 
     if (webFolder !== undefined) {
-      for (const check of FRONTEND_CHECKS) {
+      for (const check of FRONTEND_CHECKS[framework]) {
         const path = join(webFolder, check.path);
         if (!read(cwd, path)?.includes(check.includes)) {
           error(`auth (firebase): ${check.message} (${path}).`);
         }
       }
-      const settings = webSettingsWarning(webEnv(webFolder), api);
+      const settings = webSettingsWarning(
+        webEnv(webFolder),
+        api,
+        FRONTEND_INFO[framework].firebaseSettings,
+      );
       if (settings) warning(`auth (firebase): ${settings}`);
     }
   }
 
   // 6. La web y la API se pueden hablar en local, con cualquier autenticación
   if (webFolder !== undefined) {
-    const viteConfig = read(cwd, join(webFolder, "vite.config.ts"));
-    for (const message of connectionWarnings({ web: webEnv(webFolder), api, viteConfig })) {
+    const files = { web: webEnv(webFolder), api };
+    const messages =
+      framework === "next"
+        ? serverConnectionWarnings(files)
+        : connectionWarnings({
+            ...files,
+            viteConfig: read(cwd, join(webFolder, "vite.config.ts")),
+          });
+    for (const message of messages) {
       warning(`frontend: ${message}`);
     }
   }

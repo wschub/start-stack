@@ -141,7 +141,13 @@ export const STEPS: readonly Step[] = [
     default: "none",
     choices: [
       { value: "none", label: "None (API only)", supported: true },
-      { value: "next", label: "Next.js", supported: false, dependsOnAuth: true },
+      {
+        value: "next",
+        label: "Next.js",
+        supported: true,
+        dependsOnAuth: true,
+        hint: "backend/ + frontend/ in one repository; the session is a cookie",
+      },
       {
         value: "react-vite",
         label: "React + Vite",
