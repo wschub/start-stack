@@ -1,5 +1,9 @@
 import { Prisma, type PrismaClient } from "../../../../generated/prisma/client.ts";
 import { escapeLike } from "../../../../shared/database/escape-like.ts";
+import {
+  assertNotLastActiveSuperAdmin,
+  lockUser,
+} from "../../../../shared/database/super-admin-lock.ts";
 import type { ListQuery } from "../../../../shared/pagination.ts";
 import { AppError } from "../../../../shared/errors/app-error.ts";
 import { Role, roleNameKey } from "../../domain/entities/role.ts";
@@ -167,15 +171,13 @@ export class PrismaRoleRepository implements RoleRepository {
   async setUserRoles(userPublicId: string, rolePublicIds: readonly string[]): Promise<void> {
     const ids = rolePublicIds.filter((id) => UUID.test(id));
     await this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({
-        where: { publicId: userPublicId },
-        select: { id: true },
-      });
+      const user = UUID.test(userPublicId) ? await lockUser(tx, userPublicId) : null;
       if (!user) throw new AppError("not_found", { code: "USER_NOT_FOUND" });
-      const roles = await tx.role.findMany({
-        where: { publicId: { in: ids } },
-        select: { id: true },
-      });
+      // Bloqueados para que nadie los borre antes de asignarlos; uno que ya no exista no se asigna.
+      const roles = await tx.$queryRaw<{ id: number; superAdmin: boolean }[]>`
+        SELECT "id", "isSystem" AND "name" = 'SUPER_ADMIN' AS "superAdmin" FROM "roles"
+        WHERE "publicId" = ANY(${ids}::uuid[]) ORDER BY "id" FOR KEY SHARE`;
+      if (!roles.some((role) => role.superAdmin)) await assertNotLastActiveSuperAdmin(tx, user);
       await tx.userRole.deleteMany({ where: { userId: user.id } });
       await tx.userRole.createMany({
         data: roles.map((role) => ({ userId: user.id, roleId: role.id })),
@@ -202,12 +204,5 @@ export class PrismaRoleRepository implements RoleRepository {
     });
     for (const row of rows) counts.set(row.publicId, row._count.users);
     return counts;
-  }
-
-  async countActiveUsersWithRole(rolePublicId: string): Promise<number> {
-    if (!UUID.test(rolePublicId)) return 0;
-    return this.prisma.userRole.count({
-      where: { role: { publicId: rolePublicId }, user: { status: "ACTIVE" } },
-    });
   }
 }

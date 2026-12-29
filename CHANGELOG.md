@@ -55,6 +55,33 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
   - Their tests, because the old ones expect the old behavior: `firebase-identity-provider.test.ts` in the API, and
     `auth-contract.test.tsx` and `session-unavailable.test.tsx` in the frontend.
 
+- In generated projects, with JWT and with Firebase and in the four architectures, changes to roles and account status made
+  **at the same time** could break a rule or fail:
+
+  | At the same time                                                            | Before                             | Now                                    |
+  | --------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------- |
+  | Two super administrators remove each other's role, or deactivate each other | No active super administrator left | One always stays; the other is refused |
+  | Several role changes for the same person                                    | Some answered `500`                | All `200`, applied one after another   |
+  | Assigning a role while someone deletes it                                   | Could answer `500`                 | The role is gone, with no error        |
+
+  The API now checks and writes in one transaction, with row locks. It takes two people acting in the same instant, so there is
+  no 0.2.1 for it. If a project has no super administrator left, `npm run admin:create` creates one.
+
+  **Projects already generated do not get this when you update the CLI.** Generate a new project with the same options and copy
+  these files. In a project from 0.2.0 that you have not edited, they can be copied whole:
+
+  | Files                           | hexagonal                                                              | ddd                                                                       | clean                                              | mvc                             |
+  | ------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------- |
+  | `super-admin-lock.ts` (new)     | `src/shared/database/`                                                 | `src/contexts/identity/infrastructure/database/`                          | `src/frameworks/database/`                         | `src/lib/database/`             |
+  | `prisma-role.repository.ts`     | `src/modules/auth/infrastructure/database/`                            | `src/contexts/identity/infrastructure/database/`                          | `src/frameworks/database/`                         | `src/data/`                     |
+  | `prisma-user.repository.ts`     | `src/modules/users/infrastructure/database/`                           | `src/contexts/identity/infrastructure/database/`                          | `src/frameworks/database/`                         | `src/data/`                     |
+  | `role.repository.ts`            | `src/modules/auth/domain/repositories/`                                | `src/contexts/identity/domain/repositories/`                              | `src/use-cases/auth/ports/`                        | `src/data/repositories/`        |
+  | The use case that assigns roles | `src/modules/auth/application/use-cases/assign-user-roles.use-case.ts` | `src/contexts/identity/application/commands/assign-user-roles.command.ts` | `src/use-cases/auth/assign-user-roles.use-case.ts` | `src/services/roles.service.ts` |
+
+  Copy their tests too: `tests/helpers/role-fakes.ts`, `prisma-role-repository.test.ts` and the new `role-concurrency.test.ts`, in
+  `tests/integration/`. If you added the outbox or CQRS pattern, generate the new project with it as well, because it changes
+  `prisma-user.repository.ts`.
+
 - Without an interactive terminal (CI, a pipe, a script) a command that needs an answer ends with exit code 1 and tells
   you to add `-y`. It used to wait forever or stop with a Node.js trace.
 - In generated projects, the tests that start the API can no longer reach another program that uses the same port. The

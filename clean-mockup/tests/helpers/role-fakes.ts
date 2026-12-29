@@ -125,6 +125,13 @@ export class InMemoryRoleRepository implements RoleRepository {
   }
 
   async setUserRoles(userPublicId: string, rolePublicIds: readonly string[]): Promise<void> {
+    const loses =
+      !rolePublicIds.includes(SUPER_ADMIN_ID) &&
+      this.userRoles.get(userPublicId)?.includes(SUPER_ADMIN_ID) &&
+      (await this.isActive(userPublicId));
+    if (loses && (await this.countActiveSuperAdmins()) <= 1) {
+      throw new AppError("conflict", { code: "LAST_SUPER_ADMIN" });
+    }
     this.userRoles.set(userPublicId, [...rolePublicIds]);
   }
 
@@ -136,12 +143,15 @@ export class InMemoryRoleRepository implements RoleRepository {
     return counts;
   }
 
-  async countActiveUsersWithRole(rolePublicId: string): Promise<number> {
+  private async isActive(userPublicId: string): Promise<boolean> {
+    if (!this.users) return true;
+    return (await this.users.findByPublicId(userPublicId))?.isActive() ?? false;
+  }
+
+  private async countActiveSuperAdmins(): Promise<number> {
     let count = 0;
     for (const [userPublicId, roles] of this.userRoles) {
-      if (!roles.includes(rolePublicId)) continue;
-      const user = this.users ? await this.users.findByPublicId(userPublicId) : null;
-      if (!this.users || user?.isActive()) count += 1;
+      if (roles.includes(SUPER_ADMIN_ID) && (await this.isActive(userPublicId))) count += 1;
     }
     return count;
   }

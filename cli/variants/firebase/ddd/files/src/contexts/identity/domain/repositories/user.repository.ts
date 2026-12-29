@@ -31,7 +31,8 @@ export interface UserRepository {
   findByPublicId(publicId: string): Promise<User | null>;
   /**
    * Guarda los cambios de un usuario existente y publica sus eventos de dominio.
-   * Lanza AppError not_found USER_NOT_FOUND si no existe.
+   * Lanza AppError not_found USER_NOT_FOUND si no existe, y conflict LAST_SUPER_ADMIN si al desactivarlo no quedaría
+   * ningún superadministrador activo.
    */
   update(user: User): Promise<void>;
   /** Página de usuarios según la consulta; el orden de empate es estable. */

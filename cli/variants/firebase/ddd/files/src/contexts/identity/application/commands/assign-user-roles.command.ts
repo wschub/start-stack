@@ -4,7 +4,6 @@ import type { Role } from "../../domain/aggregates/role.ts";
 import type { RoleRepository } from "../../domain/repositories/role.repository.ts";
 import {
   assertActorIsSuperAdmin,
-  assertNotLastSuperAdmin,
   changesSuperAdminMembership,
 } from "../../domain/services/super-admin-policy.ts";
 import type { GetUserAccess, UserAccess } from "../queries/get-user-access.query.ts";
@@ -51,13 +50,9 @@ export class AssignUserRoles {
     const current = await this.roles.findByUser(user.publicId);
     if (changesSuperAdminMembership(current, requested)) {
       assertActorIsSuperAdmin(await this.roles.findByUser(input.actorPublicId));
-
-      const superAdmin = current.find((role) => role.isSuperAdmin());
-      if (superAdmin && user.isActive()) {
-        assertNotLastSuperAdmin(await this.roles.countActiveUsersWithRole(superAdmin.publicId));
-      }
     }
 
+    // Que quede algún superadministrador activo lo comprueba el repositorio, en la misma transacción.
     await this.roles.setUserRoles(user.publicId, roleIds);
     await this.claims?.syncUser(user.publicId);
     return this.getUserAccess.execute(user.publicId);

@@ -33,7 +33,7 @@ export class ChangeUserStatus {
       throw new AppError("conflict", { code: "CANNOT_DEACTIVATE_SELF" });
     }
     // Solo un superadministrador activa o desactiva a otro. Junto con la regla anterior,
-    // garantiza que siempre queda al menos un superadministrador activo.
+    // impide que alguien deje fuera al último; si dos se desactivan a la vez, lo impide `users.update`.
     if (isSuperAdmin(await this.roles.findByUser(user.publicId))) {
       assertActorIsSuperAdmin(await this.roles.findByUser(input.actorPublicId));
     }

@@ -150,20 +150,17 @@ export function createRolesService(deps: RolesServiceDeps) {
       }
 
       const current = await roles.findByUser(user.publicId);
-      const superAdmin = current.find((role) => role.isSuperAdmin());
+      const wasSuperAdmin = current.some((role) => role.isSuperAdmin());
       const willBeSuperAdmin = requested.some((role) => role?.isSuperAdmin());
 
-      if ((superAdmin !== undefined) !== willBeSuperAdmin) {
+      if (wasSuperAdmin !== willBeSuperAdmin) {
         // Solo un superadministrador concede o retira el rol: así nadie escala privilegios con el
         // permiso de asignar roles.
         const actor = await getUserAccess(input.actorPublicId);
         if (!actor.isSuperAdmin) throw new AppError("forbidden", { code: "SUPER_ADMIN_REQUIRED" });
       }
-      if (superAdmin && !willBeSuperAdmin && user.isActive()) {
-        const remaining = await roles.countActiveUsersWithRole(superAdmin.publicId);
-        if (remaining <= 1) throw new AppError("conflict", { code: "LAST_SUPER_ADMIN" });
-      }
 
+      // Que quede algún superadministrador activo lo comprueba el repositorio, en la misma transacción.
       await roles.setUserRoles(user.publicId, roleIds);
       return getUserAccess(user.publicId);
     },

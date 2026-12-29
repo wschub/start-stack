@@ -18,12 +18,13 @@ export interface RoleRepository {
    */
   search(query: ListQuery): Promise<{ items: Role[]; total: number }>;
   findByUser(userPublicId: string): Promise<Role[]>;
-  /** Sustituye los roles del usuario por los indicados. */
+  /**
+   * Sustituye los roles del usuario por los indicados. Lanza conflict LAST_SUPER_ADMIN si dejaría al sistema sin
+   * superadministradores activos: lo comprueba al guardar, porque dos cambios a la vez pasarían una comprobación previa.
+   */
   setUserRoles(userPublicId: string, rolePublicIds: readonly string[]): Promise<void>;
   /** publicId de todos los usuarios que tienen el rol (activos o no). */
   findUserIdsByRole(rolePublicId: string): Promise<string[]>;
   /** Cuántos usuarios (activos o no) tiene cada rol; un rol sin usuarios figura con 0. */
   countUsers(rolePublicIds: readonly string[]): Promise<Map<string, number>>;
-  /** Cuántos usuarios activos tienen el rol. */
-  countActiveUsersWithRole(rolePublicId: string): Promise<number>;
 }
