@@ -33,6 +33,10 @@ const schema = z
     FIREBASE_WEB_API_KEY: optional,
     FIREBASE_WEB_AUTH_DOMAIN: optional,
     FIREBASE_WEB_PROJECT_ID: optional,
+    FIREBASE_AUTH_EMULATOR_HOST: optional.refine(
+      (value) => value === undefined || /^[a-z0-9.-]+:\d{1,5}$/i.test(value),
+      "must be host:port, such as 127.0.0.1:9099",
+    ),
   })
   .refine((env) => env.CLIENT_IP_HOPS === 0 || env.PROXY_SECRET !== undefined, {
     path: ["PROXY_SECRET"],
@@ -60,16 +64,28 @@ export interface FirebaseWebConfig {
   apiKey: string;
   authDomain: string;
   projectId: string;
+  /** La dirección del emulador, solo en desarrollo. */
+  emulator?: string;
+}
+
+export const isDevelopment = (): boolean => process.env.NODE_ENV === "development";
+
+/** El emulador de Firebase, solo con `next dev`. En producción la variable no hace nada. */
+export function authEmulator(source: Env = env()): string | undefined {
+  const host = source.FIREBASE_AUTH_EMULATOR_HOST;
+  return isDevelopment() && host ? `http://${host}` : undefined;
 }
 
 /** Los datos públicos de Firebase que necesita la página de entrada, o las variables que faltan. */
 export function firebaseWebConfig(source: Env = env()): FirebaseWebConfig | { missing: string[] } {
   const { FIREBASE_WEB_API_KEY, FIREBASE_WEB_AUTH_DOMAIN, FIREBASE_WEB_PROJECT_ID } = source;
   if (FIREBASE_WEB_API_KEY && FIREBASE_WEB_AUTH_DOMAIN && FIREBASE_WEB_PROJECT_ID) {
+    const emulator = authEmulator(source);
     return {
       apiKey: FIREBASE_WEB_API_KEY,
       authDomain: FIREBASE_WEB_AUTH_DOMAIN,
       projectId: FIREBASE_WEB_PROJECT_ID,
+      ...(emulator ? { emulator } : {}),
     };
   }
   const values = { FIREBASE_WEB_API_KEY, FIREBASE_WEB_AUTH_DOMAIN, FIREBASE_WEB_PROJECT_ID };

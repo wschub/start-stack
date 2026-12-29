@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { ThemeProvider } from "@/components/theme-provider";
 import { APP_NAME } from "@/config";
@@ -14,10 +15,15 @@ const THEME_SCRIPT = `try{var t=localStorage.getItem("theme");if(t==="dark"||((t
 /** Aquí no va ningún dato de la persona: Next.js no vuelve a ejecutar los layouts al navegar entre páginas. */
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const language = await requestLanguage();
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang={language} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }}
+        />
       </head>
       <body>
         <ThemeProvider>

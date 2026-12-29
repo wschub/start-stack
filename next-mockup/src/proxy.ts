@@ -1,5 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
-import { env } from "@/server/env";
+import { contentSecurityPolicy } from "@/server/csp";
+import { authEmulator, env, isDevelopment } from "@/server/env";
 
 /** Las únicas páginas que se ven sin sesión. Una página nueva nace privada. */
 const PUBLIC_PAGES: readonly string[] = ["/login", "/register", "/forgot-password"];
@@ -11,7 +13,19 @@ const PUBLIC_PAGES: readonly string[] = ["/login", "/register", "/forgot-passwor
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, searchParams } = request.nextUrl;
   if (PUBLIC_PAGES.includes(pathname) || request.cookies.has("__session")) {
-    return NextResponse.next();
+    const nonce = randomBytes(16).toString("base64");
+    const policy = contentSecurityPolicy({
+      nonce,
+      development: isDevelopment(),
+      emulator: authEmulator(),
+    });
+    // También en la petición: de ahí saca Next.js el nonce para sus scripts. Lo que traiga quien llama se reemplaza.
+    const headers = new Headers(request.headers);
+    headers.set("Content-Security-Policy", policy);
+    headers.set("x-nonce", nonce);
+    const response = NextResponse.next({ request: { headers } });
+    response.headers.set("Content-Security-Policy", policy);
+    return response;
   }
   const query = new URLSearchParams(searchParams);
   query.delete("_rsc");

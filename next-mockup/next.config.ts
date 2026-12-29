@@ -16,7 +16,7 @@ const config: NextConfig = {
         source: "/:path*",
         headers: [
           // Nadie puede incrustar esta web en la suya.
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "same-origin" },

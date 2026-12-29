@@ -53,6 +53,9 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
 - **CSRF:** toda escritura exige `Origin` igual a `APP_ORIGIN` y la cabecera `X-CSRF-Protection`. No se usan Server Actions.
 - **Caché:** nada se guarda (`no-store`) en las páginas, la entrada ni `/api`. El lint impide `"use cache"`, `next/cache` y
   llamar a `fetch` fuera de `src/server/api.ts`.
+- **Política de seguridad de contenido (CSP):** cada página lleva una con un nonce nuevo, hecha en `src/server/csp.ts`. El
+  navegador solo ejecuta los scripts de la web y solo se conecta a ella y a `identitytoolkit.googleapis.com`, que es lo que usa el SDK
+  de Firebase. En producción no hay `unsafe-inline` ni `unsafe-eval`.
 - **Registros:** un fallo de la API deja una línea con el método, la ruta, el estado y el `requestId`. Nunca `Authorization`,
   cookies, cuerpos, identificadores ni lo que alguien busca.
 - **Una página nueva** va en `src/app/(app)/` y empieza con `await requireSession("/su-ruta")`. No basta con el layout:
@@ -103,7 +106,31 @@ no se puede cambiar, y el país y el teléfono solo se ven.
   automáticas no demuestran que una cookie con la firma falsificada se rechace.
 - **Cerrar sesión** borra la cookie de este navegador. Una copia robada vale hasta que caduque o la persona elija «Cerrar sesión en
   todos los dispositivos», en el menú de usuario.
-- **Falta** una política de seguridad de contenido (CSP) completa: hoy solo se impide incrustar la web en otra.
+- **Límites de la CSP:**
+  - `next dev` necesita `unsafe-eval` y estilos en línea, así que ahí es más débil. Compruébala con `npm run build` y `npm start`.
+  - El emulador de Firebase (`FIREBASE_AUTH_EMULATOR_HOST`) solo se admite con `next dev`.
+  - `strict-dynamic` deja que un script de la web cargue otros: no protege de una dependencia maliciosa.
+  - No limita a dónde se navega: un enlace puede llevar fuera.
+  - Los bloqueos no se envían a ningún sitio: solo se ven en la consola del navegador.
+  - Una fuente, una imagen o un servicio de otro dominio se bloquea hasta que lo añadas a `src/server/csp.ts`. Entrar con Google u otro
+    proveedor también necesita más direcciones.
+
+### Recalcular los hashes de la CSP
+
+Algunos estilos no admiten nonce y se permiten por su texto exacto. Al actualizar Radix o sonner, o al añadir un `style={…}` que
+pinte el servidor, puede fallar una prueba. Mira antes qué ha cambiado: el hash es un permiso.
+
+| Falla                                           | Qué hacer                                                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `cada atributo style del HTML tiene su hash…`   | Enseña el texto del atributo. Cópialo tal cual en `STYLE_ATTRIBUTES`; el hash se calcula solo. Si sobra uno, quítalo.    |
+| `los estilos de las librerías son los de las…`  | Enseña el hash nuevo. Cópialo en `LIBRARY_STYLES`.                                                                       |
+| `ninguna pantalla infringe la CSP…` (en Chrome) | Enseña la pantalla, la directiva y el archivo. Es un estilo o script nuevo: usa una clase de CSS o el nonce si se puede. |
+
+Para un `style` propio, mejor una clase de CSS: no necesita hash. Para calcular uno a mano:
+
+```sh
+printf '%s' 'pointer-events:none' | openssl dgst -sha256 -binary | openssl base64
+```
 
 ## Archivos compartidos con front-mockup
 
