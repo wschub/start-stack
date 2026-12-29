@@ -82,6 +82,30 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
   `tests/integration/`. If you added the outbox or CQRS pattern, generate the new project with it as well, because it changes
   `prisma-user.repository.ts`.
 
+- In generated projects, with JWT and with Firebase and in the four architectures, saving a user or a role wrote **every column as
+  it had been read**. If two people changed different things at the same time, the second change undid the first:
+
+  | At the same time                                                  | Before                                               | Now           |
+  | ----------------------------------------------------------------- | ---------------------------------------------------- | ------------- |
+  | Editing a person's profile and deactivating them                  | The account could become active again                | Both are kept |
+  | Editing a person's profile while they change their password (JWT) | The old password could keep working, not the new one | Both are kept |
+  | Renaming a role and removing its permissions                      | The removed permissions could come back              | Both are kept |
+
+  Only the columns that change are saved now. When two people change the **same** field, or the same role's permissions, the last
+  one still wins. With the CQRS pattern, the event for the read model carries the user as saved, not as read.
+
+  **Projects already generated do not get this when you update the CLI.** Generate a new project with the same options and copy
+  these files, together with the ones of the previous point:
+
+  | Files                                                       | hexagonal                                 | ddd                                        | clean                 | mvc                |
+  | ----------------------------------------------------------- | ----------------------------------------- | ------------------------------------------ | --------------------- | ------------------ |
+  | `changed-props.ts` (new)                                    | `src/shared/`                             | `src/shared/domain/`                       | `src/entities/rules/` | `src/lib/`         |
+  | The user (`user.entity.ts`, or `user.ts` in ddd and clean)  | `src/modules/users/domain/entities/`      | `src/contexts/identity/domain/aggregates/` | `src/entities/`       | `src/data/models/` |
+  | `role.ts`                                                   | `src/modules/auth/domain/entities/`       | `src/contexts/identity/domain/aggregates/` | `src/entities/`       | `src/data/models/` |
+  | `prisma-user.repository.ts` and `prisma-role.repository.ts` | the same folders as in the previous point | the same                                   | the same              | the same           |
+
+  Their tests are `changed-props.test.ts`, in `tests/unit/`, and `lost-updates.test.ts`, in `tests/integration/`.
+
 - Without an interactive terminal (CI, a pipe, a script) a command that needs an answer ends with exit code 1 and tells
   you to add `-y`. It used to wait forever or stop with a Node.js trace.
 - In generated projects, the tests that start the API can no longer reach another program that uses the same port. The

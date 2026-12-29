@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../../../shared/errors/app-error.ts";
+import { changedProps } from "../../../../shared/changed-props.ts";
 
 /** Rol de sistema: tiene todos los permisos, presentes y futuros, y no se puede editar ni borrar. */
 export const SUPER_ADMIN_ROLE = "SUPER_ADMIN";
@@ -82,7 +83,10 @@ export class Role {
   readonly createdAt: Date;
   readonly updatedAt: Date;
 
-  private constructor(props: RoleProps) {
+  /** Cómo estaba al leerlo o crearlo: con esto se sabe qué ha cambiado. */
+  readonly #original: RoleProps;
+
+  private constructor(props: RoleProps, original: RoleProps = props) {
     this.publicId = props.publicId;
     this.name = props.name;
     this.description = props.description;
@@ -90,6 +94,7 @@ export class Role {
     this.permissions = Object.freeze([...props.permissions]);
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
+    this.#original = original;
     Object.freeze(this);
   }
 
@@ -122,19 +127,27 @@ export class Role {
 
   update(changes: RoleChanges, now: () => Date = () => new Date()): Role {
     this.assertEditable();
-    return new Role({
-      ...this.toProps(),
-      name: changes.name === undefined ? this.name : normalizeName(changes.name),
-      description:
-        changes.description === undefined
-          ? this.description
-          : normalizeDescription(changes.description),
-      permissions:
-        changes.permissions === undefined
-          ? this.permissions
-          : normalizePermissions(changes.permissions),
-      updatedAt: now(),
-    });
+    return new Role(
+      {
+        ...this.toProps(),
+        name: changes.name === undefined ? this.name : normalizeName(changes.name),
+        description:
+          changes.description === undefined
+            ? this.description
+            : normalizeDescription(changes.description),
+        permissions:
+          changes.permissions === undefined
+            ? this.permissions
+            : normalizePermissions(changes.permissions),
+        updatedAt: now(),
+      },
+      this.#original,
+    );
+  }
+
+  /** Lo que ha cambiado desde que se leyó. El repositorio guarda solo esto. */
+  changes(): Partial<RoleProps> {
+    return changedProps(this.#original, this.toProps());
   }
 
   toProps(): RoleProps {

@@ -97,27 +97,14 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   async update(user: User): Promise<void> {
-    const props = user.toProps();
-    const data = {
-      email: props.email,
-      passwordHash: props.passwordHash,
-      firstName: props.firstName,
-      lastName: props.lastName,
-      countryDefault: props.countryDefault,
-      mobilePhone: props.mobilePhone,
-      locale: props.locale,
-      status: props.status,
-      mustChangePassword: props.mustChangePassword,
-      passwordChangedAt: props.passwordChangedAt,
-      updatedAt: props.updatedAt,
-    };
+    const data = user.changes();
     try {
       await this.prisma.$transaction(async (tx) => {
-        if (props.status !== "ACTIVE") {
-          const current = await lockUser(tx, props.publicId);
+        if (data.status !== undefined && data.status !== "ACTIVE") {
+          const current = await lockUser(tx, user.publicId);
           if (current) await assertNotLastActiveSuperAdmin(tx, current);
         }
-        await tx.user.update({ where: { publicId: props.publicId }, data });
+        await tx.user.update({ where: { publicId: user.publicId }, data });
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {

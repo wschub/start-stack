@@ -14,7 +14,8 @@ interface Wiring {
   /** Línea de importación del cliente de Prisma usada por el repositorio (sin el marcador). */
   repositoryMarkers: { create: string; update: string };
   /** Cómo se escribe el evento dentro de la transacción (`tx` es el cliente de la transacción). */
-  enqueue: (indent: string) => string[];
+  /** Al dar de alta y al guardar cambios. */
+  enqueue: { create: (indent: string) => string[]; update: (indent: string) => string[] };
   /** Líneas de composición: importaciones, cableado y dónde se monta el router de lectura. */
   composition: { imports: string[]; wiring: string[]; routers: string[] };
   /** Bloque del esquema de Prisma (sin el marcador). */
@@ -37,14 +38,40 @@ const USER_CHANGED_PAYLOAD = (user: string, indent: string) => [
 ];
 
 /** Sentencia que anota `user.changed` en el outbox: se ejecuta dentro de la misma transacción que el cambio. */
-const enqueueUserChanged = (indent: string): string[] => [
+const enqueueUserChanged = (user: string, indent: string): string[] => [
   `${indent}await tx.outboxMessage.create({`,
   `${indent}  data: {`,
   `${indent}    publicId: randomUUID(),`,
   `${indent}    topic: "user.changed",`,
-  ...USER_CHANGED_PAYLOAD("user", indent),
+  ...USER_CHANGED_PAYLOAD(user, indent),
   `${indent}  },`,
   `${indent}});`,
+];
+
+/**
+ * Al guardar cambios solo se escriben las columnas que cambian, y otra persona pudo cambiar las demás: el evento lleva la
+ * fila como ha quedado, no como se leyó.
+ */
+const readSavedUser = (indent: string): string[] => [
+  `${indent}// Como ha quedado: otra persona pudo cambiar a la vez lo que este cambio no toca.`,
+  `${indent}const saved = await tx.user.findUniqueOrThrow({ where: { publicId: user.publicId } });`,
+];
+
+const USER_CHANGED = {
+  create: (indent: string) => enqueueUserChanged("user", indent),
+  update: (indent: string) => [...readSavedUser(indent), ...enqueueUserChanged("saved", indent)],
+};
+
+const enqueueEvents = (payload: string, indent: string): string[] => [
+  `${indent}for (const event of events) {`,
+  `${indent}  await tx.outboxMessage.create({`,
+  `${indent}    data: {`,
+  `${indent}      publicId: randomUUID(),`,
+  `${indent}      topic: event.name,`,
+  `${indent}      payload: JSON.parse(JSON.stringify(${payload})) as Prisma.InputJsonValue,`,
+  `${indent}    },`,
+  `${indent}  });`,
+  `${indent}}`,
 ];
 
 const MODELS = [
@@ -102,7 +129,7 @@ const HEX: Wiring = {
   projector: "src/modules/read-models/application/use-cases/project-user-change.use-case.ts",
   repository: "src/modules/users/infrastructure/database/prisma-user.repository.ts",
   repositoryMarkers: { create: "events-create", update: "events-update" },
-  enqueue: enqueueUserChanged,
+  enqueue: USER_CHANGED,
   composition: {
     imports: [
       `import { ListUserSummaries } from "./modules/read-models/application/use-cases/list-user-summaries.use-case.ts";`,
@@ -136,7 +163,7 @@ const CLEAN: Wiring = {
   projector: "src/use-cases/read-models/project-user-change.use-case.ts",
   repository: "src/frameworks/database/prisma-user.repository.ts",
   repositoryMarkers: { create: "events-create", update: "events-update" },
-  enqueue: enqueueUserChanged,
+  enqueue: USER_CHANGED,
   composition: {
     imports: [
       `import { ListUserSummaries } from "./use-cases/read-models/list-user-summaries.use-case.ts";`,
@@ -160,17 +187,15 @@ const DDD: Wiring = {
   projector: "src/contexts/identity/application/event-handlers/project-user-summary.ts",
   repository: "src/contexts/identity/infrastructure/database/prisma-user.repository.ts",
   repositoryMarkers: { create: "events-create", update: "events-update" },
-  enqueue: (indent) => [
-    `${indent}for (const event of events) {`,
-    `${indent}  await tx.outboxMessage.create({`,
-    `${indent}    data: {`,
-    `${indent}      publicId: randomUUID(),`,
-    `${indent}      topic: event.name,`,
-    `${indent}      payload: JSON.parse(JSON.stringify(event)) as Prisma.InputJsonValue,`,
-    `${indent}    },`,
-    `${indent}  });`,
-    `${indent}}`,
-  ],
+  enqueue: {
+    create: (indent) => enqueueEvents("event", indent),
+    update: (indent) => [
+      ...readSavedUser(indent),
+      `${indent}const { email, firstName, lastName, status } = saved;`,
+      `${indent}const current = { email, firstName, lastName, status };`,
+      ...enqueueEvents('"status" in event ? { ...event, ...current } : event', indent),
+    ],
+  },
   composition: {
     imports: [
       `import { ListUserSummaries } from "./contexts/identity/application/queries/list-user-summaries.query.ts";`,
@@ -239,12 +264,12 @@ function render(context: PatternContext): Rendered {
     {
       path: wiring.repository,
       marker: wiring.repositoryMarkers.create,
-      lines: wiring.enqueue("        "),
+      lines: wiring.enqueue.create("        "),
     },
     {
       path: wiring.repository,
       marker: wiring.repositoryMarkers.update,
-      lines: wiring.enqueue("        "),
+      lines: wiring.enqueue.update("        "),
     },
     { path: "src/composition.ts", marker: "imports", lines: wiring.composition.imports },
     { path: "src/composition.ts", marker: "wiring", lines: wiring.composition.wiring },

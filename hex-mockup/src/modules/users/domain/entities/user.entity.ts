@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../../../shared/errors/app-error.ts";
 import { DEFAULT_LOCALE, type Locale, SUPPORTED_LOCALES } from "../../../../shared/i18n/locale.ts";
+import { changedProps } from "../../../../shared/changed-props.ts";
 
 export type UserStatus = "ACTIVE" | "INACTIVE";
 
@@ -107,7 +108,10 @@ export class User {
   readonly createdAt: Date;
   readonly updatedAt: Date;
 
-  private constructor(props: UserProps) {
+  /** Cómo estaba al leerlo o crearlo: con esto se sabe qué ha cambiado. */
+  readonly #original: UserProps;
+
+  private constructor(props: UserProps, original: UserProps = props) {
     this.publicId = props.publicId;
     this.email = props.email;
     this.passwordHash = props.passwordHash;
@@ -121,6 +125,7 @@ export class User {
     this.passwordChangedAt = props.passwordChangedAt;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
+    this.#original = original;
     Object.freeze(this);
   }
 
@@ -153,37 +158,40 @@ export class User {
   }
 
   deactivate(now: () => Date = () => new Date()): User {
-    return new User({ ...this.toProps(), status: "INACTIVE", updatedAt: now() });
+    return new User({ ...this.toProps(), status: "INACTIVE", updatedAt: now() }, this.#original);
   }
 
   activate(now: () => Date = () => new Date()): User {
-    return new User({ ...this.toProps(), status: "ACTIVE", updatedAt: now() });
+    return new User({ ...this.toProps(), status: "ACTIVE", updatedAt: now() }, this.#original);
   }
 
   /** Cambia solo los campos indicados, con las mismas reglas que al crear. No toca el correo ni el estado. */
   updateProfile(changes: ProfileChanges, now: () => Date = () => new Date()): User {
     const current = this.toProps();
-    return new User({
-      ...current,
-      firstName:
-        changes.firstName === undefined
-          ? current.firstName
-          : normalizeName(changes.firstName, "firstName"),
-      lastName:
-        changes.lastName === undefined
-          ? current.lastName
-          : normalizeName(changes.lastName, "lastName"),
-      countryDefault:
-        changes.countryDefault === undefined
-          ? current.countryDefault
-          : normalizeCountry(changes.countryDefault),
-      mobilePhone:
-        changes.mobilePhone === undefined
-          ? current.mobilePhone
-          : normalizePhone(changes.mobilePhone),
-      locale: changes.locale === undefined ? current.locale : normalizeLocale(changes.locale),
-      updatedAt: now(),
-    });
+    return new User(
+      {
+        ...current,
+        firstName:
+          changes.firstName === undefined
+            ? current.firstName
+            : normalizeName(changes.firstName, "firstName"),
+        lastName:
+          changes.lastName === undefined
+            ? current.lastName
+            : normalizeName(changes.lastName, "lastName"),
+        countryDefault:
+          changes.countryDefault === undefined
+            ? current.countryDefault
+            : normalizeCountry(changes.countryDefault),
+        mobilePhone:
+          changes.mobilePhone === undefined
+            ? current.mobilePhone
+            : normalizePhone(changes.mobilePhone),
+        locale: changes.locale === undefined ? current.locale : normalizeLocale(changes.locale),
+        updatedAt: now(),
+      },
+      this.#original,
+    );
   }
 
   /**
@@ -192,13 +200,21 @@ export class User {
    */
   changePassword(passwordHash: string, now: () => Date = () => new Date()): User {
     const at = now();
-    return new User({
-      ...this.toProps(),
-      passwordHash,
-      mustChangePassword: false,
-      passwordChangedAt: at,
-      updatedAt: at,
-    });
+    return new User(
+      {
+        ...this.toProps(),
+        passwordHash,
+        mustChangePassword: false,
+        passwordChangedAt: at,
+        updatedAt: at,
+      },
+      this.#original,
+    );
+  }
+
+  /** Lo que ha cambiado desde que se leyó. El repositorio guarda solo esto. */
+  changes(): Partial<UserProps> {
+    return changedProps(this.#original, this.toProps());
   }
 
   toProps(): UserProps {
