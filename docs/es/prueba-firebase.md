@@ -1,10 +1,10 @@
 # Prueba manual: frontend con un Firebase real
 
 Recorre a mano el registro, el inicio de sesión y la recuperación de contraseña de un proyecto generado con
-`--auth firebase --frontend react-vite`, con un proyecto de Firebase de verdad. Las pruebas automáticas usan un SDK
+`--auth firebase` y una de las dos webs, React o Next.js, con un proyecto de Firebase de verdad. Las pruebas automáticas usan un SDK
 simulado: esto comprueba lo que ellas no pueden. English: [manual test](../en/firebase-manual-test.md).
 
-Reserva unos 45 minutos, más las 2 horas de espera del paso 12b.
+Reserva unos 45 minutos, más las 2 horas de espera del paso 12b. Con Next.js, haz también la sección 7.
 
 > ⚠️ Usa un proyecto de Firebase **desechable**. No pegues en un chat, un issue ni una captura la clave privada, un token
 > o un enlace de contraseña: quien abra ese enlace elige la contraseña de la cuenta. Para contar un fallo basta con
@@ -51,6 +51,8 @@ node "$REPO/cli/src/bin.ts" create fb-web --auth firebase --frontend react-vite 
 cd fb-web
 ```
 
+Para la web de Next.js, cambia `react-vite` por `next`.
+
 `-y` usa la arquitectura hexagonal (añade `--architecture ddd`, `clean` o `mvc` para otra), instala las dependencias,
 arranca Postgres y aplica las migraciones.
 
@@ -65,10 +67,13 @@ Hazlo **antes del primer arranque**: `PUBLIC_REGISTRATION` solo es el valor inic
 | `backend/.env`  | `FIREBASE_PRIVATE_KEY`            | `private_key` del JSON: una línea, entre comillas dobles y con sus `\n` |
 | `backend/.env`  | `PUBLIC_REGISTRATION`             | `true`                                                                  |
 | `backend/.env`  | `FIREBASE_REQUIRE_EMAIL_VERIFIED` | `true`                                                                  |
-| `backend/.env`  | `CORS_ORIGINS`                    | Ya viene con `http://localhost:5173`: no la cambies                     |
+| `backend/.env`  | `CORS_ORIGINS`                    | Ya viene con la dirección de la web: no la cambies                      |
 | `frontend/.env` | `VITE_FIREBASE_API_KEY`           | `apiKey` de la app web                                                  |
 | `frontend/.env` | `VITE_FIREBASE_AUTH_DOMAIN`       | `authDomain` de la app web                                              |
 | `frontend/.env` | `VITE_FIREBASE_PROJECT_ID`        | `projectId` de la app web: el mismo proyecto que en el backend          |
+
+Con Next.js, las tres últimas son `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_AUTH_DOMAIN` y `FIREBASE_WEB_PROJECT_ID`, también en
+`frontend/.env`. Pon además `SESSION_COOKIE_TTL_SECONDS=300` en `backend/.env`, para la sección 7.
 
 Compruébalo desde la raíz de `fb-web` (nunca muestra los valores):
 
@@ -89,10 +94,13 @@ Debe terminar con `Everything is in place.`
 (cd frontend && npm run dev)             # web en :5173
 ```
 
+Con Next.js, la web sale en :3001. Arráncala **compilada**, con `(cd frontend && npm run build && npm start)`: `npm run dev` usa una
+política de seguridad más débil y sus tiempos no valen.
+
 Si Postgres no estuviera arriba: `docker compose --env-file backend/.env up -d --wait postgres` y
 `(cd backend && npm run db:migrate)` antes de `admin:create`.
 
-Abre <http://localhost:3000/health/ready> (debe decir `ready`) y <http://localhost:5173>. Ten al lado la consola de
+Abre <http://localhost:3000/health/ready> (debe decir `ready`) y <http://localhost:5173> (<http://localhost:3001> con Next.js). Ten al lado la consola de
 Firebase en _Authentication → Usuarios_, y recárgala después de cada paso.
 
 ## 5. Los pasos
@@ -122,14 +130,16 @@ con los mismos datos y la misma contraseña: debe volver a esa pantalla sin crea
 
 ## 6. Cookie de sesión
 
-La usará el frontend de Next.js; la web de React no. Un programa hace lo que haría ese servidor y comprueba cada respuesta.
+La usa la web de Next.js; la de React no. Con un proyecto de React se prueba solo la API. Un programa hace lo que haría ese servidor y comprueba cada respuesta.
 Nunca muestra tokens, cookies ni la contraseña. Tarda menos de un minuto.
 
 > Hecha una vez, el 28 de diciembre de 2026, con la arquitectura hexagonal y un recorrido más amplio que este: 22 casos, todos
 > correctos ([resultado y lo que falta por probar](guia-de-uso.md#sesión-con-cookie)). Lo que más aporta ahora es repetirla con
 > `ddd`, `clean` o `mvc`, hacer el punto 6 y medir desde un servidor desplegado.
 
-1. En `backend/.env` pon `SESSION_COOKIE_ENABLED=true` y `SESSION_COOKIE_TTL_SECONDS=300` (5 minutos, el mínimo) y reinicia
+Con un proyecto de Next.js, la web también tiene que estar en marcha: el programa lo detecta y repite lo importante a través de ella.
+
+1. En `backend/.env` pon `SESSION_COOKIE_ENABLED=true` (con Next.js ya viene así) y `SESSION_COOKIE_TTL_SECONDS=300` (5 minutos, el mínimo) y reinicia
    la API.
 2. Ejecútalo con la cuenta del superadministrador o la del paso 11:
 
@@ -150,22 +160,50 @@ node "$REPO/cli/scripts/check-session-cookie.ts"
 6. **Permiso** (opcional). Con una cuenta de servicio que no tenga `firebaseauth.users.createSession`, `POST /auth/session`
    debe responder 500, con el motivo en el log de la API, y no crear cookie.
 
-Al terminar, `unset CHECK_EMAIL CHECK_PASSWORD` y vuelve a poner `SESSION_COOKIE_ENABLED=false`.
+Al terminar, `unset CHECK_EMAIL CHECK_PASSWORD`. Con React, vuelve a poner `SESSION_COOKIE_ENABLED=false`; con Next.js déjala en
+`true`.
 
-## 7. Si algo falla
+## 7. La web de Next.js
+
+Con la web compilada (sección 4), `SESSION_COOKIE_TTL_SECONDS=300` y la consola del navegador abierta. Marca cada punto:
+
+1. **Recorrido completo.** Los pasos de la sección 5, en <http://localhost:3001>. La sesión dura 5 minutos: es normal que pida
+   entrar de nuevo.
+2. **Programa.** El de la sección 6, con la cuenta del superadministrador, primero sin `--slow` y después con él. Comprueba, a través
+   de la web, que con una cookie falsificada `/users` lleva a la entrada sin ningún dato y una escritura da 401; la defensa CSRF;
+   `logout`, `logout-all` y la caducidad. Apunta los tiempos de `/profile` y `/`.
+3. **Cookie falsificada, a mano** (opcional). En _Aplicación → Cookies_, cambia una letra de la mitad del último tramo de
+   `__session` y recarga `/users`: «Tu sesión ha terminado».
+4. **Revocación.** Entra con la misma cuenta en dos navegadores. En uno, menú de usuario → «Cerrar sesión en todos los
+   dispositivos»; en el otro, cambia de página: pide entrar. Después, con otra persona dentro en el segundo navegador,
+   desactívala desde _Usuarios_: al cambiar de página, sale.
+5. **Caducidad.** Entra, espera más de 5 minutos y cambia de página: «Tu sesión ha terminado».
+6. **CSP.** Recorre todas las pantallas y abre sus paneles, menús y diálogos. La consola no debe mostrar ningún mensaje de
+   _Content Security Policy_.
+7. **Otra arquitectura.** Para todo, genera otro proyecto con otro nombre y `--architecture ddd`, `clean` o `mvc`, y repite el punto 2. `admin:create` con el mismo correo enlaza la cuenta que ya existe en Firebase y no cambia su
+   contraseña.
+8. **API key restringida.** Déjalo para el final: con la clave restringida, el programa de la sección 6 no puede entrar. En Google
+   Cloud → _APIs y servicios → Credenciales_, restringe la clave a `http://localhost:3001/*` y a tu
+   `FIREBASE_WEB_AUTH_DOMAIN`, espera unos minutos y repite: entrar, registrarse y recuperar la contraseña hasta el final.
+
+Esta prueba es en local. Quedan sin comprobar la latencia de un servidor desplegado y
+[`CLIENT_IP_HOPS`](guia-de-uso.md#client_ip_hops) con proxies de verdad.
+
+## 8. Si algo falla
 
 Apunta el número del paso, lo que esperabas, el texto que salió y, en la pestaña _Red_ del navegador, la ruta y el código
 HTTP de la petición en rojo. No copies cabeceras, cuerpos ni enlaces.
 
-| Lo que ves                                                 | Causa habitual                                                                         |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| La web nombra variables `VITE_FIREBASE_*` en vez del login | Faltan en `frontend/.env`; tras rellenarlas, reinicia `npm run dev`                    |
-| La API no arranca                                          | Falta una variable `FIREBASE_*` o la clave privada perdió los `\n`                     |
-| El login de Firebase funciona, pero la API responde 401    | Las dos carpetas apuntan a proyectos distintos: ejecuta `doctor`                       |
-| No aparece «Crea una» en el login                          | La API arrancó antes de poner `PUBLIC_REGISTRATION=true`: ábrelo en _Ajustes_          |
-| `solominusculas1` se acepta en el paso 1                   | La política de la consola no exige una mayúscula o no es obligatoria. Borra esa cuenta |
+| Lo que ves                                                          | Causa habitual                                                                         |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| La web de React nombra variables `VITE_FIREBASE_*` en vez del login | Faltan en `frontend/.env`; tras rellenarlas, reinicia `npm run dev`                    |
+| La web de Next.js no arranca y nombra una variable                  | Falta o está mal en `frontend/.env`. No muestra el valor                               |
+| La API no arranca                                                   | Falta una variable `FIREBASE_*` o la clave privada perdió los `\n`                     |
+| El login de Firebase funciona, pero la API responde 401             | Las dos carpetas apuntan a proyectos distintos: ejecuta `doctor`                       |
+| No aparece «Crea una» en el login                                   | La API arrancó antes de poner `PUBLIC_REGISTRATION=true`: ábrelo en _Ajustes_          |
+| `solominusculas1` se acepta en el paso 1                            | La política de la consola no exige una mayúscula o no es obligatoria. Borra esa cuenta |
 
-## 8. Recoger
+## 9. Recoger
 
 1. Para la API y la web con Ctrl+C. En `fb-web`: `docker compose --env-file backend/.env down -v` (borra solo la base de
    datos de esta prueba).

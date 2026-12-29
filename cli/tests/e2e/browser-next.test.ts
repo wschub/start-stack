@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -33,6 +34,9 @@ const EVA = { email: "eva@example.com", password: "Clave-de-eva-0001", name: "Ev
 const EVA_NEW = { ...EVA, password: "Clave-nueva-de-eva-0002" };
 /** La crea Ana. */
 const NEW = { email: "nadia@example.com", password: "Clave-de-nadia-0001" };
+const CHECK_SESSION = fileURLToPath(
+  new URL("../../scripts/check-session-cookie.ts", import.meta.url),
+);
 /** El que generó el CLI. */
 let PROXY_SECRET: string;
 
@@ -1251,6 +1255,13 @@ describe("Next.js en el navegador, con Firebase", () => {
     }
     // Lo que se buscó tampoco.
     expect(webService.output()).not.toMatch(/q=eva|@example\.com/);
+  });
+
+  it("el programa de la prueba manual pasa por la API y por la web", async () => {
+    await run("node", [CHECK_SESSION, "--project", root], root, {
+      CHECK_EMAIL: ANA.email,
+      CHECK_PASSWORD: ANA.password,
+    });
   });
 
   it("el navegador solo llamó a esta máquina y a la dirección de Firebase que admite la CSP", () => {

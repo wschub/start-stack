@@ -40,12 +40,14 @@ Every architecture exposes the same HTTP contract, so you can compare them side 
 - **Application settings** editable by the super administrator (public registration is **closed by default**).
 - Optional **React + Vite frontend** (`--frontend react-vite`): login, registration, profile, users, roles and
   settings screens.
+- Or a **Next.js frontend** (`--frontend next`, only with `--auth firebase` for now): the same screens, with its own server
+  and the session in a cookie.
 - Docker, a CI workflow, Prisma migrations and a passing test suite (unit, acceptance, integration).
 
 ## Commands
 
 - `start-stack create <name>`: generate a project (interactive wizard or flags: `--architecture`, `--auth jwt|firebase`,
-  `--frontend react-vite`).
+  `--frontend react-vite|next`).
 - `start-stack add module <name>`: add a complete, tested slice (entity, use cases, routes, permissions,
   Prisma model, tests) in the layout of your architecture.
 - `start-stack add pattern outbox`: add the transactional outbox pattern.
@@ -55,16 +57,16 @@ The full reference is in [`cli/README.md`](cli/README.md).
 
 ## Repository layout
 
-| Folder                | What it is                                                 |
-| --------------------- | ---------------------------------------------------------- |
-| `cli/`                | the `start-stack` command                                  |
-| `create-start-stack/` | thin wrapper so `npm create start-stack` works             |
-| `hex-mockup/`         | reference project, hexagonal: the template the CLI copies  |
-| `ddd-mockup/`         | reference project, DDD                                     |
-| `clean-mockup/`       | reference project, Clean Architecture                      |
-| `mvc-mockup/`         | reference project, simple layers (MVC)                     |
-| `front-mockup/`       | reference frontend, React + Vite (`--frontend react-vite`) |
-| `next-mockup/`        | frontend with Next.js and Firebase, in development         |
+| Folder                | What it is                                                    |
+| --------------------- | ------------------------------------------------------------- |
+| `cli/`                | the `start-stack` command                                     |
+| `create-start-stack/` | thin wrapper so `npm create start-stack` works                |
+| `hex-mockup/`         | reference project, hexagonal: the template the CLI copies     |
+| `ddd-mockup/`         | reference project, DDD                                        |
+| `clean-mockup/`       | reference project, Clean Architecture                         |
+| `mvc-mockup/`         | reference project, simple layers (MVC)                        |
+| `front-mockup/`       | reference frontend, React + Vite (`--frontend react-vite`)    |
+| `next-mockup/`        | reference frontend, Next.js with Firebase (`--frontend next`) |
 
 The reference projects are complete, tested applications. The CLI generates from them, and a "golden"
 test checks that what it generates matches them.

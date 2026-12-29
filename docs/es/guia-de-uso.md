@@ -32,29 +32,29 @@ El paso _Frontend_ dice qué variante se va a generar, según la autenticación 
 
 ```text
 ○ None (API only)                     solo la API
-○ Next.js (Firebase) — coming soon    próximamente
+○ Next.js (Firebase)                  API y web con servidor propio, las dos con Firebase
 ● React + Vite (Firebase)             API y web, las dos con Firebase
 ○ Angular — coming soon               próximamente
 ```
 
-Con JWT, la opción es `React + Vite (JWT)`. Para cambiar de variante, vuelve a empezar y elige la otra autenticación.
+Con JWT, la opción es `React + Vite (JWT)`; `Next.js (JWT)` sale como "coming soon". Para cambiar de variante, vuelve a empezar y elige la otra autenticación.
 
 Antes de escribir nada muestra un resumen, «Your project», con la arquitectura, la autenticación, el frontend y los
 patrones, y pregunta `Generate this project?`. Si respondes que no, no se crea nada. Con `-y` el resumen sale igual, sin
 preguntar. En CI o en un script, sin terminal interactiva, usa siempre `-y`: sin él, el comando termina con un error.
 
-| Opción                                        | Efecto                                                                            |
-| --------------------------------------------- | --------------------------------------------------------------------------------- |
-| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)                               |
-| `--auth <jwt\|firebase>`                      | Autenticación (por defecto `jwt`); `firebase` en las 4 arquitecturas              |
-| `--frontend <none\|react-vite>`               | Añade una app React + Vite en `frontend/` (por defecto, ninguna)                  |
-| `--pattern <outbox\|cqrs>`                    | Añade un patrón; se repite (`cqrs` requiere `outbox`)                             |
-| `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                                            |
-| `--no-git`                                    | No inicializa git                                                                 |
-| `--no-install`                                | No instala dependencias                                                           |
-| `--no-database`                               | No levanta Postgres ni crea el superadministrador                                 |
-| `-y`, `--yes`                                 | Sin preguntas: muestra el resumen y usa los valores por defecto de lo no indicado |
-| `--dry-run`                                   | Lista lo que crearía y no escribe nada                                            |
+| Opción                                        | Efecto                                                                              |
+| --------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `--architecture <hexagonal\|ddd\|clean\|mvc>` | Arquitectura del proyecto (por defecto `hexagonal`)                                 |
+| `--auth <jwt\|firebase>`                      | Autenticación (por defecto `jwt`); `firebase` en las 4 arquitecturas                |
+| `--frontend <none\|react-vite\|next>`         | Añade una web en `frontend/` (por defecto, ninguna); `next` exige `--auth firebase` |
+| `--pattern <outbox\|cqrs>`                    | Añade un patrón; se repite (`cqrs` requiere `outbox`)                               |
+| `--no-docker`                                 | Sin Dockerfile ni contenedor de la API                                              |
+| `--no-git`                                    | No inicializa git                                                                   |
+| `--no-install`                                | No instala dependencias                                                             |
+| `--no-database`                               | No levanta Postgres ni crea el superadministrador                                   |
+| `-y`, `--yes`                                 | Sin preguntas: muestra el resumen y usa los valores por defecto de lo no indicado   |
+| `--dry-run`                                   | Lista lo que crearía y no escribe nada                                              |
 
 Ejemplos:
 
@@ -63,6 +63,7 @@ start-stack create tienda-productos                          # asistente
 start-stack create tienda-productos -y --architecture ddd    # sin preguntas
 start-stack create tienda-productos --dry-run                # solo ver qué crearía
 start-stack create tienda -y --architecture clean --frontend react-vite
+start-stack create tienda -y --auth firebase --frontend next
 ```
 
 Si hay Docker, el asistente puede levantar Postgres (primer puerto libre desde 55432), aplicar las migraciones y
@@ -110,6 +111,58 @@ cd tienda/frontend && npm run verify   # lint + formato + tipos + pruebas + comp
   `VITE_FIREBASE_*` en `frontend/.env`, del mismo proyecto; `doctor` avisa si falta algo o no coinciden.
 
 Detalle del frontend: [front-mockup/README.md](https://github.com/wschub/start-stack/blob/main/front-mockup/README.md).
+
+### Frontend (Next.js)
+
+`--frontend next` genera el mismo monorepo con una web de **Next.js 16** (App Router) en `frontend/`. Hoy solo existe con
+Firebase, en las cuatro arquitecturas.
+
+```bash
+start-stack create tienda --auth firebase --frontend next
+cd tienda/backend  && npm run dev      # API en :3000
+cd tienda/frontend && npm run dev      # web en :3001
+cd tienda/frontend && npm run verify   # lint, formato, tipos, pruebas, compilación y pruebas de la web compilada
+```
+
+Tiene las mismas pantallas que la de React: inicio de sesión, registro, recuperación de contraseña, panel, perfil, usuarios,
+roles y ajustes. Lo que cambia es quién habla con la API:
+
+|                        | React + Vite                                  | Next.js                                                              |
+| ---------------------- | --------------------------------------------- | -------------------------------------------------------------------- |
+| Quién llama a la API   | El navegador                                  | El servidor de Next.js; el navegador no conoce su dirección          |
+| Sesión con Firebase    | ID token, guardado por el SDK en el navegador | Cookie `__session`, que JavaScript no puede leer                     |
+| Configuración          | `VITE_*`, se incrusta al compilar             | Se lee al arrancar: la misma compilación vale para cualquier entorno |
+| Coste de cada consulta | La API verifica el token sin salir a la red   | La API pregunta a Firebase ([cifras](#sesión-con-cookie))            |
+| Despliegue             | Archivos estáticos                            | Un servidor de Node más                                              |
+
+**Variables de `frontend/.env`.** Ninguna lleva `NEXT_PUBLIC_`:
+
+| Variable         | Qué es                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| `API_URL`        | Dirección de la API, vista desde el servidor de Next.js                                             |
+| `APP_ORIGIN`     | Dirección pública de la web, sin barra final. Tiene que estar en el `CORS_ORIGINS` de la API        |
+| `FIREBASE_WEB_*` | `API_KEY`, `AUTH_DOMAIN` y `PROJECT_ID` de la app web, del mismo proyecto que la API                |
+| `CLIENT_IP_HOPS` | Cuántos proxies hay delante de la web. Viene en `0`: [cámbiala al desplegar](#client_ip_hops)       |
+| `PROXY_SECRET`   | El mismo que en la API. El CLI genera uno y lo escribe en `backend/.env` y en `frontend/.env.local` |
+
+El CLI deja puesto `SESSION_COOKIE_ENABLED=true` en la API. Solo faltan los datos de Firebase, y `doctor` avisa de los que
+estén vacíos. Si una variable está mal, el servidor no arranca y dice cuál, sin mostrar su valor.
+
+**Política de seguridad de contenido (CSP).** El navegador solo ejecuta los scripts de la web y solo se conecta a ella y a
+Firebase. Antes de añadir nada de otro sitio:
+
+- Una fuente, una imagen, un servicio externo o el inicio de sesión con Google **se bloquean** hasta que añadas su dirección en
+  `src/server/csp.ts`.
+- `npm run dev` usa una política más débil: comprueba los cambios con `npm run build` y `npm start`.
+- Algunos estilos se permiten por su hash. Si al actualizar una librería falla una prueba, dice cuál es el nuevo; en el
+  [README de la web](https://github.com/wschub/start-stack/blob/main/next-mockup/README.md#recalcular-los-hashes-de-la-csp)
+  está cómo cambiarlo.
+- No protege de una dependencia maliciosa ni limita a dónde llevan los enlaces.
+
+**Docker.** `docker compose --env-file backend/.env --profile app up --build` levanta Postgres, la API y la web. En la imagen de
+la web no entra ningún `.env`: la configuración se da al arrancar el contenedor.
+
+Detalle de la web: [next-mockup/README.md](https://github.com/wschub/start-stack/blob/main/next-mockup/README.md).
 
 ### Autenticación con Firebase
 
@@ -200,6 +253,8 @@ start-stack create tienda --auth firebase
 
 #### El frontend con Firebase
 
+Esto es para React + Vite. Para la otra web, mira [Frontend (Next.js)](#frontend-nextjs).
+
 ```bash
 start-stack create tienda --auth firebase --frontend react-vite
 ```
@@ -224,7 +279,7 @@ contra la enumeración de correos.
 #### Sesión con cookie
 
 `SESSION_COOKIE_ENABLED=true` hace que la API admita, **además** del Bearer, una cookie de sesión de Firebase. Es para un
-frontend con servidor propio, como Next.js; con React + Vite déjala en `false`.
+frontend con servidor propio, como Next.js: con `--frontend next` ya viene en `true`. Con React + Vite déjala en `false`.
 
 - `POST /auth/session` cambia el ID token de un inicio de sesión de hace menos de 5 minutos por la cookie `__session`
   (`HttpOnly`, `SameSite=Lax`, `Secure` en producción). Dura `SESSION_COOKIE_TTL_SECONDS`: 5 días por defecto, de 5 minutos
@@ -270,7 +325,7 @@ cifras serán otras: mídelas ahí.
 >
 > Para probarla con tu proyecto: [prueba manual, sección 6](prueba-firebase.md#6-cookie-de-sesión).
 
-**Con Next.js** (`next-mockup/`, todavía en desarrollo: el CLI no lo genera) ten en cuenta:
+**Con Next.js** ten en cuenta:
 
 - **Latencia y cuotas:** cada petición con cookie es una consulta a Firebase. Una página que pide varios datos hace varias: la
   de inicio, hasta cinco, y tarda unos 300 ms con las cifras de arriba. Con mucho tráfico, revisa las
@@ -278,7 +333,7 @@ cifras serán otras: mídelas ahí.
 - **Varios proyectos en `localhost`:** las cookies no distinguen puertos y todas se llaman `__session`, así que entrar en un
   proyecto cierra la sesión del otro. Usa una ventana privada o un nombre distinto para cada uno, como `a.localhost`.
 - **Firmas falsificadas:** el emulador de Firebase emite cookies sin firmar. Que una firma falsa se rechace solo se comprueba
-  contra un Firebase real, con la prueba manual.
+  contra un Firebase real, con la prueba manual. La web de Next.js todavía no ha pasado esa prueba: solo la API.
 
 El `README.md` del proyecto generado trae las rutas, los errores y el detalle.
 
@@ -532,7 +587,8 @@ curl -X PATCH http://localhost:3000/settings/public_registration \
 frontend y la API quedan en sitios distintos y la sesión no sobrevive ahí: hace falta un dominio propio con
 subdominios, o un proxy que sirva los dos en el mismo origen.**
 
-Esto aplica a `jwt`, que guarda la sesión en una cookie (con Firebase, el frontend de React no usa ninguna). «Mismo sitio» es el mismo dominio
+Esto aplica a `jwt`, que guarda la sesión en una cookie. Con Firebase no: el frontend de React no usa ninguna, y la de Next.js es de
+la propia web. «Mismo sitio» es el mismo dominio
 registrable: `app.ejemplo.com` y `api.ejemplo.com` lo son; `a.vercel.app` y `b.vercel.app` no, porque esos sufijos están
 en la [Public Suffix List](https://publicsuffix.org).
 
@@ -564,7 +620,7 @@ sus credenciales ([Configurar Firebase](#configurar-firebase)). Antes de arranca
 superadministrador:
 `npm run admin:create:prod` (en la imagen: `node dist/cli/create-admin.js`).
 
-### El frontend
+### El frontend de React
 
 - `VITE_API_URL` se incrusta **al compilar**: cada dominio exige volver a compilar.
 - Es una aplicación de una sola página: el servidor debe responder `index.html` en cualquier ruta que no sea un archivo
@@ -583,6 +639,62 @@ Con Firebase, además:
   concreta. Que valgan las de dominio se deduce de ahí: **no lo hemos comprobado con una clave restringida real**. Conviene incluir también el
   de `VITE_FIREBASE_AUTH_DOMAIN`, donde están las páginas de Firebase que abren los enlaces de los correos; no lo
   hemos comprobado con una clave restringida: prueba la recuperación de contraseña después de restringirla.
+
+### El frontend de Next.js
+
+Es un servidor de Node: despliégalo con su `Dockerfile` o con `npm run build` y `npm start`. La API puede estar en otro dominio o
+en una red privada, porque el navegador nunca la llama. Las opciones A y B, que vienen después, son para React.
+
+```bash
+# API
+NODE_ENV=production                 # la cookie pasa a Secure
+CORS_ORIGINS=https://app.ejemplo.com
+SESSION_COOKIE_ENABLED=true
+PROXY_SECRET=…                      # openssl rand -base64 32
+
+# Web
+API_URL=https://api.ejemplo.com
+APP_ORIGIN=https://app.ejemplo.com  # exactamente lo que sale en el navegador
+CLIENT_IP_HOPS=1                    # número exacto de proxies delante de la web
+PROXY_SECRET=…                      # el mismo
+FIREBASE_WEB_API_KEY=…              # y FIREBASE_WEB_AUTH_DOMAIN y FIREBASE_WEB_PROJECT_ID
+```
+
+- Sirve la web por HTTPS: con `Secure`, el navegador no envía la cookie por HTTP.
+- Añade el dominio de la web a los dominios autorizados de Firebase y restringe la API key, igual que con React.
+- Pon la web cerca de la API: cada página hace una o más peticiones entre las dos.
+
+> ⚠️ **Todavía no se ha probado desplegada.** Está probada en local: con un navegador y el emulador de Firebase, y en
+> contenedores. Mide en tu servidor la latencia y comprueba `CLIENT_IP_HOPS`.
+
+#### `CLIENT_IP_HOPS`
+
+Es el número exacto de proxies de confianza **delante de la web** (`TRUST_PROXY` cuenta los que hay delante de la API). Sirve para
+que cada persona tenga sus propios límites de intentos.
+
+| Valor              | Qué pasa                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `0`                | No se envía ninguna IP: todas las personas comparten los límites y una puede agotarlos |
+| De menos           | Se toma la IP de un proxy: también los comparten                                       |
+| **El número real** | Cada persona tiene los suyos                                                           |
+| De más             | Cualquiera puede inventarse su IP y saltárselos                                        |
+
+Cuenta cada pieza que añade una dirección a `X-Forwarded-For`: solo un Nginx o el balanceador de la plataforma, `1`; una CDN y
+además un balanceador, `2`. Compruébalo ya desplegada, con un token inventado:
+
+```bash
+WEB=https://app.ejemplo.com
+for i in $(seq 31); do
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST "$WEB/api/auth/session" -H "Origin: $WEB" \
+    -H 'X-CSRF-Protection: 1' -H 'Authorization: Bearer token.que.falla' -H "X-Forwarded-For: 6.6.6.$i"
+done
+```
+
+1. Deben salir 30 veces `401` y después `429`. Si no llega el `429`, tu valor es de más: la IP inventada cuenta.
+2. Repite **una** petición desde otra red, como la del móvil: debe dar `401`. Si da `429`, tu valor es de menos y las dos redes
+   comparten el límite.
+
+Tu red se queda 15 minutos sin poder iniciar sesión.
 
 ### Opción A: mismo origen, con la API en `/api`
 
@@ -628,12 +740,14 @@ más: un cliente puede falsificar su IP.
 
 ### `PROXY_SECRET`
 
-Para un frontend **con servidor propio** (Next.js, todavía no disponible): todas las peticiones llegan desde ese servidor, así
+Para un frontend **con servidor propio**, como Next.js: todas las peticiones llegan desde ese servidor, así
 que sin esto todas las personas compartirían los límites de intentos. Ese servidor envía la IP real en `X-Client-IP` y el
 secreto en `X-Proxy-Secret`. La API solo hace caso a la IP si el secreto coincide; si no, la ignora **sin rechazar la
 petición** y usa la de siempre (`TRUST_PROXY`). Con React + Vite déjala vacía.
 
-- **Dónde va:** `.env` en la API y `.env.local` en el frontend; git ignora los dos.
+- **Dónde va:** `.env` en la API y `.env.local` en el frontend; git ignora los dos. Con `--frontend next`, el CLI genera uno y lo
+  escribe en los dos.
+- **Qué más necesita:** [`CLIENT_IP_HOPS`](#client_ip_hops) en la web. Con `0` no se envía ninguna IP.
 - **Valor:** 32 bytes aleatorios o más, el mismo en los dos: `openssl rand -base64 32`. No va en `VITE_*` ni en
   `NEXT_PUBLIC_*`, que son públicas.
 - **Rotarlo:** genera otro, cámbialo en la API y en el frontend y reinicia los dos. Entre un reinicio y otro la aplicación
@@ -670,9 +784,11 @@ generado la trae encendida; no lo copies al servidor.
 3. Cierra sesión y recarga: pide entrar.
 4. En las herramientas del navegador, la cookie es `HttpOnly` y `Secure`, con `Path` `/auth` (`/api/auth` en la opción A).
    Con Firebase, el frontend de React no usa cookie: comprueba que las peticiones a la API llevan `Authorization` y que no hay errores de CORS.
+   Con Next.js, la cookie es `__session`, `HttpOnly` y `Secure`, con `Path` `/`, y el navegador no llama a la API.
 5. Recarga en `/users`: carga la aplicación, no un 404.
+6. Con Next.js, la consola del navegador no muestra bloqueos de la CSP en ninguna pantalla que hayas cambiado.
 
 ## 10. Todavía no existen
 
 `add` para otras piezas que no sean `module` (lectura por id, actualización, borrado, extender un contexto DDD
-existente), más patrones (Cloud Tasks, Kafka, saga), otros lenguajes y bases de datos, otros frontends.
+existente), más patrones (Cloud Tasks, Kafka, saga), otros lenguajes y bases de datos, Next.js con JWT y otros frontends.
