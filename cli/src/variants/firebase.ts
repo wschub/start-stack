@@ -1,4 +1,5 @@
 import { parseEnv } from "node:util";
+import type { Frontend, FrontendInfo } from "../frontend.ts";
 import type { Architecture } from "../registry.ts";
 
 /** Algo que debe seguir en un proyecto `firebase` para que funcione; lo revisa `doctor`. */
@@ -83,25 +84,31 @@ export function credentialsWarning(content: string | undefined, path: string): s
   return `empty in ${path}: ${missing.join(", ")}. The API will not start without them. ${HOW_TO_GET}.`;
 }
 
+const FIREBASE_SDK: AuthCheck = {
+  path: "package.json",
+  includes: '"firebase"',
+  message: "the dependency firebase is missing in the frontend",
+};
+
 /** Lo que debe seguir en el frontend de un proyecto `firebase` (rutas dentro de su carpeta). */
-export const FRONTEND_CHECKS: AuthCheck[] = [
-  {
-    path: "package.json",
-    includes: '"firebase"',
-    message: "the dependency firebase is missing in the frontend",
-  },
+export const FRONTEND_CHECKS: Record<Exclude<Frontend, "none">, AuthCheck[]> = {
+  "react-vite": [
+    FIREBASE_SDK,
   {
     path: "src/features/auth/create-auth-provider.ts",
     includes: "createFirebaseAuthProvider",
     message: "the frontend does not use the Firebase adapter",
   },
-];
-
-const WEB_SETTINGS = [
-  "VITE_FIREBASE_API_KEY",
-  "VITE_FIREBASE_AUTH_DOMAIN",
-  "VITE_FIREBASE_PROJECT_ID",
-] as const;
+  ],
+  next: [
+    FIREBASE_SDK,
+    {
+      path: "src/server/api-routes.ts",
+      includes: "/auth/session",
+      message: "the frontend does not open the session at the API",
+    },
+  ],
+};
 
 const WEB_HOW_TO_GET = "Firebase console: Project settings → Your apps → Web app";
 
@@ -118,20 +125,22 @@ export interface EnvFile {
 export function webSettingsWarning(
   web: EnvFile & { local: string | undefined },
   api: EnvFile,
+  settings: FrontendInfo["firebaseSettings"],
 ): string | undefined {
+  const projectVariable = settings[2];
   if (web.content === undefined && web.local === undefined) {
-    return `there is no ${web.path}: copy .env.example and fill in ${WEB_SETTINGS.join(", ")}. ${WEB_HOW_TO_GET}.`;
+    return `there is no ${web.path}: copy .env.example and fill in ${settings.join(", ")}. ${WEB_HOW_TO_GET}.`;
   }
-  // En Vite, .env.local manda sobre .env.
+  // En Vite y en Next.js, .env.local manda sobre .env.
   const env = { ...parseEnv(web.content ?? ""), ...parseEnv(web.local ?? "") };
-  const missing = WEB_SETTINGS.filter((name) => !env[name]?.trim());
+  const missing = settings.filter((name) => !env[name]?.trim());
   if (missing.length > 0) {
     return `empty in ${web.path}: ${missing.join(", ")}. The web application will not let anyone sign in without them. ${WEB_HOW_TO_GET}.`;
   }
   const project = parseEnv(api.content ?? "")["FIREBASE_PROJECT_ID"]?.trim();
-  if (!project || project === env["VITE_FIREBASE_PROJECT_ID"]?.trim()) return undefined;
+  if (!project || project === env[projectVariable]?.trim()) return undefined;
   return (
-    `VITE_FIREBASE_PROJECT_ID in ${web.path} is not the same project as FIREBASE_PROJECT_ID in ${api.path}: ` +
+    `${projectVariable} in ${web.path} is not the same project as FIREBASE_PROJECT_ID in ${api.path}: ` +
     "the API will reject every sign-in."
   );
 }

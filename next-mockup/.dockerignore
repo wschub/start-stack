@@ -1,0 +1,21 @@
+node_modules
+.next
+coverage
+*.tsbuildinfo
+.git
+.github
+.husky
+# Ningún .env entra en la imagen: Next.js los copiaría en el resultado de la compilación.
+**/.env
+**/.env.*
+tests
+*.md
+.DS_Store
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# Claves de cuenta de servicio: nunca dentro de la imagen
+**/*firebase-adminsdk*.json
+**/service-account*.json
+**/*serviceAccount*.json

@@ -7,3 +7,8 @@ coverage
 .env.*
 !.env.example
 .DS_Store
+
+# Claves de cuenta de servicio: son de la API, no de esta web
+*firebase-adminsdk*.json
+service-account*.json
+*serviceAccount*.json

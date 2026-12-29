@@ -60,6 +60,50 @@ export function connectionWarnings({ web, api, viteConfig }: ConnectionFiles): s
   return warnings;
 }
 
+/**
+ * Lo mismo con un frontend que tiene servidor propio (Next.js): su servidor llama a la API, y toda escritura exige que
+ * `APP_ORIGIN` esté en `CORS_ORIGINS`. Además, sin la cookie de sesión nadie puede entrar. No imprime los valores.
+ */
+export function serverConnectionWarnings({
+  web,
+  api,
+}: Pick<ConnectionFiles, "web" | "api">): string[] {
+  if (api.content === undefined || (web.content ?? web.local) === undefined) return [];
+  const webEnv = { ...parseEnv(web.content ?? ""), ...parseEnv(web.local ?? "") };
+  const apiEnv = parseEnv(api.content);
+  const value = webEnv["API_URL"]?.trim() ?? "";
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  if (url === undefined || !["http:", "https:"].includes(url.protocol)) {
+    return [`API_URL in ${web.path} is not an http(s) URL: the web application will not start.`];
+  }
+  // Una API desplegada no usa este `.env`.
+  if (!LOCAL_HOSTS.includes(url.hostname)) return [];
+
+  const warnings: string[] = [];
+  const port = url.port || (url.protocol === "https:" ? "443" : "80");
+  const apiPorts = [apiEnv["PORT"]?.trim() || DEFAULT_API_PORT, apiEnv["API_PORT"]?.trim()];
+  if (!apiPorts.includes(port)) {
+    warnings.push(
+      `API_URL in ${web.path} uses port ${port}, but PORT in ${api.path} is ${apiPorts[0]}: the web application will not reach the API.`,
+    );
+  }
+  if (apiEnv["SESSION_COOKIE_ENABLED"]?.trim() !== "true") {
+    warnings.push(
+      `SESSION_COOKIE_ENABLED in ${api.path} is not true: nobody will be able to sign in to the web application.`,
+    );
+  }
+  const origin = webEnv["APP_ORIGIN"]?.trim() ?? "";
+  const allowed = (apiEnv["CORS_ORIGINS"] ?? "").split(",").map((entry) => entry.trim());
+  if (origin === "") {
+    warnings.push(`APP_ORIGIN is empty in ${web.path}: the web application will not start.`);
+  } else if (!allowed.includes(origin)) {
+    warnings.push(
+      `CORS_ORIGINS in ${api.path} does not include the APP_ORIGIN of ${web.path}: the API will reject every change made from the web application.`,
+    );
+  }
+  return warnings;
+}
+
 const MIN_PROXY_SECRET = 43;
 
 /**

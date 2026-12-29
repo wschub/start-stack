@@ -230,3 +230,15 @@ updates:
       # La imagen se queda en la LTS de Node que indica .nvmrc.
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: /next-mockup
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(docker)
+    ignore:
+      # La imagen se queda en la LTS de Node que indica .nvmrc.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

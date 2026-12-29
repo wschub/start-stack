@@ -129,6 +129,23 @@ describe("CLI instalado desde las tarballs", () => {
     });
   });
 
+  it("genera con Next.js los mismos archivos que hay en la maqueta, también los de nombre raro", async () => {
+    const flags = ["--auth", "firebase", "--frontend", "next", ...CREATE];
+    await ok("node", confined("start-stack/dist/bin.js", ["create", "web", ...flags]), projects);
+
+    const listed = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "next-mockup"], {
+      cwd: repo,
+      encoding: "utf8",
+    });
+    const files = listed
+      .split("\n")
+      .filter((path) => path !== "" && !path.includes("/.husky/") && existsSync(join(repo, path)))
+      .map((path) => path.replace("next-mockup/", ""));
+    expect(files).toEqual(expect.arrayContaining(["Dockerfile", ".dockerignore", ".gitignore"]));
+    expect(files.some((path) => path.includes("[...path]"))).toBe(true);
+    expect(files.filter((path) => !existsSync(join(projects, "web/frontend", path)))).toEqual([]);
+  });
+
   it("add pattern cqrs sobre un proyecto con outbox, y el resultado compila", async () => {
     const project = join(projects, "added");
     await ok(

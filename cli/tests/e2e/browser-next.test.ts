@@ -1,9 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.ts";
@@ -22,12 +20,12 @@ import {
 import { HOST, ownPort, type Service, startService } from "./stack.ts";
 
 /**
- * next-mockup en un Chrome real, contra la API de un proyecto generado, su Postgres y el emulador de Firebase.
+ * Un proyecto generado con `--auth firebase --frontend next`: su web en un Chrome real, su API, su Postgres y el emulador
+ * de Firebase.
  *
  * Límite: el emulador emite cookies sin firmar, así que aquí no se demuestra que una firma falsa se rechace. Eso solo se
  * comprueba contra un Firebase real (docs/es/prueba-firebase.md).
  */
-const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const ANA = { email: "ana@example.com", password: "Clave-de-ana-0001", name: "Ana Prueba" };
 const BOB = { email: "bob@example.com", password: "Clave-de-bob-0001", name: "Bob Prueba" };
 /** Se registra ella misma; después cambia de contraseña. */
@@ -35,11 +33,13 @@ const EVA = { email: "eva@example.com", password: "Clave-de-eva-0001", name: "Ev
 const EVA_NEW = { ...EVA, password: "Clave-nueva-de-eva-0002" };
 /** La crea Ana. */
 const NEW = { email: "nadia@example.com", password: "Clave-de-nadia-0001" };
-const PROXY_SECRET = randomBytes(48).toString("base64url");
+/** El que generó el CLI. */
+let PROXY_SECRET: string;
 
 const workspace = mkdtempSync(join(tmpdir(), "start-stack-e2e-next-"));
-const project = join(workspace, "e2e-next-api");
-const next = join(workspace, "next-mockup");
+const root = join(workspace, "e2e-next");
+const project = join(root, "backend");
+const next = join(root, "frontend");
 const services: Service[] = [];
 let web: string;
 let api: string;
@@ -105,10 +105,10 @@ beforeAll(async () => {
   api = `http://${HOST}:${apiPort}`;
   web = `http://${HOST}:${webPort}`;
 
-  const createApi = async () => {
+  const createProject = async () => {
     const ui = new FakeUi();
-    const flags = ["--auth", "firebase", "--frontend", "none", "--no-git"];
-    const code = await main(["create", "e2e-next-api", "--yes", ...flags], {
+    const flags = ["--auth", "firebase", "--frontend", "next", "--no-git"];
+    const code = await main(["create", "e2e-next", "--yes", ...flags], {
       prompter: new ScriptedPrompter([]),
       ui,
       runner: processRunner,
@@ -117,52 +117,36 @@ beforeAll(async () => {
       findFreePort: ownPort,
     });
     expect(code, ui.lines.join("\n")).toBe(0);
-  };
-  // Una copia limpia, con sus propias dependencias: la carpeta del repositorio no se toca.
-  const buildWeb = async () => {
-    const listed = execFileSync("git", ["ls-files", "-coz", "--exclude-standard", "next-mockup"], {
-      cwd: REPO,
-      encoding: "utf8",
-    });
-    for (const file of listed.split("\0").filter(Boolean)) {
-      cpSync(join(REPO, file), join(workspace, file), { recursive: true });
-    }
-    await run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], next);
     await run("npm", ["run", "build"], next, {
       NEXT_TELEMETRY_DISABLED: "1",
       NODE_ENV: "production",
     });
   };
-  const [service] = await Promise.all([startEmulator(workspace), createApi(), buildWeb()]);
+  const [service] = await Promise.all([startEmulator(workspace), createProject()]);
   services.push(service);
   emulator = service.url;
 
+  // Solo lo que cambia en esta máquina: la cookie de sesión y el secreto compartido ya vienen puestos.
   setEnv(join(project, ".env"), {
     ...firebaseApiEnv(emulator),
     PORT: String(apiPort),
     CORS_ORIGINS: web,
-    SESSION_COOKIE_ENABLED: "true",
     PUBLIC_REGISTRATION: "true",
     FIREBASE_REQUIRE_EMAIL_VERIFIED: "true",
-    PROXY_SECRET,
   });
+  PROXY_SECRET = parseEnv(readFileSync(join(project, ".env"), "utf8"))["PROXY_SECRET"] ?? "";
+  expect(PROXY_SECRET.length).toBeGreaterThanOrEqual(43);
   // Después de compilar: la misma compilación sirve para cualquier entorno.
-  writeFileSync(
-    join(next, ".env.local"),
-    Object.entries({
-      API_URL: api,
-      APP_ORIGIN: web,
-      CLIENT_IP_HOPS: "1",
-      PROXY_SECRET,
-      FIREBASE_WEB_API_KEY: "e2e",
-      FIREBASE_WEB_AUTH_DOMAIN: `${FIREBASE_PROJECT}.firebaseapp.com`,
-      FIREBASE_WEB_PROJECT_ID: FIREBASE_PROJECT,
-      // En producción no hace nada: el navegador sigue pidiendo la dirección de Google.
-      FIREBASE_AUTH_EMULATOR_HOST: new URL(emulator).host,
-    })
-      .map(([name, value]) => `${name}=${value}\n`)
-      .join(""),
-  );
+  setEnv(join(next, ".env"), {
+    API_URL: api,
+    APP_ORIGIN: web,
+    CLIENT_IP_HOPS: "1",
+    FIREBASE_WEB_API_KEY: "e2e",
+    FIREBASE_WEB_AUTH_DOMAIN: `${FIREBASE_PROJECT}.firebaseapp.com`,
+    FIREBASE_WEB_PROJECT_ID: FIREBASE_PROJECT,
+    // En producción no hace nada: el navegador sigue pidiendo la dirección de Google.
+    FIREBASE_AUTH_EMULATOR_HOST: new URL(emulator).host,
+  });
   for (const { email, password, name } of [ANA, BOB]) {
     const [first = "", last = ""] = name.split(" ");
     await run(
@@ -188,7 +172,7 @@ beforeAll(async () => {
       // Vitest pone NODE_ENV=test, y con él Next.js no lee .env.local.
       env: { NEXT_TELEMETRY_DISABLED: "1", NODE_ENV: "production" },
       listening: "Ready in",
-      ready: responds(`${web}/login`, "<title>next-mockup</title>"),
+      ready: responds(`${web}/login`, "<title>e2e-next-web</title>"),
     },
   );
   services.push(apiService, webService);
@@ -202,7 +186,7 @@ afterAll(async () => {
   await browser?.close();
   for (const service of services.reverse()) await service.stop();
   // Solo lo de este proyecto: su contenedor, su red y su volumen.
-  await processRunner.run("docker", ["compose", "down", "--volumes"], { cwd: project });
+  await processRunner.run("docker", ["compose", "down", "--volumes"], { cwd: root });
   rmSync(workspace, { recursive: true, force: true });
 });
 
@@ -215,7 +199,8 @@ afterEach(async ({ task }) => {
   if (task.result?.state !== "fail") return;
   broken = true;
   const text = await page?.locator("body").innerText();
-  console.error([page?.url(), text, webService?.output().slice(-2000)].join("\n"));
+  const logs = [webService, apiService].map((service) => service?.output().slice(-3000));
+  console.error([page?.url(), text, ...logs].join("\n"));
 });
 
 const button = (label: string, on = page) => on.getByRole("button", { name: label, exact: true });
@@ -324,7 +309,7 @@ async function replaceCookie(value: string) {
   ]);
 }
 
-describe("next-mockup en el navegador, con Firebase", () => {
+describe("Next.js en el navegador, con Firebase", () => {
   it("sin sesión, una página protegida lleva a la entrada", async () => {
     await page.goto(`${web}/profile`);
 

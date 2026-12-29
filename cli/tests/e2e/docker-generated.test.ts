@@ -1,7 +1,8 @@
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseEnv } from "node:util";
 import { afterAll, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.ts";
 import { findFreePort } from "../../src/ports.ts";
@@ -52,9 +53,10 @@ function composeOf(project: string, name: string, options: string[], env: Record
     return { code: result.code, output: stripAnsi(result.output).slice(-4000) };
   };
   cleanups.push(async () => {
-    await run("down", "--volumes");
+    const down = await run("down", "--volumes");
+    if (down.code !== 0) console.error(`compose down (${name}):\n${down.output}`);
     // Por nombre: `down --rmi local` no borra las imágenes si solo se construyó y no hay contenedores.
-    const images = ["api", "migrate"].map((service) => `smoke-${name}-${service}`);
+    const images = ["api", "migrate", "web"].map((service) => `smoke-${name}-${service}`);
     await processRunner.run("docker", ["image", "rm", ...images], { cwd: project });
   });
   return run;
@@ -158,5 +160,100 @@ describe("imagen Docker de un proyecto generado: con frontend y Firebase", () =>
     expect(preflight.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
     // Sin cookies: por eso el frontend con Firebase pide con credentials: "omit".
     expect(preflight.headers.get("access-control-allow-credentials")).toBeNull();
+  });
+});
+
+describe("imagen Docker de un proyecto generado: con Next.js", () => {
+  const name = "e2e-docker-next";
+  const image = `smoke-${name}-web`;
+  let project: string;
+
+  it("build y arranque de la API y la web: la web responde, exige sesión y habla con la API", async () => {
+    project = await generate(name, ["--auth", "firebase", "--frontend", "next"]);
+    const [apiPort, webPort] = [await findFreePort(3300), await findFreePort(3400)];
+    const env = join(project, "frontend/.env");
+    writeFileSync(
+      env,
+      readFileSync(env, "utf8")
+        .replace(/^FIREBASE_WEB_API_KEY=$/m, "FIREBASE_WEB_API_KEY=canary-api-key")
+        .replace(/^FIREBASE_WEB_AUTH_DOMAIN=$/m, "FIREBASE_WEB_AUTH_DOMAIN=canary-domain")
+        .replace(/^FIREBASE_WEB_PROJECT_ID=$/m, "FIREBASE_WEB_PROJECT_ID=canary-project")
+        // Obliga a usar el secreto de .env.local: sin él, la web no arrancaría.
+        .replace(/^CLIENT_IP_HOPS=0$/m, "CLIENT_IP_HOPS=1"),
+    );
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const web = `http://localhost:${webPort}`;
+    const compose = composeOf(project, name, ["--env-file", "backend/.env"], {
+      API_PORT: String(apiPort),
+      WEB_PORT: String(webPort),
+      CORS_ORIGINS: web,
+      FIREBASE_PROJECT_ID: "e2e-project",
+      FIREBASE_CLIENT_EMAIL: "e2e@e2e-project.iam.gserviceaccount.com",
+      FIREBASE_PRIVATE_KEY: String(privateKey.export({ type: "pkcs8", format: "pem" })),
+    });
+
+    const up = await compose("up", "--build", "--detach", "--wait");
+    const logs = up.code === 0 ? "" : (await compose("logs")).output;
+    expect(up.code, `${up.output}\n${logs}`).toBe(0);
+
+    const at = `http://127.0.0.1:${webPort}`;
+    const login = await fetch(`${at}/login`);
+    expect(login.status).toBe(200);
+    expect(login.headers.get("content-security-policy")).toContain("'strict-dynamic'");
+    expect(await login.text()).toContain("canary-api-key");
+    const users = await fetch(`${at}/users`, { redirect: "manual" });
+    expect([users.status, users.headers.get("location")]).toEqual([
+      307,
+      `${web}/login?from=%2Fusers`,
+    ]);
+    // La respuesta es de la API: la web la alcanza, y la API admite la cookie de sesión.
+    const session = await fetch(`${at}/api/auth/session`, {
+      method: "POST",
+      headers: { origin: web, "x-csrf-protection": "1", authorization: "Bearer no-vale" },
+    });
+    expect(session.status).toBe(401);
+  });
+
+  it("la imagen no lleva ningún .env ni sus valores, y no corre como root", async () => {
+    const secret = parseEnv(readFileSync(join(project, "frontend/.env.local"), "utf8"))[
+      "PROXY_SECRET"
+    ] as string;
+    const script = [
+      "id -u",
+      "echo files:$(find /app -name '.env*' -not -path '*/node_modules/*' | wc -l)",
+      `echo found:$(grep -rlE '${secret}|canary-(api-key|domain|project)' /app | wc -l)`,
+      // Testigo: buscar así sí encuentra lo que está.
+      "echo control:$(grep -rl '/api/auth/session' /app/.next | head -1 | wc -l)",
+    ].join("; ");
+    const inside = await processRunner.run(
+      "docker",
+      ["run", "--rm", "--entrypoint", "sh", image, "-c", script],
+      { cwd: project },
+    );
+    expect(inside.code, inside.output).toBe(0);
+    expect(stripAnsi(inside.output).trim().split(/\s+/)).toEqual([
+      "1000",
+      "files:0",
+      "found:0",
+      "control:1",
+    ]);
+    const history = await processRunner.run(
+      "docker",
+      ["history", "--no-trunc", "--format", "{{.CreatedBy}}", image],
+      { cwd: project },
+    );
+    expect(history.output).toContain("server.js");
+    expect(history.output).not.toContain(secret);
+  });
+
+  it("si un .env llega al contexto, la imagen no se construye", async () => {
+    const ignore = join(project, "frontend/.dockerignore");
+    writeFileSync(ignore, readFileSync(ignore, "utf8").replace(/^\*\*\/\.env.*\n/gm, ""));
+    const build = await processRunner.run("docker", ["build", "--progress", "plain", "."], {
+      cwd: join(project, "frontend"),
+      env: { ...PLAIN_OUTPUT_ENV },
+    });
+    expect(build.code).not.toBe(0);
+    expect(build.output).toContain("There is a .env file in the build context");
   });
 });

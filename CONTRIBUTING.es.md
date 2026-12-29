@@ -14,7 +14,7 @@ genera y el frontend de referencia. English: [CONTRIBUTING.md](CONTRIBUTING.md).
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `hex-mockup/`, `ddd-mockup/`, `clean-mockup/`, `mvc-mockup/` | Backends de referencia, uno por arquitectura. **Son las plantillas que copia el CLI.**                                  |
 | `front-mockup/`                                              | Frontend de referencia (React + Vite)                                                                                   |
-| `next-mockup/`                                               | Frontend de referencia (Next.js + Firebase). En desarrollo: el CLI todavía no lo genera                                 |
+| `next-mockup/`                                               | Frontend de referencia (Next.js). Ya usa Firebase; todavía no hay variante JWT                                          |
 | `cli/`                                                       | El comando `start-stack`. `cli/variants/firebase/<arq>/` guarda la variante Firebase como una _capa_ sobre cada backend |
 | `create-start-stack/`                                        | Envoltorio de `npm create start-stack`                                                                                  |
 

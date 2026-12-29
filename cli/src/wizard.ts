@@ -1,4 +1,5 @@
 import { CancelError, UserError } from "./errors.ts";
+import { type Frontend, frontendSupports } from "./frontend.ts";
 import {
   isSupported,
   type ProjectOptions,
@@ -60,6 +61,13 @@ function unavailableReason(
   chosen: Record<string, string>,
   env: WizardEnvironment,
 ): string | undefined {
+  if (step.id === "frontend") {
+    // Lo que no se soporta con ninguna autenticación lo dice `validateChoice`.
+    const auth = chosen.auth as ProjectOptions["auth"];
+    if (!isSupported(step, value) || frontendSupports(value as Frontend, auth)) return undefined;
+    const choice = step.choices.find((candidate) => candidate.value === value);
+    return `${choice ? choiceLabel(choice, auth) : value} is not available yet (coming soon); it needs --auth firebase`;
+  }
   if (step.id !== "auth" || value !== "firebase") return undefined;
   const architecture = chosen.architecture as Architecture;
   const available = env.hasFirebaseLayer ?? defaultHasFirebaseLayer;

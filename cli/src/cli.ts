@@ -62,8 +62,8 @@ Usage
 Options
   --architecture <hexagonal|ddd|clean|mvc>   architecture of the project (default: hexagonal)
   --auth <jwt|firebase>                  authentication (default: jwt)
-  --frontend <none|react-vite>           add a React + Vite app next to the API (backend/ + frontend/),
-                                         ready for the --auth you choose
+  --frontend <none|react-vite|next>      add a web app next to the API (backend/ + frontend/), ready for
+                                         the --auth you choose; next (Next.js) requires --auth firebase
   --type, --language, --package-manager  other choices; only the default is supported for now
   --pattern <name>                       add a pattern (repeatable):
 ${PATTERN_HELP}
@@ -147,8 +147,8 @@ function nextSteps(
       ...(frontend === "none"
         ? []
         : [
-            "# Then VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN",
-            `# and VITE_FIREBASE_PROJECT_ID in ${FRONTEND_INFO[frontend].folder}/.env (same project).`,
+            `# Then ${FRONTEND_INFO[frontend].firebaseSettings.slice(0, 2).join(", ")}`,
+            `# and ${FRONTEND_INFO[frontend].firebaseSettings[2]} in ${FRONTEND_INFO[frontend].folder}/.env (same project).`,
           ]),
       `# See ${folder}README.en.md, “Set up Firebase”.`,
     );
@@ -169,13 +169,21 @@ function nextSteps(
       ...(docker
         ? [
             "",
-            "Or run the API in a container instead:",
+            `Or run ${web.container ? "both in containers" : "the API in a container"} instead:`,
             "docker compose --env-file backend/.env --profile app up --build",
           ]
         : []),
       "",
       "Then open http://localhost:3000/health/ready and http://localhost:" + web.port,
       `First entity: backend/${guide}`,
+      ...(web.proxySecret
+        ? [
+            "",
+            `Before deploying, set CLIENT_IP_HOPS in ${web.folder}/.env: the exact`,
+            "number of proxies in front of the web app. With 0, everyone shares",
+            "the same attempt limits.",
+          ]
+        : []),
     );
   }
   return lines.join("\n");
@@ -245,7 +253,9 @@ async function create(
     const front = FRONTEND_INFO[options.frontend];
     const base = readFrontendTemplate(options.frontend);
     const source =
-      options.auth === "firebase" ? applyFrontendVariant(base, "firebase", options.frontend) : base;
+      options.auth === front.mockupAuth || options.auth === "jwt"
+        ? base
+        : applyFrontendVariant(base, options.auth, options.frontend);
     const web = renderFrontend(source, {
       name: `${options.name}-web`,
       mockup: front.mockup,

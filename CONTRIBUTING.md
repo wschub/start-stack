@@ -14,7 +14,7 @@ from, and the reference frontend. Spanish speakers: [CONTRIBUTING.es.md](CONTRIB
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `hex-mockup/`, `ddd-mockup/`, `clean-mockup/`, `mvc-mockup/` | Reference backends, one per architecture. **They are the templates the CLI copies.**                                 |
 | `front-mockup/`                                              | Reference frontend (React + Vite)                                                                                    |
-| `next-mockup/`                                               | Reference frontend (Next.js + Firebase). In development: the CLI does not generate it yet                            |
+| `next-mockup/`                                               | Reference frontend (Next.js). It already uses Firebase; there is no JWT variant yet                                  |
 | `cli/`                                                       | The `start-stack` command. `cli/variants/firebase/<arch>/` holds the Firebase variant as a _layer_ over each backend |
 | `create-start-stack/`                                        | `npm create start-stack` wrapper                                                                                     |
 

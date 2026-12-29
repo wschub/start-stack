@@ -1,7 +1,8 @@
 # next-mockup
 
-Frontend de referencia con **Next.js 16** (App Router) y Firebase Authentication, para la API de start-stack. Por ahora trae
-inicio y cierre de sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio, el perfil y la gestión de usuarios, roles y ajustes. El CLI **todavía no lo genera**.
+Aplicación web con **Next.js 16** (App Router) y Firebase Authentication, para una API de start-stack. Trae inicio y cierre de
+sesión, registro, recuperación de contraseña, rutas protegidas, la página de inicio, el perfil y la gestión de usuarios, roles y
+ajustes.
 
 [English](README.en.md)
 
@@ -14,11 +15,11 @@ SESSION_COOKIE_ENABLED=true
 CORS_ORIGINS=http://localhost:3001
 ```
 
-Y en esta carpeta:
+En esta carpeta, rellena `FIREBASE_WEB_*` en `.env`, del mismo proyecto de Firebase que la API. Si no tienes `.env`, copia
+`.env.example`. Después:
 
 ```bash
 npm ci
-cp .env.example .env.local     # rellena FIREBASE_WEB_*, del mismo proyecto que la API
 npm run dev                    # http://localhost:3001
 npm run verify                 # lint, formato, tipos, pruebas, compilación y pruebas de la web compilada
 ```
@@ -39,6 +40,19 @@ Se leen en el servidor al arrancar, no al compilar. Ninguna lleva `NEXT_PUBLIC_`
 
 > ⚠️ **`CLIENT_IP_HOPS` es el número exacto de proxies.** De menos, todas las personas comparten los límites de intentos. De
 > más, cualquiera puede inventarse su IP y saltárselos.
+
+## Docker
+
+```bash
+docker build -t web .
+docker run --rm -p 3001:3001 --env-file .env --env-file .env.local -e API_URL=… web
+```
+
+- **Ningún `.env` entra en la imagen.** `.dockerignore` los deja fuera y, si aparece alguno, la compilación falla. Next.js copia
+  `.env` en el resultado de la compilación, así que sin esto acabaría dentro.
+- **La configuración se da al arrancar**, con variables de entorno: la misma imagen vale para cualquier entorno. Sin las
+  obligatorias, el servidor termina y dice cuáles faltan.
+- **La comprobación de salud** solo mira si este servidor responde, no si la API está disponible.
 
 ## Cómo funciona la sesión
 
@@ -131,8 +145,3 @@ Para un `style` propio, mejor una clase de CSS: no necesita hash. Para calcular 
 ```sh
 printf '%s' 'pointer-events:none' | openssl dgst -sha256 -binary | openssl base64
 ```
-
-## Archivos compartidos con front-mockup
-
-Los componentes base, los textos y los estilos son copias idénticas. Cambia el original en `front-mockup/` y ejecuta
-`node tools/shared-front.mjs` desde la raíz: una prueba falla si difieren.

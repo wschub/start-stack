@@ -5,25 +5,83 @@ import { UserError } from "./errors.ts";
 import type { ProjectOptions } from "./options.ts";
 import { CLI_ROOT, type Tree } from "./template.ts";
 
+type Auth = ProjectOptions["auth"];
+
 /** Lo que se puede elegir en el paso `frontend` y el CLI sabe generar. */
-export type Frontend = "none" | "react-vite";
+export type Frontend = "none" | "react-vite" | "next";
 
 export interface FrontendInfo {
+  /** Cómo se nombra en los textos del proyecto generado. */
+  label: string;
   /** Carpeta de la maqueta de referencia (en la raíz del repositorio de start-stack). */
   mockup: string;
   /** Carpeta del proyecto generado donde vive el frontend. */
   folder: string;
   /** Puerto del servidor de desarrollo; es también el origen que el backend admite por CORS. */
   port: number;
+  /** Autenticaciones con las que se puede generar. */
+  auths: readonly Auth[];
+  /** La que trae la propia maqueta; las demás se aplican como una capa encima. */
+  mockupAuth: Auth;
+  bundler: string;
+  /** Las tres variables de la configuración web de Firebase, en el `.env` del frontend. */
+  firebaseSettings: readonly [apiKey: string, authDomain: string, projectId: string];
+  /** Los pasos de su trabajo de CI, después de `npm ci`. */
+  ciSteps: readonly string[];
+  /** Tiene su propia imagen: un servicio `web` en el compose. */
+  container?: boolean;
   /** Tiene servidor propio (Next.js): con Firebase, la API nace admitiendo también la cookie de sesión. */
   sessionCookie?: boolean;
   /** Tiene servidor propio (Next.js): comparte con la API el secreto que avala la IP real de cada persona. */
   proxySecret?: boolean;
 }
 
+const CI_QUALITY = ["npm run lint", "npm run format:check", "npm run typecheck", "npm test"];
+
 export const FRONTEND_INFO: Record<Exclude<Frontend, "none">, FrontendInfo> = {
-  "react-vite": { mockup: "front-mockup", folder: "frontend", port: 5173 },
+  "react-vite": {
+    label: "React + Vite",
+    mockup: "front-mockup",
+    folder: "frontend",
+    port: 5173,
+    auths: ["jwt", "firebase"],
+    mockupAuth: "jwt",
+    bundler: "vite",
+    firebaseSettings: [
+      "VITE_FIREBASE_API_KEY",
+      "VITE_FIREBASE_AUTH_DOMAIN",
+      "VITE_FIREBASE_PROJECT_ID",
+    ],
+    ciSteps: [...CI_QUALITY, "npm run build"],
+  },
+  next: {
+    label: "Next.js",
+    mockup: "next-mockup",
+    folder: "frontend",
+    port: 3001,
+    auths: ["firebase"],
+    mockupAuth: "firebase",
+    bundler: "turbopack",
+    firebaseSettings: [
+      "FIREBASE_WEB_API_KEY",
+      "FIREBASE_WEB_AUTH_DOMAIN",
+      "FIREBASE_WEB_PROJECT_ID",
+    ],
+    ciSteps: [
+      ...CI_QUALITY,
+      "npm run build:check",
+      "npm run test:built",
+      "npm audit --omit=dev --audit-level=high",
+    ],
+    container: true,
+    sessionCookie: true,
+    proxySecret: true,
+  },
 };
+
+/** ¿Se puede generar ese frontend con esa autenticación? */
+export const frontendSupports = (frontend: Frontend, auth: Auth): boolean =>
+  frontend === "none" || FRONTEND_INFO[frontend].auths.includes(auth);
 
 /** Carpeta del backend en un proyecto con frontend. Sin frontend, el proyecto es plano (`"."`). */
 export const BACKEND_FOLDER = "backend";
@@ -143,7 +201,7 @@ function backendCi(text: string): string {
   );
 }
 
-const FRONTEND_CI_JOB = (folder: string) => `
+const FRONTEND_CI_JOB = ({ folder, ciSteps }: FrontendInfo) => `
   frontend:
     name: Frontend (calidad, pruebas y compilación)
     runs-on: ubuntu-latest
@@ -159,18 +217,62 @@ const FRONTEND_CI_JOB = (folder: string) => `
           cache: npm
           cache-dependency-path: ${folder}/package-lock.json
       - run: npm ci
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+${ciSteps.map((command) => `      - run: ${command}\n`).join("")}`;
+
+/** Con contenedor propio, la CI también comprueba que la web arranca y enseña la entrada. */
+function smokeWeb(ci: string, { port }: FrontendInfo): string {
+  const before = /^ {6}- name: Registros de los contenedores/m;
+  if (!before.test(ci)) throw new UserError("The template changed: ci.yml has no container logs.");
+  return ci.replace(
+    before,
+    (step) => `      - name: Humo del contenedor de la web
+        working-directory: .
+        run: curl --fail --silent --show-error --output /dev/null --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:${port}/login
+${step}`,
+  );
+}
+
+/** El servicio `web` del compose. Sus variables llegan al arrancar: ninguna entra en la imagen. */
+const webService = ({ folder, port }: FrontendInfo) => `
+  web:
+    profiles: ["app"]
+    build:
+      context: ./${folder}
+    # Los datos de Firebase y el secreto compartido salen de ${folder}/.env y ${folder}/.env.local.
+    env_file:
+      - path: ./${folder}/.env
+        required: false
+      - path: ./${folder}/.env.local
+        required: false
+    environment:
+      # Dentro de compose la API se llama \`api\`. Con otro WEB_PORT, cambia también CORS_ORIGINS en ${BACKEND_FOLDER}/.env.
+      API_URL: http://api:3000
+      APP_ORIGIN: http://localhost:\${WEB_PORT:-${port}}
+    ports:
+      - "127.0.0.1:\${WEB_PORT:-${port}}:${port}"
+    depends_on:
+      - api
 `;
+
+function addWebService(compose: string, info: FrontendInfo): string {
+  if (!compose.includes("\nvolumes:\n"))
+    throw new UserError("The template changed: docker-compose.yml has no volumes.");
+  return compose.replace("\nvolumes:\n", () => `${webService(info)}\nvolumes:\n`);
+}
+
+/** Quita la imagen de la web, como `--no-docker` quita la de la API. */
+function removeWebDocker(tree: Tree, folder: string): void {
+  for (const file of ["Dockerfile", ".dockerignore"]) tree.delete(`${folder}/${file}`);
+  for (const readme of ["README.md", "README.en.md"]) {
+    edit(tree, `${folder}/${readme}`, (text) => text.replace(/^## Docker\n[\s\S]*?(?=^## )/m, ""));
+  }
+}
 
 /** La regla de Dependabot sobre typescript en la plantilla, con las líneas de comentario que la preceden. */
 const TYPESCRIPT_IGNORE =
   /(?: {6}#[^\n]*\n)* {6}- dependency-name: typescript\n {8}update-types: [^\n]*/;
 
-function dependabot(text: string, frontendFolder: string): string {
+function dependabot(text: string, frontendFolder: string, container: boolean): string {
   // Cada ecosistema de npm y de Docker mira dentro de su carpeta; las acciones de GitHub, la raíz.
   const blocks = text.split(/\n(?= {2}- package-ecosystem: )/);
   const mapped = blocks.map((block) =>
@@ -188,7 +290,12 @@ function dependabot(text: string, frontendFolder: string): string {
     .replace(/\n {4}ignore:[\s\S]*$/, "");
   const typescript = TYPESCRIPT_IGNORE.exec(npm)?.[0];
   const ignore = typescript ? `\n    ignore:\n${typescript}` : "";
-  return `${mapped.join("\n").trimEnd()}\n\n${front.trimEnd()}${ignore}\n`;
+  const docker = blocks.find((block) => /package-ecosystem: docker\b/.test(block));
+  const image =
+    container && docker
+      ? `\n${docker.replace("    directory: /\n", `    directory: /${frontendFolder}\n`).trimEnd()}\n`
+      : "";
+  return `${mapped.join("\n").trimEnd()}\n\n${front.trimEnd()}${ignore}\n${image}`;
 }
 
 interface ReadmeParts {
@@ -274,26 +381,103 @@ cookies, so the frontend and the API can live on different sites. In production:
   },
 };
 
+const README_NEXT: Record<"es" | "en", ReadmeParts> = {
+  es: {
+    setup: `Primero, los datos de tu proyecto de Firebase (el mismo en las dos carpetas):
+
+| Archivo         | Qué rellenar                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| \`backend/.env\`  | \`FIREBASE_PROJECT_ID\`, \`FIREBASE_CLIENT_EMAIL\` y \`FIREBASE_PRIVATE_KEY\` (cuenta de servicio) |
+| \`frontend/.env\` | \`FIREBASE_WEB_API_KEY\`, \`FIREBASE_WEB_AUTH_DOMAIN\` y \`FIREBASE_WEB_PROJECT_ID\` (app web)    |
+
+La clave de la cuenta de servicio es secreta: solo va en \`backend/.env\`, que git ignora. De dónde sale cada dato:
+[backend/README.md](backend/README.md#configurar-firebase). \`start-stack doctor\` avisa de lo que falte.
+
+Ya vienen puestos \`SESSION_COOKIE_ENABLED=true\` y un \`PROXY_SECRET\` propio, el mismo en \`backend/.env\` y en
+\`frontend/.env.local\`. Git ignora los dos archivos.
+
+`,
+    session: `## Sesión
+
+El navegador solo habla con el servidor de Next.js. La sesión es la cookie \`__session\` (\`HttpOnly\`), y ese servidor es quien
+llama a la API. En producción:
+
+- \`APP_ORIGIN\` (frontend) es la dirección pública de la web, y tiene que estar en \`CORS_ORIGINS\` (API).
+- Sirve la web por HTTPS y la API con \`NODE_ENV=production\`: así la cookie lleva \`Secure\`.
+- Restringe la API key a tus dominios y añade el de la web a los dominios autorizados de Firebase.
+
+> ⚠️ **Antes de desplegar, configura \`CLIENT_IP_HOPS\` en el frontend.** Viene en \`0\`: no se envía la IP de nadie y todas las
+> personas comparten los límites de intentos, así que una sola puede agotarlos. Pon el número exacto de proxies que hay delante
+> de la web. Con uno mayor, cualquiera puede inventarse su IP. Detalle: [frontend/README.md](frontend/README.md#variables).
+`,
+  },
+  en: {
+    setup: `First, the details of your Firebase project (the same one in both folders):
+
+| File            | What to fill in                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| \`backend/.env\`  | \`FIREBASE_PROJECT_ID\`, \`FIREBASE_CLIENT_EMAIL\` and \`FIREBASE_PRIVATE_KEY\` (service account) |
+| \`frontend/.env\` | \`FIREBASE_WEB_API_KEY\`, \`FIREBASE_WEB_AUTH_DOMAIN\` and \`FIREBASE_WEB_PROJECT_ID\` (web app)    |
+
+The service account key is secret: it only goes in \`backend/.env\`, which git ignores. Where each value comes from:
+[backend/README.en.md](backend/README.en.md#set-up-firebase). \`start-stack doctor\` warns about what is missing.
+
+\`SESSION_COOKIE_ENABLED=true\` and a \`PROXY_SECRET\` of your own are already set, the same one in \`backend/.env\` and
+\`frontend/.env.local\`. Git ignores both files.
+
+`,
+    session: `## Session
+
+The browser only talks to the Next.js server. The session is the \`__session\` cookie (\`HttpOnly\`), and that server is the one
+that calls the API. In production:
+
+- \`APP_ORIGIN\` (frontend) is the web app's public address, and it must be in \`CORS_ORIGINS\` (API).
+- Serve the web app over HTTPS and run the API with \`NODE_ENV=production\`: that makes the cookie \`Secure\`.
+- Restrict the API key to your domains and add the web app's domain to the authorized domains in Firebase.
+
+> ⚠️ **Before deploying, set \`CLIENT_IP_HOPS\` in the frontend.** It comes as \`0\`: nobody's IP is sent and everyone shares the
+> attempt limits, so a single person can use them up. Set the exact number of proxies in front of the web app. With a higher
+> one, anyone can make up their IP. Details: [frontend/README.en.md](frontend/README.en.md#variables).
+`,
+  },
+};
+
 /** README de la raíz de un proyecto con frontend: cómo está organizado, qué rellenar y cómo va la sesión. */
-function rootReadme(name: string, locale: "es" | "en", auth: ProjectOptions["auth"]): string {
-  const { setup, session } = (auth === "firebase" ? README_FIREBASE : README_JWT)[locale];
+function rootReadme(
+  locale: "es" | "en",
+  {
+    name,
+    frontend,
+    auth,
+    docker,
+  }: { name: string; frontend: Exclude<Frontend, "none">; auth: Auth; docker: boolean },
+): string {
+  const info = FRONTEND_INFO[frontend];
+  const texts = info.sessionCookie
+    ? README_NEXT
+    : auth === "firebase"
+      ? README_FIREBASE
+      : README_JWT;
+  const { setup, session } = texts[locale];
+  const container = info.container === true && docker;
+  const apiUrl = info.proxySecret ? "API_URL" : "VITE_API_URL";
   if (locale === "es") {
     return `# ${name}
 
 > 🇬🇧 [English version](README.en.md)
 
-Monorepo con una API (\`backend/\`) y su aplicación web (\`frontend/\`, React + Vite). Cada carpeta es un
+Monorepo con una API (\`backend/\`) y su aplicación web (\`frontend/\`, ${info.label}). Cada carpeta es un
 proyecto de npm independiente, con su propio \`README.md\`, su \`package-lock.json\` y su \`npm run verify\`.
 
 | Carpeta     | Qué es                                    | Puerto |
 | ----------- | ----------------------------------------- | ------ |
 | \`backend/\`  | API Node.js + TypeScript (Express, Prisma) | 3000   |
-| \`frontend/\` | Aplicación web React + Vite + TypeScript  | 5173   |
+| \`frontend/\` | Aplicación web ${info.label} + TypeScript  | ${info.port}   |
 
-En la raíz viven lo que es de todo el repositorio: \`docker-compose.yml\` (Postgres y, con el perfil \`app\`, la API),
+En la raíz viven lo que es de todo el repositorio: \`docker-compose.yml\` (Postgres y, con el perfil \`app\`, la API${container ? " y la web" : ""}),
 los hooks de git (\`.husky/\`), la integración continua y Dependabot (\`.github/\`) y \`.scaffold.json\`, el manifiesto que
 usan \`start-stack add module\`, \`start-stack add pattern\` y \`start-stack doctor\` (ejecútalos desde esta carpeta).
-El \`.env\` de la API vive en \`backend/\`: para levantar la API en contenedor usa
+El \`.env\` de la API vive en \`backend/\`: para levantar ${container ? "las dos en contenedores" : "la API en contenedor"} usa
 \`docker compose --env-file backend/.env --profile app up --build\`.
 
 ## Puesta en marcha
@@ -308,11 +492,11 @@ En otra terminal:
 
 \`\`\`bash
 cd frontend && npm ci
-npm run dev            # web en http://localhost:5173
+npm run dev            # web en http://localhost:${info.port}
 \`\`\`
 
-El backend admite por defecto el origen \`http://localhost:5173\` (\`CORS_ORIGINS\`) y el frontend llama a
-\`VITE_API_URL\` (por defecto \`http://localhost:3000\`).
+El backend admite por defecto el origen \`http://localhost:${info.port}\` (\`CORS_ORIGINS\`) y el frontend llama a
+\`${apiUrl}\` (por defecto \`http://localhost:3000\`).
 
 ${session}
 ## Calidad
@@ -327,18 +511,18 @@ ${session}
 
 > 🇪🇸 [Versión en español](README.md)
 
-Monorepo with an API (\`backend/\`) and its web application (\`frontend/\`, React + Vite). Each folder is an
+Monorepo with an API (\`backend/\`) and its web application (\`frontend/\`, ${info.label}). Each folder is an
 independent npm project with its own \`README.md\`, \`package-lock.json\` and \`npm run verify\`.
 
 | Folder      | What it is                                 | Port |
 | ----------- | ------------------------------------------ | ---- |
 | \`backend/\`  | Node.js + TypeScript API (Express, Prisma) | 3000 |
-| \`frontend/\` | React + Vite + TypeScript web application  | 5173 |
+| \`frontend/\` | ${info.label} + TypeScript web application  | ${info.port} |
 
 The root holds what belongs to the whole repository: \`docker-compose.yml\` (Postgres and, with the \`app\` profile, the
-API), the git hooks (\`.husky/\`), continuous integration and Dependabot (\`.github/\`) and \`.scaffold.json\`, the manifest
+API${container ? " and the web app" : ""}), the git hooks (\`.husky/\`), continuous integration and Dependabot (\`.github/\`) and \`.scaffold.json\`, the manifest
 that \`start-stack add module\`, \`start-stack add pattern\` and \`start-stack doctor\` use (run them from this folder).
-The API's \`.env\` lives in \`backend/\`: to run the API in a container use
+The API's \`.env\` lives in \`backend/\`: to run ${container ? "both in containers" : "the API in a container"} use
 \`docker compose --env-file backend/.env --profile app up --build\`.
 
 ## Getting started
@@ -353,11 +537,11 @@ In another terminal:
 
 \`\`\`bash
 cd frontend && npm ci
-npm run dev            # web at http://localhost:5173
+npm run dev            # web at http://localhost:${info.port}
 \`\`\`
 
-By default the backend allows the origin \`http://localhost:5173\` (\`CORS_ORIGINS\`) and the frontend calls
-\`VITE_API_URL\` (default \`http://localhost:3000\`).
+By default the backend allows the origin \`http://localhost:${info.port}\` (\`CORS_ORIGINS\`) and the frontend calls
+\`${apiUrl}\` (default \`http://localhost:3000\`).
 
 ${session}
 ## Quality
@@ -421,6 +605,7 @@ export function composeMonorepo(
   },
 ): Tree {
   const info = FRONTEND_INFO[options.frontend];
+  const withContainer = info.container === true && options.docker;
   const out: Tree = new Map();
 
   for (const [path, content] of backend) {
@@ -431,6 +616,8 @@ export function composeMonorepo(
       out.set(`${info.folder}/${path}`, content);
     }
   }
+
+  if (info.container && !options.docker) removeWebDocker(out, info.folder);
 
   // Los dos proyectos instalan los hooks de la raíz (el repositorio es uno solo).
   for (const folder of [BACKEND_FOLDER, info.folder]) {
@@ -447,7 +634,10 @@ export function composeMonorepo(
     out.set(
       hook,
       Buffer.from(
-        `cd ${BACKEND_FOLDER}\n${hookBody(backend, hook)}\ncd ../${info.folder}\n${hookBody(frontend, hook)}\n`,
+        // Compilar la web de Next.js y probarla compilada tarda: al subir no se hace, lo hace la CI.
+        info.container && hook === ".husky/pre-push"
+          ? `cd ${BACKEND_FOLDER}\n${hookBody(backend, hook)}\n`
+          : `cd ${BACKEND_FOLDER}\n${hookBody(backend, hook)}\ncd ../${info.folder}\n${hookBody(frontend, hook)}\n`,
       ),
     );
   }
@@ -476,10 +666,11 @@ export function composeMonorepo(
   const compose = backend.get("docker-compose.yml")?.toString("utf8");
   if (compose === undefined)
     throw new UserError("The template changed: docker-compose.yml is missing.");
+  const rootCompose = withContainer ? addWebService(compose, info) : compose;
   out.set(
     "docker-compose.yml",
     Buffer.from(
-      compose
+      rootCompose
         .replaceAll("      context: .\n", `      context: ./${BACKEND_FOLDER}\n`)
         // El .env vive en backend/ y compose interpola el archivo entero en todos los comandos: con `:?`
         // fallarían hasta `down` y `ps` sin --env-file. La API ya se niega a arrancar sin el secreto.
@@ -501,11 +692,16 @@ export function composeMonorepo(
   if (ci === undefined) throw new UserError("The template changed: ci.yml is missing.");
   out.set(
     ".github/workflows/ci.yml",
-    Buffer.from(`${backendCi(ci).trimEnd()}\n${FRONTEND_CI_JOB(info.folder)}`),
+    Buffer.from(
+      `${(withContainer ? smokeWeb(backendCi(ci), info) : backendCi(ci)).trimEnd()}\n${FRONTEND_CI_JOB(info)}`,
+    ),
   );
   const bot = backend.get(".github/dependabot.yml")?.toString("utf8");
   if (bot === undefined) throw new UserError("The template changed: dependabot.yml is missing.");
-  out.set(".github/dependabot.yml", Buffer.from(dependabot(bot, info.folder)));
+  out.set(
+    ".github/dependabot.yml",
+    Buffer.from(dependabot(bot, info.folder, info.container === true && options.docker)),
+  );
 
   const manifestText = backend.get(".scaffold.json")?.toString("utf8");
   if (manifestText === undefined)
@@ -520,13 +716,13 @@ export function composeMonorepo(
     path: info.folder,
     language: "node",
     framework: options.frontend,
-    bundler: "vite",
+    bundler: info.bundler,
     testing: { levels: ["unit"], runner: "vitest" },
   });
   out.set(".scaffold.json", Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
 
   out.set(".gitignore", Buffer.from("node_modules\n.DS_Store\n"));
-  out.set("README.md", Buffer.from(rootReadme(options.name, "es", options.auth)));
-  out.set("README.en.md", Buffer.from(rootReadme(options.name, "en", options.auth)));
+  out.set("README.md", Buffer.from(rootReadme("es", options)));
+  out.set("README.en.md", Buffer.from(rootReadme("en", options)));
   return out;
 }
