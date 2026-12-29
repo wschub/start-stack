@@ -203,6 +203,22 @@ Web app details: [next-mockup/README.en.md](https://github.com/wschub/start-stac
 > - The session shared between tabs, the identical answer for an unknown email and resuming a half-finished registration:
 >   checked only in a browser against the Firebase Auth emulator.
 >
+> **The Next.js web app with Firebase**, tested once on 29 December 2026 (UTC), before 0.3.0, against a test Firebase project, on
+> `localhost` and with the hexagonal architecture:
+>
+> - Signing in from Chrome, reading and writing with the cookie, signing out and signing out on all devices.
+> - 20 forged or damaged cookies: signature, content or header changed, signed with another key, empty and garbage. The API and the
+>   web app rejected all of them.
+> - No cookie, token or `PROXY_SECRET` appeared in the logs.
+> - With React: signing in and renewing the token from Chrome, sending only the origin.
+>
+> **Not verified with Next.js against a real Firebase:**
+>
+> - Registration, email verification and password recovery: only in Chrome with the emulator.
+> - The `ddd`, `clean` and `mvc` architectures.
+> - An API key restricted to a domain, nor with React.
+> - A deployment: neither the latency nor the value of `CLIENT_IP_HOPS`.
+>
 > To try it with your project: [manual test](firebase-manual-test.md).
 
 With `--auth firebase` (or the wizard's "Authentication" step) identity is handled by Firebase and roles and
@@ -333,7 +349,7 @@ The generated project's `README.en.md` has the routes, the errors and the detail
 - **Several projects on `localhost`:** cookies ignore ports and are all called `__session`, so signing in to one project signs
   you out of the other. Use a private window or a different name for each, such as `a.localhost`.
 - **Forged signatures:** the Firebase emulator issues unsigned cookies. That a forged signature is rejected can only be
-  checked against a real Firebase, with the manual test. The Next.js web app has not been through that test yet: only the API has.
+  checked against a real Firebase. The API and the Next.js web app passed that test [once](#authentication-with-firebase).
 
 #### `FIREBASE_CHECK_REVOKED`: what each value covers
 

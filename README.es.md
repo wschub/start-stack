@@ -12,7 +12,7 @@ npx start-stack create mi-api
 npm create start-stack mi-api
 ```
 
-> **Estado:** v0.2. Guía de uso: [docs/es/guia-de-uso.md](docs/es/guia-de-uso.md). La referencia de comandos está en
+> **Estado:** v0.3. Guía de uso: [docs/es/guia-de-uso.md](docs/es/guia-de-uso.md). La referencia de comandos está en
 > [`cli/README.md`](cli/README.md) (en inglés).
 
 > ⚠️ **Firebase (`--auth firebase`): probado una sola vez contra un proyecto real desechable (4 de diciembre de

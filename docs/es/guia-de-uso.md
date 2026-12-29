@@ -203,6 +203,22 @@ Detalle de la web: [next-mockup/README.md](https://github.com/wschub/start-stack
 > - La sesión compartida entre pestañas, la misma respuesta con un correo desconocido y retomar un registro a medias:
 >   comprobado solo en un navegador contra el emulador de Firebase Auth.
 >
+> **La web de Next.js con Firebase**, probada una vez el 29 de diciembre de 2026 (UTC), antes de la 0.3.0, contra un proyecto de
+> Firebase de pruebas, en `localhost` y con la arquitectura hexagonal:
+>
+> - Entrar desde Chrome, leer y escribir con la cookie, cerrar sesión y cerrarla en todos los dispositivos.
+> - 20 cookies falsas o dañadas: firma, contenido o cabecera alterados, firmadas con otra clave, vacías y con basura. La API y la
+>   web las rechazaron todas.
+> - Ni la cookie, ni los tokens, ni `PROXY_SECRET` aparecieron en los registros.
+> - Con React: entrar y renovar el token desde Chrome, enviando solo el origen.
+>
+> **No verificado con Next.js contra un Firebase real:**
+>
+> - El registro, la verificación del correo y la recuperación de contraseña: solo en Chrome con el emulador.
+> - Las arquitecturas `ddd`, `clean` y `mvc`.
+> - Una API key restringida por dominio, tampoco con React.
+> - Un despliegue: ni la latencia ni el valor de `CLIENT_IP_HOPS`.
+>
 > Para probarlo con tu proyecto: [prueba manual](prueba-firebase.md).
 
 Con `--auth firebase` (o el paso "Authentication" del asistente) la identidad la gestiona Firebase y los
@@ -333,7 +349,7 @@ cifras serán otras: mídelas ahí.
 - **Varios proyectos en `localhost`:** las cookies no distinguen puertos y todas se llaman `__session`, así que entrar en un
   proyecto cierra la sesión del otro. Usa una ventana privada o un nombre distinto para cada uno, como `a.localhost`.
 - **Firmas falsificadas:** el emulador de Firebase emite cookies sin firmar. Que una firma falsa se rechace solo se comprueba
-  contra un Firebase real, con la prueba manual. La web de Next.js todavía no ha pasado esa prueba: solo la API.
+  contra un Firebase real. La API y la web de Next.js pasaron esa prueba [una vez](#autenticación-con-firebase).
 
 El `README.md` del proyecto generado trae las rutas, los errores y el detalle.
 

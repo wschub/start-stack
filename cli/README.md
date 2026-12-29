@@ -145,7 +145,9 @@ Frontend details: [front-mockup README](https://github.com/wschub/start-stack/bl
   `PROXY_SECRET`, which the CLI generates in `backend/.env` and `frontend/.env.local`.
 - **Before deploying,** set `CLIENT_IP_HOPS` to the exact number of proxies in front of the web app. With `0`, everyone shares the
   same attempt limits.
-- **Not tested yet** against a real Firebase, nor deployed: only in Chrome with the Firebase emulator.
+- **Tested only once** against a real Firebase, on `localhost` and with the hexagonal architecture: signing in and out, the session
+  cookie and forged cookies. Registration and password recovery, only with the Firebase emulator. **Not tested:** a deployment, nor
+  an API key restricted to a domain.
 
 More: [usage guide](https://github.com/wschub/start-stack/blob/main/docs/en/usage-guide.md#frontend-nextjs) and
 [next-mockup README](https://github.com/wschub/start-stack/blob/main/next-mockup/README.en.md).

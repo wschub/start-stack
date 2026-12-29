@@ -2,15 +2,23 @@
 
 Both packages (`start-stack` and `create-start-stack`) are published with the same version number.
 
-## Unreleased
+## 0.3.0 — 2026-12-29
+
+A Next.js web app for Firebase, and several fixes in generated projects. **Updating the CLI does not change projects you already
+generated:** see [Upgrade](#upgrade-to-030) for what to copy, starting with "Security" if your project uses JWT.
 
 ### Added
 
 - **Next.js web app** (`--auth firebase --frontend next`), with the four architectures: sign-in, registration, password recovery,
   profile, users, roles and settings. The browser only talks to the Next.js server, the session is a cookie that JavaScript
-  cannot read, and every page has a strict content security policy. Tested in Chrome with the Firebase emulator; not yet
-  against a real Firebase, nor deployed. Set `CLIENT_IP_HOPS` before you deploy it
+  cannot read, and every page has a strict content security policy. Set `CLIENT_IP_HOPS` before you deploy it
   ([guide](docs/en/usage-guide.md#frontend-nextjs)). With JWT it does not exist yet.
+  - **Tested once against a real Firebase**, on `localhost`, with the hexagonal architecture: signing in from Chrome, reading and
+    writing with the session cookie, signing out, signing out on all devices, and 20 forged or damaged cookies, all rejected by the
+    API and by the web app. No cookie, token or `PROXY_SECRET` appeared in the logs.
+  - **Not tested** against a real Firebase: registration, email verification and password recovery from this web app (only in Chrome
+    with the emulator), the other three architectures, and an API key restricted to a domain.
+  - **Not tested** at all: a real deployment, so neither its latency nor the number of proxies for `CLIENT_IP_HOPS`.
 - With Firebase, the API can also accept a **session cookie**, next to the Bearer token, for a frontend with its own server.
   It is off by default (`SESSION_COOKIE_ENABLED`) and nothing changes for the React frontend. New routes when it is on:
   `POST /auth/session`, `/auth/logout` and `/auth/logout-all`. The cookie is `HttpOnly`, lasts 5 days
@@ -36,8 +44,9 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
 - **React with Firebase and an API key restricted to your domain:** the browser renewed the ID token without saying which site it
   came from, and Google rejects that when the key is restricted. Signing in worked, but the session could stop working about an
   hour later. The web app now sends its origin (`strict-origin`), and never the path, which can carry a password recovery token.
-  Next.js does not renew tokens in the browser and was not affected; it uses the same policy as a precaution. Checked in Chrome
-  with the Firebase SDK, not with a real restricted key.
+  Next.js does not renew tokens in the browser and was not affected; it uses the same policy as a precaution. Tested in Chrome with
+  a real Firebase: the renewal sends only the origin and works. **Not tested with a restricted key:** that Google accepts the origin
+  alone there comes from its documentation.
 
   **Projects already generated do not get this when you update the CLI.** In `frontend/index.html`, change
   `<meta name="referrer" content="no-referrer" />` to `<meta name="referrer" content="strict-origin" />` and build again. With JWT, or
@@ -159,6 +168,18 @@ Both packages (`start-stack` and `create-start-stack`) are published with the sa
   `prisma-refresh-token-purge`, `purge-expired-tokens`, `session`, `change-password` and `password-reset`. In mvc the last four are
   `auth.service`, `change-password.service` and `password.service`. In ddd, also `event-handlers` and `layers`; in clean, also
   `authenticate-user` and `auth.controller`.
+
+### Upgrade to 0.3.0
+
+Nothing is required to keep using projects already generated, and the CLI does not modify them. To get the fixes, generate a new
+project with the same options and copy the files listed in each point, in this order:
+
+1. **With JWT:** the point under "Security", together with the two on simultaneous changes under "Fixed". We recommend it.
+2. **With Firebase:** the two points on simultaneous changes and `firebase-identity-provider.ts`, all under "Fixed".
+3. **With React and Firebase:** the `referrer` line in `frontend/index.html`, before you restrict the API key.
+4. **With React:** the three session files, so that a failure of the API does not look like a sign-out.
+
+There is no command to add Next.js to an existing project: it is chosen when creating it.
 
 ## 0.2.0 — 2026-12-28
 
