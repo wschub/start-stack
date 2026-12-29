@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/strict-csp";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { I18nextProvider } from "react-i18next";

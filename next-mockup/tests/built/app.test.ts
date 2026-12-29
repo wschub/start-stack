@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -24,6 +25,14 @@ const PERMISSIONS: Record<string, string[]> = {
   lenta: ["users:read", "roles:read", "roles:manage", "settings:read", "settings:manage"],
   ajustadora: ["settings:read", "settings:manage", "roles:read"],
   lectora: ["settings:read", "roles:read"],
+  todo: [
+    "users:read",
+    "users:manage",
+    "roles:read",
+    "roles:manage",
+    "settings:read",
+    "settings:manage",
+  ],
   revocada: ["users:read", "roles:read", "settings:read"],
   terminada: ["users:read", "roles:read", "settings:read"],
 };
@@ -67,6 +76,23 @@ const settingsOf = (name: string) => [
     updatedAt: "2026-01-02T03:04:05.000Z",
     updatedBy: { publicId: "id-interno-canary", email: "quien@example.com" },
   },
+  // Un interruptor: lleva un control nativo oculto, con su atributo `style`.
+  ...(name === "todo"
+    ? [
+        {
+          key: "public_registration",
+          group: "registration",
+          type: "boolean",
+          value: true,
+          default: true,
+          source: "default",
+          label: "Registro",
+          description: "",
+          updatedAt: null,
+          updatedBy: null,
+        },
+      ]
+    : []),
 ];
 /** Para elegir el rol por defecto solo vale el primero. */
 const CHOICES = [
@@ -855,14 +881,106 @@ describe("arranque y cabeceras", () => {
     expect(failure).not.toContain(short);
   });
 
-  it("nadie puede incrustar la web, y no dice con qué está hecha", async () => {
-    const { headers } = await send(web.url, "/login");
-    expect(headers).toMatchObject({
-      "content-security-policy": "frame-ancestors 'none'",
-      "x-frame-options": "DENY",
-      "x-content-type-options": "nosniff",
-      "referrer-policy": "same-origin",
+  const policyOf = (answer: Answer) => String(answer.headers["content-security-policy"]);
+  const nonceOf = (answer: Answer) => /'nonce-([\w+/]{22}==)'/.exec(policyOf(answer))?.[1];
+
+  it("ninguna respuesta pierde sus cabeceras de seguridad", async () => {
+    const page = await send(web.url, "/login");
+    const script = /src="(\/_next\/static\/[^"]+\.js[^"]*)"/.exec(page.body)?.[1] as string;
+    const pages: [string, Answer, number][] = [
+      ["entrada", page, 200],
+      ["registro", await send(web.url, "/register"), 200],
+      ["recuperación", await send(web.url, "/forgot-password"), 200],
+      ...(await Promise.all(
+        ["/", "/profile", "/users", "/roles", "/settings"].map(
+          async (path): Promise<[string, Answer, number]> => [
+            path,
+            await send(web.url, path, { headers: as("ajustadora") }),
+            200,
+          ],
+        ),
+      )),
+      ["no existe", await send(web.url, "/no-existe", { headers: as("ana") }), 404],
+      ["la API falla", await send(web.url, "/", { headers: as("falla-500") }), 500],
+    ];
+    const others: [string, Answer, number][] = [
+      ["sin sesión", await send(web.url, "/users"), 307],
+      ["api", await send(web.url, "/api/no-existe"), 404],
+      ["script", await send(web.url, script), 200],
+    ];
+    for (const [name, answer, status] of [...pages, ...others]) {
+      expect(answer.status, name).toBe(status);
+      expect(answer.headers, name).toMatchObject({
+        "content-security-policy": expect.stringMatching(/(^|; )frame-ancestors 'none'(;|$)/),
+        "x-frame-options": "DENY",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "same-origin",
+      });
+      expect(answer.headers["x-powered-by"], name).toBeUndefined();
+    }
+    for (const [name, answer] of pages) {
+      const policy = policyOf(answer);
+      for (const directive of [
+        "default-src 'none'",
+        "script-src 'nonce-",
+        "connect-src 'self' https://identitytoolkit.googleapis.com;",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ]) {
+        expect(policy, name).toContain(directive);
+      }
+      expect(policy, name).not.toMatch(/unsafe-inline|unsafe-eval/);
+    }
+  });
+
+  it("cada página lleva un nonce nuevo en todos sus scripts, y nada en línea sin él", async () => {
+    const paths = ["/login", "/", "/profile", "/users", "/roles", "/settings"];
+    const pages = await Promise.all(
+      [...paths, ...paths].map((path) => send(web.url, path, { headers: as("todo") })),
+    );
+    expect(new Set(pages.map(nonceOf)).size).toBe(pages.length);
+    for (const page of pages) {
+      const scripts = page.body.match(/<script\b[^>]*>/g) ?? [];
+      expect(scripts.length).toBeGreaterThan(5);
+      for (const script of scripts) expect(script).toContain(`nonce="${nonceOf(page)}"`);
+      expect(page.body).not.toMatch(/<style|<[^>]+ on\w+="/);
+    }
+  });
+
+  it("cada atributo `style` del HTML tiene su hash, y no sobra ninguno (si falla, revisa STYLE_ATTRIBUTES en csp.ts)", async () => {
+    const pages = await Promise.all([
+      ...["/login", "/register", "/forgot-password"].map((path) => send(web.url, path)),
+      ...["/", "/profile", "/users", "/roles", "/settings", "/no-existe"].map((path) =>
+        send(web.url, path, { headers: as("todo") }),
+      ),
+      send(web.url, "/", { headers: as("falla-500") }),
+    ]);
+    const styles = new Set(
+      pages.flatMap(({ body }) =>
+        [...body.matchAll(/<[^>]+ style="([^"]*)"/g)].map(([, style]) => style ?? ""),
+      ),
+    );
+    const hashed = [...styles].map((style) => ({
+      style,
+      hash: `'sha256-${createHash("sha256").update(style).digest("base64")}'`,
+    }));
+    const allowed =
+      /style-src-attr 'unsafe-hashes' ([^;]+)/
+        .exec(policyOf(pages[0] as Answer))?.[1]
+        ?.split(" ") ?? [];
+    expect(hashed.filter(({ hash }) => !allowed.includes(hash))).toEqual([]);
+    expect(allowed.filter((hash) => !hashed.some((one) => one.hash === hash))).toEqual([]);
+  });
+
+  it("quien llama no elige el nonce ni la política", async () => {
+    const page = await send(web.url, "/login", {
+      headers: {
+        "x-nonce": "elegido-canary",
+        "content-security-policy": "script-src 'nonce-elegido-canary'",
+      },
     });
-    expect(headers["x-powered-by"]).toBeUndefined();
+    expect(nonceOf(page)).toBeDefined();
+    expect(policyOf(page) + page.body).not.toContain("canary");
   });
 });

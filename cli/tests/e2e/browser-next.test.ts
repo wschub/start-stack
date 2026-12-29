@@ -13,7 +13,7 @@ import {
   FIREBASE_PROJECT,
   firebaseApiEnv,
   LOOPBACK,
-  redirectGoogle,
+  routeGoogle,
   responds,
   run,
   setEnv,
@@ -53,6 +53,8 @@ let page: Page;
 const received: { url: string; headers: string; body: string }[] = [];
 const credentials = new Set<string>();
 const hosts = new Set<string>();
+/** Lo que bloqueó la CSP. */
+const violations: string[] = [];
 let reading: Promise<void>[] = [];
 let broken = false;
 
@@ -81,7 +83,19 @@ function watch(target: BrowserContext): void {
 
 async function newContext(): Promise<BrowserContext> {
   const created = await browser.newContext({ locale: "es" });
-  await created.addInitScript(redirectGoogle(emulator));
+  await routeGoogle(created, emulator);
+  // Cada bloqueo de la CSP, en cualquier página y desde el primer momento.
+  await created.exposeBinding("cspViolation", (_source, violation: string) => {
+    violations.push(violation);
+  });
+  await created.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      const { cspViolation } = window as unknown as { cspViolation: (text: string) => void };
+      cspViolation(
+        `${location.pathname}: ${event.effectiveDirective} ${event.blockedURI} ${event.sourceFile} ${event.sample}`,
+      );
+    });
+  });
   watch(created);
   return created;
 }
@@ -143,6 +157,8 @@ beforeAll(async () => {
       FIREBASE_WEB_API_KEY: "e2e",
       FIREBASE_WEB_AUTH_DOMAIN: `${FIREBASE_PROJECT}.firebaseapp.com`,
       FIREBASE_WEB_PROJECT_ID: FIREBASE_PROJECT,
+      // En producción no hace nada: el navegador sigue pidiendo la dirección de Google.
+      FIREBASE_AUTH_EMULATOR_HOST: new URL(emulator).host,
     })
       .map(([name, value]) => `${name}=${value}\n`)
       .join(""),
@@ -1106,6 +1122,128 @@ describe("next-mockup en el navegador, con Firebase", () => {
     await menu().getByText(ANA.email).waitFor();
   });
 
+  it("ninguna pantalla infringe la CSP, con sus paneles, listas y avisos abiertos", async () => {
+    const theirs = await newContext();
+    const tab = await theirs.newPage();
+    const blocked: string[] = [];
+    tab.on("console", (message) => {
+      if (/Content Security Policy/i.test(message.text())) blocked.push(message.text());
+    });
+    for (const path of ["/login", "/register", "/forgot-password"]) {
+      const response = await tab.goto(`${web}${path}`);
+      expect(await response?.headerValue("content-security-policy")).toContain("'strict-dynamic'");
+      // Un envío vacío: los mensajes de validación pasan por zod.
+      await tab.locator("form button[type=submit]").click();
+      await tab.locator('[data-slot="form-message"]').first().waitFor();
+    }
+    await tab.goto(`${web}/login`);
+    await fill(ANA, tab);
+    await menu(tab).waitFor();
+
+    const open = async (path: string) => {
+      await tab.goto(`${web}${path}`);
+      await tab.locator("main, [data-slot=sidebar-inset]").first().waitFor();
+    };
+    for (const width of [1280, 390]) {
+      await tab.setViewportSize({ width, height: 800 });
+      for (const path of ["/", "/profile", "/users", "/roles", "/settings", "/no-existe"]) {
+        await open(path);
+        // Lo que pinta el servidor conserva sus estilos: el control nativo de una lista no se ve.
+        // De una vez: Radix quita algunos al arrancar la página.
+        const widths = await tab
+          .locator("select[aria-hidden=true]")
+          .evaluateAll((natives) => natives.map((native) => native.getBoundingClientRect().width));
+        expect(Math.max(0, ...widths), path).toBeLessThanOrEqual(1);
+      }
+    }
+    // El menú del móvil es un panel aparte.
+    await open("/");
+    await tab.locator("[data-sidebar=trigger]").click();
+    await tab.getByRole("dialog").waitFor();
+    await tab.setViewportSize({ width: 1280, height: 800 });
+
+    await open("/profile");
+    await tab.getByRole("combobox").click();
+    await tab.getByRole("option").first().waitFor();
+    await tab.keyboard.press("Escape");
+    for (const path of ["/users", "/roles"]) {
+      await open(path);
+      await button(path === "/users" ? "Nuevo usuario" : "Nuevo rol", tab).click();
+      await tab.getByRole("dialog").waitFor();
+      await tab.keyboard.press("Escape");
+      await tab.getByRole("dialog").waitFor({ state: "detached" });
+    }
+    await open("/settings");
+    await tab.getByRole("switch").first().click();
+    await tab.getByRole("switch", { checked: false }).first().waitFor();
+    await tab.getByRole("switch").first().click();
+    await button("Abrir registro", tab).click();
+    await tab.getByRole("alertdialog").waitFor({ state: "detached" });
+    await tab.getByRole("switch", { checked: true }).first().waitFor();
+
+    // El aviso se ve en su sitio: los estilos de sonner se aplicaron.
+    await open("/roles");
+    await button("Nuevo rol", tab).click();
+    await tab.getByLabel("Nombre", { exact: true }).fill("Avisos");
+    await tab.getByRole("checkbox", { name: /users:read/ }).click();
+    await button("Crear", tab).click();
+    await tab.getByText("Rol creado.").waitFor();
+    const toaster = tab.locator("[data-sonner-toaster]");
+    expect(await toaster.evaluate((element) => getComputedStyle(element).position)).toBe("fixed");
+
+    // Ni aquí ni en ninguna de las pruebas anteriores, que usan todas las pantallas.
+    expect(blocked).toEqual([]);
+    expect(violations).toEqual([]);
+
+    // Testigo: lo que intentaría un atacante sí se bloquea, y se nota.
+    await tab.evaluate(async () => {
+      const add = (html: string) => {
+        const box = document.createElement("div");
+        box.innerHTML = html;
+        document.body.append(box);
+      };
+      add('<img src="data:," onerror="window.hacked = 1">');
+      add('<p style="color: red">x</p><style>p { color: red }</style>');
+      const base = document.createElement("base");
+      base.href = "https://evil.example/";
+      document.head.append(base);
+      const form = document.createElement("form");
+      form.action = "https://evil.example/";
+      document.body.append(form);
+      form.submit();
+      await fetch("https://evil.example/").catch(() => undefined);
+    });
+    expect(await tab.evaluate(() => "hacked" in window)).toBe(false);
+    // Y un script colado en el HTML, sin el nonce.
+    await tab.route(`${web}/profile`, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        "</body>",
+        "<script>window.hacked = 2</script></body>",
+      );
+      expect(body).toContain("window.hacked");
+      await route.fulfill({ response, body });
+    });
+    await open("/profile");
+    const seen = () => new Set(violations.map((text) => text.split(" ")[1]));
+    await expect
+      .poll(() => [...seen()].sort())
+      .toEqual(
+        expect.arrayContaining([
+          "base-uri",
+          "connect-src",
+          "form-action",
+          "script-src-attr",
+          "script-src-elem",
+          "style-src-attr",
+          "style-src-elem",
+        ]),
+      );
+    expect(await tab.evaluate(() => "hacked" in window)).toBe(false);
+    violations.length = 0;
+    await theirs.close();
+  });
+
   it("los secretos no llegan al navegador ni a los registros", async () => {
     await signOut();
     await Promise.all(reading);
@@ -1130,7 +1268,10 @@ describe("next-mockup en el navegador, con Firebase", () => {
     expect(webService.output()).not.toMatch(/q=eva|@example\.com/);
   });
 
-  it("el navegador no llamó fuera de esta máquina", () => {
-    expect([...hosts].filter((host) => host !== HOST)).toEqual([]);
+  it("el navegador solo llamó a esta máquina y a la dirección de Firebase que admite la CSP", () => {
+    // La de Firebase la atiende el emulador: `routeGoogle` la desvía. La otra es el testigo de la CSP, que no llegó a salir.
+    expect([...hosts].filter((host) => host !== HOST && host !== "evil.example")).toEqual([
+      "identitytoolkit.googleapis.com",
+    ]);
   });
 });

@@ -54,6 +54,9 @@ They are read on the server at startup, not at build time. None of them uses `NE
   Actions.
 - **Cache:** nothing is stored (`no-store`) for pages, sign-in or `/api`. Lint forbids `"use cache"`, `next/cache` and
   calling `fetch` outside `src/server/api.ts`.
+- **Content Security Policy (CSP):** every page carries one with a fresh nonce, built in `src/server/csp.ts`. The browser only
+  runs the app's own scripts and only connects to the app and to `identitytoolkit.googleapis.com`, which is what the Firebase SDK
+  uses. In production there is no `unsafe-inline` and no `unsafe-eval`.
 - **Logs:** an API failure leaves one line with the method, path, status and `requestId`. Never `Authorization`, cookies,
   bodies, identifiers or what someone searches for.
 - **A new page** goes in `src/app/(app)/` and starts with `await requireSession("/its-path")`. The layout is not enough:
@@ -104,7 +107,31 @@ email cannot be changed, and the country and the phone are only shown.
   not prove that a cookie with a forged signature is rejected.
 - **Signing out** deletes this browser's cookie. A stolen copy works until it expires or the person chooses "Sign out on all
   devices" in the user menu.
-- **Missing:** a full content security policy (CSP). Today it only prevents other sites from embedding the app.
+- **CSP limits:**
+  - `next dev` needs `unsafe-eval` and inline styles, so the policy is weaker there. Check it with `npm run build` and `npm start`.
+  - The Firebase emulator (`FIREBASE_AUTH_EMULATOR_HOST`) is only allowed with `next dev`.
+  - `strict-dynamic` lets one of the app's scripts load others: it does not protect against a malicious dependency.
+  - It does not limit navigation: a link can lead elsewhere.
+  - Blocks are not reported anywhere: they only show in the browser console.
+  - A font, image or service from another domain is blocked until you add it to `src/server/csp.ts`. Signing in with Google or another
+    provider needs more addresses too.
+
+### Recalculating the CSP hashes
+
+Some styles cannot carry a nonce and are allowed by their exact text. Updating Radix or sonner, or adding a `style={…}` rendered on
+the server, can make a test fail. Look at what changed first: a hash is a permission.
+
+| Failing test                                    | What to do                                                                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `cada atributo style del HTML tiene su hash…`   | It shows the attribute's text. Copy it as is into `STYLE_ATTRIBUTES`; the hash is computed. If one is unused, remove it. |
+| `los estilos de las librerías son los de las…`  | It shows the new hash. Copy it into `LIBRARY_STYLES`.                                                                    |
+| `ninguna pantalla infringe la CSP…` (in Chrome) | It shows the page, directive and file. It is a new style or script: use a CSS class, or the nonce if possible.           |
+
+For a `style` of your own, prefer a CSS class: it needs no hash. To compute one by hand:
+
+```sh
+printf '%s' 'pointer-events:none' | openssl dgst -sha256 -binary | openssl base64
+```
 
 ## Files shared with front-mockup
 

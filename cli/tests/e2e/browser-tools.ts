@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { BrowserContext } from "playwright-core";
 import { expect } from "vitest";
 import { processRunner } from "../../src/runner.ts";
 import { HOST, ownPort, type Service, startService } from "./stack.ts";
@@ -77,6 +78,19 @@ export const redirectGoogle = (emulator: string): string => `{
   window.fetch = (input, init) =>
     original(typeof input === "string" ? input.replace(google, ${JSON.stringify(emulator)} + "/$1.googleapis.com") : input, init);
 }`;
+
+/**
+ * Lo mismo, pero en la red y no dentro de la página: el navegador pide la dirección de Google, así que aplica la CSP de
+ * producción tal cual. La respuesta la da el emulador, y nada sale de esta máquina.
+ */
+export const routeGoogle = (context: BrowserContext, emulator: string): Promise<unknown> =>
+  context.route(/^https:\/\/(identitytoolkit|securetoken)\.googleapis\.com\//, async (route) => {
+    const url = new URL(route.request().url());
+    const response = await route.fetch({
+      url: `${emulator}/${url.host}${url.pathname}${url.search}`,
+    });
+    await route.fulfill({ response });
+  });
 
 /** Lo que la API necesita para hablar con el emulador. La clave es desechable: contra él no abre nada. */
 export function firebaseApiEnv(emulator: string): Record<string, string> {

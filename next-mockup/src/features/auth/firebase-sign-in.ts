@@ -1,6 +1,7 @@
 import { deleteApp, initializeApp } from "firebase/app";
 import {
   type Auth,
+  connectAuthEmulator,
   inMemoryPersistence,
   initializeAuth,
   signInWithEmailAndPassword,
@@ -11,6 +12,8 @@ export interface FirebaseWebConfig {
   apiKey: string;
   authDomain: string;
   projectId: string;
+  /** Solo en desarrollo. */
+  emulator?: string;
 }
 
 export interface Credentials {
@@ -23,13 +26,14 @@ export interface Credentials {
  * el navegador no queda ninguna credencial al alcance de JavaScript.
  */
 export async function withFirebase<T>(
-  config: FirebaseWebConfig,
+  { emulator, ...config }: FirebaseWebConfig,
   action: (auth: Auth) => Promise<T>,
 ): Promise<T> {
   // Nombre fijo: el SDK guarda estadísticas de uso por nombre, y uno distinto cada vez las acumularía.
   const app = initializeApp(config, "sign-in");
   try {
     const auth = initializeAuth(app, { persistence: inMemoryPersistence });
+    if (emulator) connectAuthEmulator(auth, emulator, { disableWarnings: true });
     try {
       return await action(auth);
     } finally {
