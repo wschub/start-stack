@@ -175,7 +175,7 @@ describe("passwordService.resetPassword", () => {
   it("al cambiar la contraseña se cierran todas las sesiones abiertas", async () => {
     const { password, auth, ana, notifier } = setup();
     const user = await ana();
-    const session = await auth.issueSession(user.publicId);
+    const session = await auth.issueSession(user);
     await password.requestReset({ email: "ana@example.com", method: "link" });
     await password.resetPassword({
       method: "link",

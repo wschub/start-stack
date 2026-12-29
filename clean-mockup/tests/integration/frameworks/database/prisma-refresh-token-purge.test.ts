@@ -53,7 +53,7 @@ describe("PrismaRefreshTokenRepository.deleteExpired (Postgres real)", () => {
     const old = newToken(daysFromNow(-2));
     const boundary = newToken(NOW);
     const valid = newToken(daysFromNow(1));
-    for (const token of [old, boundary, valid]) await tokens.add(token);
+    for (const token of [old, boundary, valid]) await tokens.open(token, "hash");
 
     expect(await tokens.deleteExpired(NOW)).toBe(1);
     expect(await tokens.findByHash(old.tokenHash)).toBeNull();
@@ -62,21 +62,21 @@ describe("PrismaRefreshTokenRepository.deleteExpired (Postgres real)", () => {
   });
 
   it("no borra los usados o revocados que aún no expiraron", async () => {
-    await tokens.add(newToken(daysFromNow(1), { usedAt: daysFromNow(-1) }));
-    await tokens.add(newToken(daysFromNow(1), { revokedAt: daysFromNow(-1) }));
+    await tokens.open(newToken(daysFromNow(1), { usedAt: daysFromNow(-1) }), "hash");
+    await tokens.open(newToken(daysFromNow(1), { revokedAt: daysFromNow(-1) }), "hash");
     expect(await tokens.deleteExpired(NOW)).toBe(0);
     expect(await remaining()).toBe(2);
   });
 
   it("borra los expirados aunque estén usados o revocados", async () => {
-    await tokens.add(newToken(daysFromNow(-3), { usedAt: daysFromNow(-4) }));
-    await tokens.add(newToken(daysFromNow(-3), { revokedAt: daysFromNow(-4) }));
+    await tokens.open(newToken(daysFromNow(-3), { usedAt: daysFromNow(-4) }), "hash");
+    await tokens.open(newToken(daysFromNow(-3), { revokedAt: daysFromNow(-4) }), "hash");
     expect(await tokens.deleteExpired(NOW)).toBe(2);
     expect(await remaining()).toBe(0);
   });
 
   it("devuelve 0 si no hay nada que borrar", async () => {
-    await tokens.add(newToken(daysFromNow(1)));
+    await tokens.open(newToken(daysFromNow(1)), "hash");
     expect(await tokens.deleteExpired(NOW)).toBe(0);
     expect(await remaining()).toBe(1);
   });

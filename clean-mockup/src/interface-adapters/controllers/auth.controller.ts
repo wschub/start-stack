@@ -1,8 +1,14 @@
 import type { RegistrationPolicy } from "../../use-cases/auth/ports/registration-policy.ts";
 import type { ChangePasswordInput } from "../../use-cases/auth/change-password.use-case.ts";
-import type { AuthenticateUserInput } from "../../use-cases/auth/authenticate-user.use-case.ts";
+import type {
+  AuthenticatedUser,
+  AuthenticateUserInput,
+} from "../../use-cases/auth/authenticate-user.use-case.ts";
 import type { UserAccess } from "../../use-cases/auth/get-user-access.use-case.ts";
-import type { SessionTokens } from "../../use-cases/auth/issue-session.use-case.ts";
+import type {
+  SessionTokens,
+  VerifiedPassword,
+} from "../../use-cases/auth/issue-session.use-case.ts";
 import type { RegisterUserInput } from "../../use-cases/auth/register-user.use-case.ts";
 import type { UpdateUserProfileInput } from "../../use-cases/users/update-user-profile.use-case.ts";
 import type { UseCase } from "../../use-cases/use-case.ts";
@@ -22,11 +28,11 @@ import {
 
 export interface AuthControllerDeps {
   registerUser: UseCase<RegisterUserInput, PublicUser>;
-  authenticateUser: UseCase<AuthenticateUserInput, PublicUser>;
-  issueSession: UseCase<string, SessionTokens>;
+  authenticateUser: UseCase<AuthenticateUserInput, AuthenticatedUser>;
+  issueSession: UseCase<VerifiedPassword, SessionTokens>;
   getUserAccess: UseCase<string, UserAccess>;
   updateUserProfile: UseCase<UpdateUserProfileInput, PublicUser>;
-  changePassword: UseCase<ChangePasswordInput, void>;
+  changePassword: UseCase<ChangePasswordInput, VerifiedPassword>;
   refreshCookie: RefreshCookieConfig;
   /** Si el registro está abierto hoy (ajuste `public_registration`, leído en cada petición). */
   registrationPolicy: Pick<RegistrationPolicy, "isOpen">;
@@ -40,8 +46,8 @@ export function createAuthController(deps: AuthControllerDeps) {
 
   const login: Controller = async (request) => {
     const credentials = parseBody(loginSchema, request.body);
-    const user = await deps.authenticateUser.execute(credentials);
-    const session = await deps.issueSession.execute(user.publicId);
+    const { user, verified } = await deps.authenticateUser.execute(credentials);
+    const session = await deps.issueSession.execute(verified);
 
     return {
       status: 200,
@@ -82,12 +88,12 @@ export function createAuthController(deps: AuthControllerDeps) {
   const changePassword: Controller = async (request) => {
     const { currentPassword, newPassword } = parseBody(changePasswordSchema, request.body);
     const user = currentUser(request);
-    await deps.changePassword.execute({
+    const verified = await deps.changePassword.execute({
       userPublicId: user.publicId,
       currentPassword,
       newPassword,
     });
-    const session = await deps.issueSession.execute(user.publicId);
+    const session = await deps.issueSession.execute(verified);
 
     return {
       status: 200,

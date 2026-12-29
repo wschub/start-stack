@@ -11,8 +11,8 @@ export interface LockedUser {
 }
 
 /**
- * Bloquea a la persona hasta que termine la transacción: sus cambios de roles y de estado van de uno en uno.
- * No estorba a quien solo la lee ni a quien abre una sesión suya (por eso `NO KEY`).
+ * Bloquea a la persona hasta que termine la transacción: los cambios que la bloquean van de uno en uno. No estorba a
+ * quien solo la lee ni a quien guarda algo que apunta a ella (por eso `NO KEY`).
  */
 export async function lockUser(tx: Transaction, publicId: string): Promise<LockedUser | null> {
   const [user] = await tx.$queryRaw<LockedUser[]>`

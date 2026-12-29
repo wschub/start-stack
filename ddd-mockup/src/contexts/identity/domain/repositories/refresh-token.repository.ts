@@ -1,13 +1,17 @@
 import type { RefreshToken } from "../entities/refresh-token.ts";
 
 export interface RefreshTokenRepository {
-  add(token: RefreshToken): Promise<void>;
+  /**
+   * Guarda la primera sesión de una familia, solo si la contraseña sigue siendo la que se comprobó. Devuelve false si
+   * ha cambiado mientras tanto.
+   */
+  open(token: RefreshToken, passwordHash: string): Promise<boolean>;
   findByHash(tokenHash: string): Promise<RefreshToken | null>;
   /**
-   * Marca el token como usado solo si sigue sin usar ni revocar, de forma atómica.
-   * Devuelve false si otro uso se adelantó.
+   * Marca el token como usado y guarda el siguiente de su familia, o no hace ninguna de las dos cosas. Devuelve false si
+   * otro uso se adelantó o si la sesión se cerró.
    */
-  markUsed(tokenHash: string, at: Date): Promise<boolean>;
+  rotate(tokenHash: string, next: RefreshToken, at: Date): Promise<boolean>;
   revokeFamily(familyId: string, at: Date): Promise<void>;
   /** Revoca todas las sesiones abiertas de un usuario. */
   revokeAllForUser(userPublicId: string, at: Date): Promise<void>;

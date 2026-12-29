@@ -45,7 +45,7 @@ async function build() {
 describe("IssueSession", () => {
   it("devuelve un access token y un refresh token opaco", async () => {
     const { issueSession, user } = await build();
-    const session = await issueSession.execute(user.publicId);
+    const session = await issueSession.execute(user);
     expect(session.accessToken).toBe(`access:${user.publicId}`);
     expect(session.accessTokenExpiresIn).toBe(3600);
     expect(session.refreshToken).toBe("refresh-1");
@@ -54,7 +54,7 @@ describe("IssueSession", () => {
 
   it("guarda solo el hash del refresh token", async () => {
     const { issueSession, tokens, user } = await build();
-    const session = await issueSession.execute(user.publicId);
+    const session = await issueSession.execute(user);
     const [stored] = tokens.all();
     expect(tokens.all()).toHaveLength(1);
     expect(stored?.tokenHash).toBe(hashRefreshToken(session.refreshToken));
@@ -64,8 +64,8 @@ describe("IssueSession", () => {
 
   it("cada sesión nueva tiene su propia familia", async () => {
     const { issueSession, tokens, user } = await build();
-    await issueSession.execute(user.publicId);
-    await issueSession.execute(user.publicId);
+    await issueSession.execute(user);
+    await issueSession.execute(user);
     const [first, second] = tokens.all();
     expect(first?.familyId).not.toBe(second?.familyId);
   });
@@ -74,7 +74,7 @@ describe("IssueSession", () => {
 describe("RefreshSession", () => {
   it("rota: emite tokens nuevos en la misma familia y consume el anterior", async () => {
     const { issueSession, refresh, tokens, user, advance } = await build();
-    const first = await issueSession.execute(user.publicId);
+    const first = await issueSession.execute(user);
     advance(60);
     const second = await refresh.execute(first.refreshToken);
 
@@ -99,7 +99,7 @@ describe("RefreshSession", () => {
 
   it("rechaza un token expirado", async () => {
     const { issueSession, refresh, user, advance } = await build();
-    const session = await issueSession.execute(user.publicId);
+    const session = await issueSession.execute(user);
     advance(REFRESH_TTL + 1);
     await expect(refresh.execute(session.refreshToken)).rejects.toMatchObject({
       code: "INVALID_REFRESH_TOKEN",
@@ -108,7 +108,7 @@ describe("RefreshSession", () => {
 
   it("rechaza un token revocado", async () => {
     const { issueSession, refresh, revoke, user } = await build();
-    const session = await issueSession.execute(user.publicId);
+    const session = await issueSession.execute(user);
     await revoke.execute(session.refreshToken);
     await expect(refresh.execute(session.refreshToken)).rejects.toMatchObject({
       code: "INVALID_REFRESH_TOKEN",
@@ -117,7 +117,7 @@ describe("RefreshSession", () => {
 
   it("detecta la reutilización y revoca toda la familia", async () => {
     const { issueSession, refresh, tokens, user } = await build();
-    const first = await issueSession.execute(user.publicId);
+    const first = await issueSession.execute(user);
     const second = await refresh.execute(first.refreshToken);
 
     await expect(refresh.execute(first.refreshToken)).rejects.toMatchObject({
@@ -132,7 +132,7 @@ describe("RefreshSession", () => {
 
   it("con dos usos simultáneos del mismo token solo uno tiene éxito", async () => {
     const { issueSession, refresh, user } = await build();
-    const session = await issueSession.execute(user.publicId);
+    const session = await issueSession.execute(user);
     const results = await Promise.allSettled([
       refresh.execute(session.refreshToken),
       refresh.execute(session.refreshToken),
@@ -145,7 +145,7 @@ describe("RefreshSession", () => {
 
   it("si el usuario está inactivo, revoca la familia y responde ACCOUNT_INACTIVE", async () => {
     const { issueSession, refresh, tokens, users, user } = await build();
-    const session = await issueSession.execute(user.publicId);
+    const session = await issueSession.execute(user);
     users.byEmail.set(user.email, user.deactivate());
     await expect(refresh.execute(session.refreshToken)).rejects.toMatchObject({
       kind: "forbidden",
@@ -156,7 +156,7 @@ describe("RefreshSession", () => {
 
   it("si el usuario ya no existe, rechaza el token", async () => {
     const { issueSession, refresh, users, user } = await build();
-    const session = await issueSession.execute(user.publicId);
+    const session = await issueSession.execute(user);
     users.byEmail.clear();
     await expect(refresh.execute(session.refreshToken)).rejects.toMatchObject({
       code: "INVALID_REFRESH_TOKEN",
@@ -167,7 +167,7 @@ describe("RefreshSession", () => {
 describe("RevokeSession", () => {
   it("revoca toda la familia al cerrar sesión", async () => {
     const { issueSession, refresh, revoke, tokens, user } = await build();
-    const first = await issueSession.execute(user.publicId);
+    const first = await issueSession.execute(user);
     const second = await refresh.execute(first.refreshToken);
 
     await revoke.execute(second.refreshToken);

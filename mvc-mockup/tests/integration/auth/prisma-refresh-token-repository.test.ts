@@ -57,7 +57,7 @@ describe("PrismaRefreshTokenRepository (Postgres real)", () => {
 
   it("guarda un token y lo recupera con los mismos datos", async () => {
     const token = newToken();
-    await tokens.add(token);
+    await tokens.open(token, "hash");
     expect(await tokens.findByHash(token.tokenHash)).toEqual(token);
   });
 
@@ -66,28 +66,56 @@ describe("PrismaRefreshTokenRepository (Postgres real)", () => {
   });
 
   it("no permite un token para un usuario inexistente", async () => {
-    await expect(tokens.add(newToken({ userPublicId: randomUUID() }))).rejects.toThrow();
+    const token = newToken({ userPublicId: randomUUID() });
+    expect(await tokens.open(token, "hash")).toBe(false);
+    expect(await tokens.findByHash(token.tokenHash)).toBeNull();
   });
 
-  it("markUsed devuelve true la primera vez y false las siguientes", async () => {
+  it("rotate devuelve true la primera vez y false las siguientes", async () => {
     const token = newToken();
-    await tokens.add(token);
-    expect(await tokens.markUsed(token.tokenHash, T1)).toBe(true);
-    expect(await tokens.markUsed(token.tokenHash, T2)).toBe(false);
+    await tokens.open(token, "hash");
+    expect(await tokens.rotate(token.tokenHash, newToken({ familyId: token.familyId }), T1)).toBe(
+      true,
+    );
+    expect(await tokens.rotate(token.tokenHash, newToken({ familyId: token.familyId }), T2)).toBe(
+      false,
+    );
     expect((await tokens.findByHash(token.tokenHash))?.usedAt).toEqual(T1);
   });
 
-  it("markUsed devuelve false si el token está revocado", async () => {
+  it("rotate devuelve false si el token está revocado", async () => {
     const token = newToken({ revokedAt: T1 });
-    await tokens.add(token);
-    expect(await tokens.markUsed(token.tokenHash, T2)).toBe(false);
+    await tokens.open(token, "hash");
+    expect(await tokens.rotate(token.tokenHash, newToken({ familyId: token.familyId }), T2)).toBe(
+      false,
+    );
+  });
+
+  it("rotate guarda el siguiente token solo si gana", async () => {
+    const token = newToken();
+    await tokens.open(token, "hash");
+    const [next, late] = [newToken(), newToken()];
+
+    expect(await tokens.rotate(token.tokenHash, next, T1)).toBe(true);
+    expect(await tokens.rotate(token.tokenHash, late, T2)).toBe(false);
+
+    expect(await tokens.findByHash(next.tokenHash)).toEqual(next);
+    expect(await tokens.findByHash(late.tokenHash)).toBeNull();
+  });
+
+  it("open no guarda la sesión si la contraseña ya no es la comprobada", async () => {
+    const token = newToken();
+    expect(await tokens.open(token, "otra")).toBe(false);
+    expect(await tokens.findByHash(token.tokenHash)).toBeNull();
   });
 
   it("con diez usos simultáneos del mismo token solo uno gana", async () => {
     const token = newToken();
-    await tokens.add(token);
+    await tokens.open(token, "hash");
     const results = await Promise.all(
-      Array.from({ length: 10 }, () => tokens.markUsed(token.tokenHash, T1)),
+      Array.from({ length: 10 }, () =>
+        tokens.rotate(token.tokenHash, newToken({ familyId: token.familyId }), T1),
+      ),
     );
     expect(results.filter(Boolean)).toHaveLength(1);
   });
@@ -97,7 +125,7 @@ describe("PrismaRefreshTokenRepository (Postgres real)", () => {
     const a = newToken({ familyId });
     const b = newToken({ familyId });
     const other = newToken();
-    await Promise.all([tokens.add(a), tokens.add(b), tokens.add(other)]);
+    await Promise.all([tokens.open(a, "hash"), tokens.open(b, "hash"), tokens.open(other, "hash")]);
 
     await tokens.revokeFamily(familyId, T1);
 
@@ -108,7 +136,7 @@ describe("PrismaRefreshTokenRepository (Postgres real)", () => {
 
   it("revokeFamily no cambia la fecha de los tokens ya revocados", async () => {
     const token = newToken();
-    await tokens.add(token);
+    await tokens.open(token, "hash");
     await tokens.revokeFamily(token.familyId, T1);
     await tokens.revokeFamily(token.familyId, T2);
     expect((await tokens.findByHash(token.tokenHash))?.revokedAt).toEqual(T1);
@@ -122,9 +150,9 @@ describe("PrismaRefreshTokenRepository (Postgres real)", () => {
       lastName: "Pérez",
     });
     await users.add(other);
-    await tokens.add(newToken({ tokenHash: "a", familyId: randomUUID() }));
-    await tokens.add(newToken({ tokenHash: "b", familyId: randomUUID() }));
-    await tokens.add(newToken({ tokenHash: "c", userPublicId: other.publicId }));
+    await tokens.open(newToken({ tokenHash: "a", familyId: randomUUID() }), "hash");
+    await tokens.open(newToken({ tokenHash: "b", familyId: randomUUID() }), "hash");
+    await tokens.open(newToken({ tokenHash: "c", userPublicId: other.publicId }), "hash");
 
     await tokens.revokeAllForUser(user.publicId, T1);
 
@@ -135,7 +163,7 @@ describe("PrismaRefreshTokenRepository (Postgres real)", () => {
 
   it("al borrar al usuario se borran sus tokens", async () => {
     const token = newToken();
-    await tokens.add(token);
+    await tokens.open(token, "hash");
     await db.prisma.user.delete({ where: { publicId: user.publicId } });
     expect(await tokens.findByHash(token.tokenHash)).toBeNull();
   });
@@ -180,7 +208,7 @@ describe("sesión completa con repositorios reales", () => {
   });
 
   it("rota y detecta la reutilización contra la base de datos", async () => {
-    const first = await auth.issueSession(user.publicId);
+    const first = await auth.issueSession(user);
     const second = await auth.refreshSession(first.refreshToken);
     expect(second.refreshToken).not.toBe(first.refreshToken);
 
@@ -197,7 +225,7 @@ describe("sesión completa con repositorios reales", () => {
   });
 
   it("con dos renovaciones simultáneas solo una tiene éxito", async () => {
-    const session = await auth.issueSession(user.publicId);
+    const session = await auth.issueSession(user);
     const results = await Promise.allSettled([
       auth.refreshSession(session.refreshToken),
       auth.refreshSession(session.refreshToken),

@@ -25,7 +25,7 @@ function token(
 
 async function seed(...items: RefreshToken[]): Promise<InMemoryRefreshTokenRepository> {
   const repository = new InMemoryRefreshTokenRepository();
-  for (const item of items) await repository.add(item);
+  for (const item of items) await repository.open(item);
   return repository;
 }
 

@@ -51,9 +51,9 @@ let refreshTokens: InMemoryRefreshTokenRepository;
 beforeEach(async () => {
   notifier = new RecordingPasswordResetNotifier();
   refreshTokens = new InMemoryRefreshTokenRepository();
-  await refreshTokens.add(session("ana-1", ANA));
-  await refreshTokens.add(session("ana-2", ANA));
-  await refreshTokens.add(session("luis-1", LUIS));
+  await refreshTokens.open(session("ana-1", ANA));
+  await refreshTokens.open(session("ana-2", ANA));
+  await refreshTokens.open(session("luis-1", LUIS));
 });
 
 const revokedAt = async (tokenHash: string) =>

@@ -5,15 +5,22 @@ import {
   createAuthController,
 } from "../../../../src/interface-adapters/controllers/auth.controller.ts";
 import type { ChangePasswordInput } from "../../../../src/use-cases/auth/change-password.use-case.ts";
-import type { AuthenticateUserInput } from "../../../../src/use-cases/auth/authenticate-user.use-case.ts";
+import type {
+  AuthenticatedUser,
+  AuthenticateUserInput,
+} from "../../../../src/use-cases/auth/authenticate-user.use-case.ts";
 import type { UserAccess } from "../../../../src/use-cases/auth/get-user-access.use-case.ts";
-import type { SessionTokens } from "../../../../src/use-cases/auth/issue-session.use-case.ts";
+import type {
+  SessionTokens,
+  VerifiedPassword,
+} from "../../../../src/use-cases/auth/issue-session.use-case.ts";
 import type { RegisterUserInput } from "../../../../src/use-cases/auth/register-user.use-case.ts";
 import type { UpdateUserProfileInput } from "../../../../src/use-cases/users/update-user-profile.use-case.ts";
 import type { PublicUser } from "../../../../src/use-cases/users/public-user.ts";
 import { ANA, httpRequest } from "../../../helpers/http-request.ts";
 import { StubUseCase } from "../../../helpers/use-case-fakes.ts";
 
+const VERIFIED: VerifiedPassword = { publicId: ANA.publicId, passwordHash: "hash-comprobado" };
 const EXPIRES = new Date("2026-11-22T10:00:00Z");
 const SESSION: SessionTokens = {
   accessToken: "access-1",
@@ -35,20 +42,20 @@ const registration = {
 
 describe("controlador de autenticación", () => {
   let registerUser: StubUseCase<RegisterUserInput, PublicUser>;
-  let authenticateUser: StubUseCase<AuthenticateUserInput, PublicUser>;
-  let issueSession: StubUseCase<string, SessionTokens>;
+  let authenticateUser: StubUseCase<AuthenticateUserInput, AuthenticatedUser>;
+  let issueSession: StubUseCase<VerifiedPassword, SessionTokens>;
   let getUserAccess: StubUseCase<string, UserAccess>;
   let updateUserProfile: StubUseCase<UpdateUserProfileInput, PublicUser>;
-  let changePassword: StubUseCase<ChangePasswordInput, void>;
+  let changePassword: StubUseCase<ChangePasswordInput, VerifiedPassword>;
   let deps: AuthControllerDeps;
 
   beforeEach(() => {
     registerUser = StubUseCase.returning(ANA);
-    authenticateUser = StubUseCase.returning(ANA);
+    authenticateUser = StubUseCase.returning({ user: ANA, verified: VERIFIED });
     issueSession = StubUseCase.returning(SESSION);
     getUserAccess = StubUseCase.returning(ACCESS);
     updateUserProfile = StubUseCase.returning(ANA);
-    changePassword = StubUseCase.returning(undefined);
+    changePassword = StubUseCase.returning(VERIFIED);
     deps = {
       registerUser,
       authenticateUser,
@@ -98,7 +105,8 @@ describe("controlador de autenticación", () => {
       const response = await createAuthController(deps).login(httpRequest({ body: credentials }));
 
       expect(authenticateUser.calls).toEqual([credentials]);
-      expect(issueSession.calls).toEqual([ANA.publicId]);
+      expect(issueSession.calls).toEqual([VERIFIED]);
+      expect(JSON.stringify(response)).not.toContain(VERIFIED.passwordHash);
       expect(response).toMatchObject({
         status: 200,
         body: { accessToken: "access-1", tokenType: "Bearer", expiresIn: 3600, user: ANA },
@@ -169,7 +177,8 @@ describe("controlador de autenticación", () => {
       );
 
       expect(changePassword.calls).toEqual([{ userPublicId: ANA.publicId, ...body }]);
-      expect(issueSession.calls).toEqual([ANA.publicId]);
+      expect(issueSession.calls).toEqual([VERIFIED]);
+      expect(JSON.stringify(response)).not.toContain(VERIFIED.passwordHash);
       expect(response).toMatchObject({
         status: 200,
         body: { accessToken: "access-1", tokenType: "Bearer", expiresIn: 3600 },

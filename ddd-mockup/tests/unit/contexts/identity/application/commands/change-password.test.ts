@@ -78,9 +78,9 @@ describe("ChangePassword", () => {
       accessTokens: new FakeAccessTokenService(),
       refreshTtlSeconds: 3600,
     });
-    await issue.execute(user.publicId);
-    await issue.execute(user.publicId);
-    await issue.execute(other.publicId);
+    await issue.execute(user);
+    await issue.execute(user);
+    await issue.execute(other);
 
     await change.execute({
       userPublicId: user.publicId,
@@ -101,7 +101,7 @@ describe("ChangePassword", () => {
       accessTokens: new FakeAccessTokenService(),
       refreshTtlSeconds: 3600,
     });
-    await issue.execute(user.publicId);
+    await issue.execute(user);
 
     await change.execute({
       userPublicId: user.publicId,
@@ -111,7 +111,7 @@ describe("ChangePassword", () => {
 
     const revokedNow = refreshTokens.all().filter((item) => item.revokedAt !== null);
     expect(revokedNow).toHaveLength(1); // sin esperar ni un instante
-    await issue.execute(user.publicId); // la sesión nueva del cambio
+    await issue.execute(user); // la sesión nueva del cambio
     await new Promise((resolve) => setTimeout(resolve, 60));
 
     const rows = refreshTokens.all();

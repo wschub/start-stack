@@ -84,7 +84,7 @@ Eso se consigue con **puertos**: interfaces que declara la capa de dentro y que 
   Los declara el caso de uso que los necesita y los implementa `frameworks/`.
 - **Modelos de petición y respuesta.** Tipos primitivos y objetos planos (`RegisterUserInput`,
   `PublicUser`, `SessionTokens`, `RoleView`). Una entidad nunca sale de los casos de uso: `AuthenticateUser`
-  devuelve `PublicUser`, no `User`.
+  devuelve `PublicUser` y la contraseña comprobada (`VerifiedPassword`, para abrir la sesión), no `User`.
 
 ## Controladores y presentadores
 
@@ -95,8 +95,8 @@ y cookies):
 ```ts
 const login: Controller = async (request) => {
   const credentials = parseBody(loginSchema, request.body);
-  const user = await deps.authenticateUser.execute(credentials);
-  const session = await deps.issueSession.execute(user.publicId);
+  const { user, verified } = await deps.authenticateUser.execute(credentials);
+  const session = await deps.issueSession.execute(verified);
 
   return {
     status: 200,
@@ -209,7 +209,7 @@ lo implementa (`ProtectSuperAdmins`) para proteger a los superadministradores.
 3. **Controlador** (`interface-adapters/controllers/auth.controller.ts`): valida el cuerpo con el esquema
    Zod y llama a los casos de uso por su puerto de entrada.
 4. **Caso de uso** `AuthenticateUser`: busca al usuario a través del puerto `UserRepository` y comprueba la
-   contraseña a través del puerto `PasswordHasher`. Devuelve un `PublicUser`.
+   contraseña a través del puerto `PasswordHasher`. Devuelve un `PublicUser` y un `VerifiedPassword`.
 5. **Detalles** (`frameworks/`): `PrismaUserRepository` consulta Postgres y `Argon2PasswordHasher` verifica
    el hash.
 6. **Caso de uso** `IssueSession`: crea el access token (puerto `AccessTokenService`) y guarda el hash del

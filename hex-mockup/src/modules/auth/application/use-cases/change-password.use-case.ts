@@ -3,6 +3,7 @@ import type { UserRepository } from "../../../users/domain/repositories/user.rep
 import type { RefreshTokenRepository } from "../../domain/repositories/refresh-token.repository.ts";
 import { assertPasswordPolicy } from "../../domain/services/password-policy.ts";
 import type { PasswordHasher } from "../ports/password-hasher.ts";
+import type { User } from "../../../users/domain/entities/user.entity.ts";
 
 export interface ChangePasswordInput {
   userPublicId: string;
@@ -40,7 +41,7 @@ export class ChangePassword {
     this.now = deps.now ?? (() => new Date());
   }
 
-  async execute(input: ChangePasswordInput): Promise<void> {
+  async execute(input: ChangePasswordInput): Promise<User> {
     const user = await this.users.findByPublicId(input.userPublicId);
     if (!user) throw new AppError("unauthenticated", { code: "INVALID_TOKEN" });
 
@@ -54,9 +55,10 @@ export class ChangePassword {
     }
 
     const now = this.now();
-    await this.users.update(
-      user.changePassword(await this.hasher.hash(input.newPassword), () => now),
-    );
+    const changed = user.changePassword(await this.hasher.hash(input.newPassword), () => now);
+    // Si otra persona la ha cambiado desde que se comprobó, este cambio no vale.
+    await this.users.update(changed, user.passwordHash);
     await this.refreshTokens.revokeAllForUser(user.publicId, now);
+    return changed;
   }
 }

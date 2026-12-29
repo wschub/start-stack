@@ -78,7 +78,8 @@ describe("arquitectura DDD", () => {
   });
 
   it("las consultas no guardan agregados ni publican eventos", () => {
-    const writes = /\.(add|update|remove|replaceForUser|setUserRoles|markUsed|publish)\(/;
+    const writes =
+      /\.(add|update|remove|replaceForUser|setUserRoles|markUsed|open|rotate|publish)\(/;
     const offenders = Object.entries(sources)
       .filter(([path]) => path.endsWith(".query.ts"))
       .filter(([, content]) => writes.test(content))

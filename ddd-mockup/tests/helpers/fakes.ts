@@ -81,9 +81,12 @@ export class InMemoryUserRepository implements UserRepository {
     };
   }
 
-  async update(user: User): Promise<void> {
+  async update(user: User, expectedPasswordHash?: string): Promise<void> {
     const current = await this.findByPublicId(user.publicId);
     if (!current) throw new AppError("not_found", { code: "USER_NOT_FOUND" });
+    if (expectedPasswordHash !== undefined && current.passwordHash !== expectedPasswordHash) {
+      throw new AppError("unauthenticated", { code: "PASSWORD_CHANGED" });
+    }
     this.byEmail.delete(current.email);
     this.byEmail.set(user.email, user);
     await this.events.publish(user.pullEvents());

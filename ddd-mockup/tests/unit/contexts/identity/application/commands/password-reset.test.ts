@@ -167,9 +167,9 @@ describe("recuperación de contraseña", () => {
         accessTokens: new FakeAccessTokenService(),
         refreshTtlSeconds: 3600,
       });
-      await issue.execute(user.publicId);
-      await issue.execute(user.publicId);
-      await issue.execute(other.publicId);
+      await issue.execute(user);
+      await issue.execute(user);
+      await issue.execute(other);
 
       await reset.execute({ method: "link", token, password: NEW_PASSWORD });
 
