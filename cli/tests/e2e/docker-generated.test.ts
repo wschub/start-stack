@@ -1,8 +1,9 @@
-import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
+import { gunzipSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
 import { main } from "../../src/cli.ts";
 import { findFreePort } from "../../src/ports.ts";
@@ -163,7 +164,42 @@ describe("imagen Docker de un proyecto generado: con frontend y Firebase", () =>
   });
 });
 
+/**
+ * Cuántos blobs de la imagen contienen cada texto. Mira todas las capas, también lo que una capa posterior borra, y la
+ * configuración con el historial: no basta con buscar dentro del contenedor, que solo enseña el resultado final.
+ */
+async function blobsWith(image: string, texts: Record<string, string>) {
+  const folder = mkdtempSync(join(workspace, "image-"));
+  const docker = async (command: string, ...args: string[]) => {
+    const { code, output } = await processRunner.run(command, args, { cwd: folder });
+    expect(code, output).toBe(0);
+  };
+  await docker("docker", "save", "--output", "image.tar", image);
+  await docker("tar", "-xf", "image.tar");
+  const [manifest] = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8")) as [
+    { Config: string; Layers: string[] },
+  ];
+  const found = Object.fromEntries(Object.keys(texts).map((name) => [name, 0]));
+  const blobs = readdirSync(join(folder, "blobs/sha256")).map((file) => `blobs/sha256/${file}`);
+  expect(blobs).toEqual(expect.arrayContaining([manifest.Config, ...manifest.Layers]));
+  for (const blob of blobs) {
+    const raw = readFileSync(join(folder, blob));
+    const content = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw;
+    // Una capa sin comprimir es un tar: con otro formato, no encontrar nada no diría nada.
+    if (manifest.Layers.includes(blob))
+      expect(content.toString("latin1", 257, 262), blob).toBe("ustar");
+    for (const [name, text] of Object.entries(texts)) {
+      if (content.includes(text)) found[name] = (found[name] ?? 0) + 1;
+    }
+  }
+  rmSync(folder, { recursive: true, force: true });
+  return { layers: manifest.Layers.length, found };
+}
+
 describe("imagen Docker de un proyecto generado: con Next.js", () => {
+  /** Uno distinto en cada ejecución: no puede coincidir con nada que ya estuviera. */
+  const sentinel = `centinela${randomBytes(24).toString("hex")}`;
+  const productionSentinel = `centinela${randomBytes(24).toString("hex")}`;
   const name = "e2e-docker-next";
   const image = `smoke-${name}-web`;
   let project: string;
@@ -175,12 +211,14 @@ describe("imagen Docker de un proyecto generado: con Next.js", () => {
     writeFileSync(
       env,
       readFileSync(env, "utf8")
-        .replace(/^FIREBASE_WEB_API_KEY=$/m, "FIREBASE_WEB_API_KEY=canary-api-key")
-        .replace(/^FIREBASE_WEB_AUTH_DOMAIN=$/m, "FIREBASE_WEB_AUTH_DOMAIN=canary-domain")
-        .replace(/^FIREBASE_WEB_PROJECT_ID=$/m, "FIREBASE_WEB_PROJECT_ID=canary-project")
+        .replace(/^FIREBASE_WEB_API_KEY=$/m, `FIREBASE_WEB_API_KEY=${sentinel}`)
+        .replace(/^FIREBASE_WEB_AUTH_DOMAIN=$/m, "FIREBASE_WEB_AUTH_DOMAIN=e2e.example.com")
+        .replace(/^FIREBASE_WEB_PROJECT_ID=$/m, "FIREBASE_WEB_PROJECT_ID=e2e-project")
         // Obliga a usar el secreto de .env.local: sin él, la web no arrancaría.
         .replace(/^CLIENT_IP_HOPS=0$/m, "CLIENT_IP_HOPS=1"),
     );
+    // Next.js también copiaría este al resultado de la compilación.
+    writeFileSync(join(project, "frontend/.env.production"), `OTRO=${productionSentinel}\n`);
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const web = `http://localhost:${webPort}`;
     const compose = composeOf(project, name, ["--env-file", "backend/.env"], {
@@ -200,7 +238,8 @@ describe("imagen Docker de un proyecto generado: con Next.js", () => {
     const login = await fetch(`${at}/login`);
     expect(login.status).toBe(200);
     expect(login.headers.get("content-security-policy")).toContain("'strict-dynamic'");
-    expect(await login.text()).toContain("canary-api-key");
+    // El valor del .env se usa de verdad, pero llega al arrancar.
+    expect(await login.text()).toContain(sentinel);
     const users = await fetch(`${at}/users`, { redirect: "manual" });
     expect([users.status, users.headers.get("location")]).toEqual([
       307,
@@ -214,36 +253,55 @@ describe("imagen Docker de un proyecto generado: con Next.js", () => {
     expect(session.status).toBe(401);
   });
 
-  it("la imagen no lleva ningún .env ni sus valores, y no corre como root", async () => {
-    const secret = parseEnv(readFileSync(join(project, "frontend/.env.local"), "utf8"))[
-      "PROXY_SECRET"
-    ] as string;
-    const script = [
-      "id -u",
-      "echo files:$(find /app -name '.env*' -not -path '*/node_modules/*' | wc -l)",
-      `echo found:$(grep -rlE '${secret}|canary-(api-key|domain|project)' /app | wc -l)`,
-      // Testigo: buscar así sí encuentra lo que está.
-      "echo control:$(grep -rl '/api/auth/session' /app/.next | head -1 | wc -l)",
-    ].join("; ");
+  it("la imagen final no tiene ningún .env y no corre como root", async () => {
+    const script = "id -u; find / -xdev -name '.env*' -not -path '/proc/*' 2>/dev/null";
     const inside = await processRunner.run(
       "docker",
       ["run", "--rm", "--entrypoint", "sh", image, "-c", script],
       { cwd: project },
     );
-    expect(inside.code, inside.output).toBe(0);
-    expect(stripAnsi(inside.output).trim().split(/\s+/)).toEqual([
-      "1000",
-      "files:0",
-      "found:0",
-      "control:1",
-    ]);
-    const history = await processRunner.run(
-      "docker",
-      ["history", "--no-trunc", "--format", "{{.CreatedBy}}", image],
-      { cwd: project },
+    expect(stripAnsi(inside.output).trim()).toBe("1000");
+  });
+
+  it("ningún valor de los .env de la compilación está en ninguna capa de la imagen", async () => {
+    const local = parseEnv(readFileSync(join(project, "frontend/.env.local"), "utf8"));
+    const secret = String(local["PROXY_SECRET"]);
+    expect(secret.length).toBeGreaterThanOrEqual(43);
+    const texts = {
+      ".env": sentinel,
+      ".env.production": productionSentinel,
+      ".env.local": secret,
+      // Testigo: esto sí está en la web compilada.
+      código: "/api/auth/session",
+    };
+
+    const clean = await blobsWith(image, texts);
+    expect(clean.found).toEqual({
+      ".env": 0,
+      ".env.production": 0,
+      ".env.local": 0,
+      código: expect.any(Number),
+    });
+    expect(clean.found["código"]).toBeGreaterThan(0);
+
+    // Testigo: la misma imagen con el .env copiado en una capa y borrado en la siguiente. El contenedor ya no lo enseña.
+    const context = join(workspace, "leak");
+    mkdirSync(context);
+    writeFileSync(join(context, "leak"), readFileSync(join(project, "frontend/.env")));
+    writeFileSync(
+      join(context, "Dockerfile"),
+      `FROM ${image}\nUSER root\nCOPY leak /app/.env\nRUN rm /app/.env\n`,
     );
-    expect(history.output).toContain("server.js");
-    expect(history.output).not.toContain(secret);
+    const leaky = `${image}-leak`;
+    const build = await processRunner.run("docker", ["build", "--tag", leaky, "."], {
+      cwd: context,
+      env: { ...PLAIN_OUTPUT_ENV },
+    });
+    cleanups.unshift(() => processRunner.run("docker", ["image", "rm", leaky], { cwd: workspace }));
+    expect(build.code, build.output).toBe(0);
+    const leaked = await blobsWith(leaky, texts);
+    expect(leaked.found[".env"]).toBe(1);
+    expect(leaked.layers).toBe(clean.layers + 2);
   });
 
   it("si un .env llega al contexto, la imagen no se construye", async () => {
