@@ -914,7 +914,7 @@ describe("arranque y cabeceras", () => {
         "content-security-policy": expect.stringMatching(/(^|; )frame-ancestors 'none'(;|$)/),
         "x-frame-options": "DENY",
         "x-content-type-options": "nosniff",
-        "referrer-policy": "same-origin",
+        "referrer-policy": "strict-origin",
       });
       expect(answer.headers["x-powered-by"], name).toBeUndefined();
     }

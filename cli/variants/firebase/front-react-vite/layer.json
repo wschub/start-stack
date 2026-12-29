@@ -5,8 +5,8 @@
     ".env.example": "ad572969b9e745446db2d3bd6cc43aa5827cdad6db53f6639998b0204fc2a67d",
     "package-lock.json": "7e299ef9daf346b45b0eb3a1342c419cd5f98354a28f8f1b82baacfd4a585a6f",
     "package.json": "76208ca4f844f8c8ada31aa6c2ffa5b96d7915344bf9fc4be7bf7309d351602e",
-    "README.en.md": "31606ed07e4829c517052a460f3f482a87735629e5c01816ef2dfc27a3c277de",
-    "README.md": "e80fe2e1dcafde0853b78389d4726325330cb16e9c172fc05412394f9f6be2c8",
+    "README.en.md": "271b410521554840c960bcbbeaeb0b3daae20b33264e3e80efa96c6ba1cc342c",
+    "README.md": "59b45ab3204294ab1fbc6c6b49e411eac920f646fd0bdbf24f1dc4628efa55e3",
     "src/features/auth/create-auth-provider.ts": "deb0ff833fdd62a9bab34c794c4e142735faa762af842b4cd994eb5cfaf27eae",
     "tests/setup.ts": "8002dea2cbb47a60501e4c1dc1313524af9c331dc65d3f9f1bf78be70c5208d4"
   },

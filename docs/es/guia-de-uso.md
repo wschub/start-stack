@@ -576,7 +576,11 @@ Con Firebase, además:
 - No hay cookies: el frontend y la API pueden estar en sitios distintos, también en los dominios de las plataformas. Basta
   con poner el origen del frontend en `CORS_ORIGINS`. En la opción A sobra `proxy_cookie_path`.
 - Añade el dominio del frontend en _Authentication → Settings → Authorized domains_.
-- Restringe la API key a tus dominios (Google Cloud → _APIs y servicios → Credenciales_). Conviene incluir también el
+- Restringe la API key a tus dominios (Google Cloud → _APIs y servicios → Credenciales_), **cuando ya hayas terminado de probar
+  sin restricción**: así, si algo falla, sabes que es por ella. Usa el dominio entero (`app.ejemplo.com/*`), no una página: la web
+  envía en `Referer` solo su origen (`strict-origin`), nunca la ruta. Según la
+  [ayuda de Google](https://support.google.com/cloud/answer/6158862), con solo el origen no valen las restricciones a una página
+  concreta. Que valgan las de dominio se deduce de ahí: **no lo hemos comprobado con una clave restringida real**. Conviene incluir también el
   de `VITE_FIREBASE_AUTH_DOMAIN`, donde están las páginas de Firebase que abren los enlaces de los correos; no lo
   hemos comprobado con una clave restringida: prueba la recuperación de contraseña después de restringirla.
 

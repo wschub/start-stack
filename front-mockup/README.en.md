@@ -151,7 +151,8 @@ hidden) and keeps working.
   permissions**: the dashboard says "your account has no permissions yet" until an administrator assigns a role.
 - **Recovery** (`/forgot-password`): email and method (link or 6-digit code). The answer is always the same whether the
   account exists or not. **Reset** (`/reset-password?token=…`): the token is read once and removed from the URL with
-  `history.replaceState`; `index.html` has `<meta name="referrer" content="no-referrer">`. A successful reset revokes
+  `history.replaceState`; `index.html` has `<meta name="referrer" content="strict-origin">`, which
+  only sends the origin. A successful reset revokes
   every session: it goes to the login.
 - **Reset token locally:** the backend sends no email. With `PASSWORD_RESET_LOG_LINK=true` (as in the generated `.env`;
   only valid locally) the default notifier writes the link or code to the **backend log**: copy the `token` from there.

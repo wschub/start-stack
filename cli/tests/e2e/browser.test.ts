@@ -59,6 +59,11 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
   /** Lo que el navegador bloqueó o no pudo pedir, y adónde llamó. */
   const failures: string[] = [];
   const hosts = new Set<string>();
+  /** El `Referer` de cada petición a Firebase, por servicio: uno inicia la sesión y el otro renueva el token. */
+  const referers: Record<string, Set<string | undefined>> = {
+    identitytoolkit: new Set(),
+    securetoken: new Set(),
+  };
   /** Respuestas de la API: si algo falla, dicen hasta dónde se llegó. */
   const responses: string[] = [];
   let broken = false;
@@ -139,7 +144,11 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
     if (emulator !== undefined) {
       await context.addInitScript(redirectGoogle(emulator));
     }
-    context.on("request", (request) => hosts.add(new URL(request.url()).hostname));
+    context.on("request", (request) => {
+      hosts.add(new URL(request.url()).hostname);
+      const service = /(identitytoolkit|securetoken)\.googleapis\.com/.exec(request.url())?.[1];
+      if (service) referers[service]?.add(request.headers()["referer"]);
+    });
     context.on("console", (message) => {
       if (/CORS|blocked/i.test(message.text())) failures.push(message.text());
     });
@@ -329,6 +338,15 @@ describe.each(["jwt", "firebase"] as const)("web y API en el navegador: %s", (au
         CHECK_EMAIL: ADMIN.email,
         CHECK_PASSWORD: ADMIN.password,
       });
+    },
+  );
+
+  // Google rechaza lo que llega sin `Referer` si la API key está restringida a un dominio.
+  it.runIf(auth === "firebase")(
+    "al entrar y al renovar el token, Firebase sabe de qué web viene, y no de qué página",
+    () => {
+      expect([...(referers["identitytoolkit"] ?? [])]).toEqual([`${web}/`]);
+      expect([...(referers["securetoken"] ?? [])]).toEqual([`${web}/`]);
     },
   );
 

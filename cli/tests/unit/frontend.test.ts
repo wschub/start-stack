@@ -185,6 +185,8 @@ describe("plantilla del frontend (front-mockup)", () => {
     const tree = web("shop-web");
 
     expect(text(tree, "index.html")).toContain("<title>shop-web</title>");
+    // Solo el origen: ni los tokens de las URL, ni quedarse sin él, que Google exige con una API key restringida.
+    expect(text(tree, "index.html")).toContain('<meta name="referrer" content="strict-origin" />');
     expect(text(tree, "src/config.ts")).toContain('APP_NAME = "shop-web"');
   });
 

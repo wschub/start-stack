@@ -22,7 +22,8 @@ const config: NextConfig = {
           { key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "same-origin" },
+          // Solo el origen, nunca la ruta ni lo que alguien busca. Sin él, Google rechaza una API key restringida por dominio.
+          { key: "Referrer-Policy", value: "strict-origin" },
         ],
       },
     ]),
